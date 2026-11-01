@@ -70,12 +70,16 @@ class Deck:
         return True
 
     def status(self, spellings):
-        """Returns {deck, interval, note} if any spelling of the word is in a deck."""
-        hits = [hit for spelling in spellings for hit in self.index.get(spelling, ())]
+        """Returns {deck, interval, note, card} if any spelling of the word is in a deck."""
+        hits = [(*hit, spelling) for spelling in spellings for hit in self.index.get(spelling, ())]
         if not hits:
             return None
-        deck, interval, note = max(hits, key=lambda hit: hit[1])
-        return {"deck": deck, "interval": interval, "note": note}
+        deck, interval, note, card = max(hits, key=lambda hit: hit[1])
+        return {"deck": deck, "interval": interval, "note": note, "card": card}
+
+    def word_status(self, kanji, kana, normally_kana):
+        """A word usually written in kanji must match by kanji: はし on a card could be 橋 or 箸."""
+        return self.status(kanji + kana if normally_kana or not kanji else kanji)
 
     def grammar_status(self, pattern):
         """Like status, but ignores the small differences in how grammar is written."""

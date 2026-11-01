@@ -231,6 +231,32 @@ check("ば matches 〜ば", api.deck.grammar_status("ば")["note"] == 333)
 check("a list of forms matches any", api.deck.grammar_status("〜なら／〜たら")["note"] == 111)
 check("other grammar doesn't match", api.deck.grammar_status("〜ので") is None)
 check("found grammar shows it's in the deck", api.get_grammar(None)["points"][0]["deck"]["interval"] == 30)
+check("it names the card it matched", api.get_grammar(None)["points"][0]["deck"]["card"] == "たら")
+api.deck.index = {}
+check("a deleted card stops matching on the next look", api.get_grammar(None)["points"][0]["deck"] is None)
+
+# Knowing a grammar point.
+point = api.get_grammar(None)["points"][0]
+check("a point starts as not known", point["known"] is False and point["knownKey"] == "grammar:たら")
+api.set_known(point["knownKey"], True)
+check("Know is remembered", api.get_grammar(None)["points"][0]["known"] is True)
+check("Know is saved", "grammar:たら" in app.read_json(app.KNOWN_FILE, []))
+check("knowing grammar doesn't mark the word たら known", "たら" not in api.known)
+api.set_known(point["knownKey"], False)
+check("Forget undoes it", api.get_grammar(None)["points"][0]["known"] is False)
+
+# Sound-only matches: a card reading はし shouldn't mark 橋 or 箸 as in the deck.
+api.deck.index = {"はし": [("Words ive found", 3, 7)], "猫": [("Words ive found", 4, 8)], "から": [("Grammer", 5, 9)]}
+check("a kana card doesn't match a kanji word", api.deck.word_status(["橋"], ["はし"], False) is None)
+check("a kanji card still matches", api.deck.word_status(["猫"], ["ねこ"], False)["card"] == "猫")
+check("a word usually in kana still matches by kana", api.deck.word_status(["此れ"], ["から"], True)["card"] == "から")
+check("a kana-only word still matches", api.deck.word_status([], ["から"], False)["card"] == "から")
+
+# A bad refresh says so, and doesn't pretend the labels are current.
+real_refresh_call = api.deck.refresh
+api.deck.refresh = lambda: False
+check("a failed refresh is reported", api.reload_decks()["refreshed"] is False)
+api.deck.refresh = real_refresh_call
 api.deck.index = real_index
 
 # Grammar cards. Nothing is really sent to Anki here.

@@ -32,7 +32,8 @@ To keep it on your taskbar, open the app and right-click its taskbar button, the
 - **Show translation** reveals an English translation of the sentence. Machine translation is often wrong on game text.
 - **Ask about this line** sends your question to Claude, along with the line and the app's word guesses. Each box has its own conversation.
 - **Meanings in the word list** are chosen by Claude to fit this line. When that differs from the usual meaning, **Most common** appears below it. The chosen meaning goes on the card first. AI can be wrong, so check anything that looks odd. Turn this off in **AI settings**, where you can also choose a model.
-- **Grammar** (next to **Words** in the middle panel) lists a line's grammar points when you press **Find grammar**. Each shows whether it's in your decks, and **Add to Grammer** makes a card with the box's picture, sentence and translation. Each line is only asked about once.
+- **Grammar** (next to **Words** in the middle panel) lists a line's grammar points when you press **Find grammar**. Each shows whether it's in your decks, and **Add to Grammer** makes a card with the box's picture, sentence and translation. **Know** marks a point as known in this app only, and **new** hides anything known or in a deck. Each line is only asked about once.
+- **Your card** shows exactly which Anki card an "in deck" label matched. After changing cards in Anki, press **Refresh decks**.
 - **Claude: week 12% · session 28%** in the top bar shows how much of your plan's limits are used, including by Claude Code. Hover over it to see when they reset. Checking it sends no message to Claude.
 - **AI settings** has two model choices. Questions and meaning checks default to Haiku, which is lightest on your limit. Grammar and **Ask again with a stronger model** default to Claude Code's default model.
 - **Menus and other text:** drag a rectangle over the text on the game picture to read it.

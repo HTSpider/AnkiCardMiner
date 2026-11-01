@@ -643,7 +643,7 @@ class Api:
             "surface": surface,
             "grammar": bool(entry.get("grammar")),
             "senses": [{"pos": sense["pos"], "gloss": sense["gloss"]} for sense in entry["senses"][:6]],
-            "deck": self.deck.status(entry["kanji"] + entry["kana"]),
+            "deck": self.deck.word_status(entry["kanji"], entry["kana"], normally_kana),
             "known": word in self.known,
         }
 
@@ -775,7 +775,12 @@ class Api:
         points = self.grammar.get(sentence)
         if points is None:
             return None
-        return [{**point, "deck": self.deck.grammar_status(point["pattern"])} for point in points]
+        result = []
+        for point in points:
+            # Grammar keeps its own names in the known list, so は the word stays separate.
+            key = f"grammar:{anki.plain_pattern(point['pattern'])}"
+            result.append({**point, "deck": self.deck.grammar_status(point["pattern"]), "knownKey": key, "known": key in self.known})
+        return result
 
     def get_grammar(self, box=None):
         """Grammar already found for this line. This never asks Claude."""
@@ -986,9 +991,9 @@ class Api:
 
     def reload_decks(self):
         with self.lock:
-            self.deck.refresh()
+            refreshed = self.deck.refresh()
             self.deck_refreshed = time.time()
-            return self.status()
+            return {**self.status(), "refreshed": refreshed}
 
     # ----- History -----
 

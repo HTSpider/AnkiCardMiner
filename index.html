@@ -49,6 +49,7 @@ main > section:first-child { overflow: hidden; }
 .point-head .used { color: var(--muted); }
 .point-head .tag { margin-left: auto; }
 .point .why { color: var(--muted); margin-top: 3px; }
+.your-card { font-size: 12px; color: var(--muted); margin-bottom: 3px; }
 .point .sample { margin-top: 3px; }
 .point .sample small { color: var(--muted); font-size: 12px; display: block; }
 .point-actions { margin-top: 8px; display: flex; gap: 6px; }
@@ -728,8 +729,12 @@ function setListMode(mode) {
   closePopup();
   $("vWords").className = mode === "words" ? "on" : "";
   $("vGrammar").className = mode === "grammar" ? "on" : "";
-  $("filterTabs").style.display = mode === "words" ? "" : "none";
   renderRows();
+}
+
+// Saved grammar is free to fetch again, and that picks up any change in the decks.
+function forgetGrammarStatus() {
+  for (const text of Object.keys(grammarData)) delete grammarData[text];
 }
 
 async function loadGrammar() {
@@ -781,18 +786,26 @@ function renderGrammar() {
     rows.append(start);
     return;
   }
-  $("count").textContent = `${data.points.length} grammar ${data.points.length === 1 ? "point" : "points"}`;
+  const fresh = data.points.filter(point => !point.deck && !point.known);
+  $("count").textContent = `${fresh.length} new of ${data.points.length} grammar ${data.points.length === 1 ? "point" : "points"}`;
   if (!data.points.length) {
     rows.innerHTML = '<div class="grammar-start">Claude found no grammar worth a card in this line.</div>';
     return;
   }
-  for (const point of data.points) {
+  const shown = filter === "new" ? fresh : data.points;
+  if (!shown.length) {
+    rows.innerHTML = '<div class="grammar-start">Nothing new here. Choose "all" to see the rest.</div>';
+    return;
+  }
+  for (const point of shown) {
     const card = document.createElement("div");
     card.className = "point";
     card.lang = "ja";
     card.innerHTML = `
       <div class="point-head"><b>${esc(point.pattern)}</b><span class="used">${esc(point.in_line)}</span>
-        ${point.deck ? `<span class="tag in">${esc(deckLabel(point.deck))}</span>` : '<span class="tag new">new</span>'}</div>
+        ${point.deck ? `<span class="tag in" title="Your card: ${esc(point.deck.card)}">${esc(deckLabel(point.deck))}</span>` :
+          point.known ? '<span class="tag known">known</span>' : '<span class="tag new">new</span>'}</div>
+      ${point.deck ? `<div class="your-card">Your card: ${esc(point.deck.card)}</div>` : ""}
       <div>${esc(point.meaning)}</div>
       <div class="why">${esc(point.explanation)}</div>
       <div class="sample">${esc(point.example_japanese)}<small>${esc(point.example_english)}</small></div>
@@ -807,6 +820,16 @@ function renderGrammar() {
       button.className = "primary";
       button.textContent = "Add to Grammer";
       button.onclick = () => addGrammarCard(point, button);
+      const know = document.createElement("button");
+      know.textContent = point.known ? "Forget" : "Know";
+      know.onclick = async () => {
+        point.known = !point.known;
+        await pywebview.api.set_known(point.knownKey, point.known);
+        renderGrammar();
+      };
+      actions.append(button, know);
+      rows.append(card);
+      continue;
     }
     actions.append(button);
     rows.append(card);
@@ -824,7 +847,7 @@ async function addGrammarCard(point, button) {
     return;
   }
   say(`Added ${point.pattern} to Grammer. Translation: ${result.translation ? "yes" : "couldn't get one"}.`);
-  point.deck = { deck: "Grammer", interval: 0, note: result.note };
+  point.deck = { deck: "Grammer", interval: 0, note: result.note, card: point.pattern };
   renderGrammar();
   refreshStatus();
 }
@@ -1015,6 +1038,7 @@ function renderPopup(results, group, index) {
       <div class="status ${option.deck ? "in" : "new"}">${option.deck ? esc(deckLabel(option.deck)) : option.known ? "Known" : "New"}</div>
       <div class="head">${esc(option.word)}<small>${esc(option.reading)}</small>
         <button class="play" id="pPlay" title="Play the word" aria-label="Play the word">${SPEAKER_ICON}</button></div>
+      ${option.deck ? `<div class="your-card">Your card: ${esc(option.deck.card)}</div>` : ""}
       <ol>${senses}</ol>
       <div class="actions">
         ${option.deck ? `<button class="view" id="pView">${VIEW_ICON}View in Anki</button>` : `
@@ -1198,7 +1222,7 @@ async function addCard(option, button, afterAdd) {
     return;
   }
   say(`Added ${option.word} to ${$("deck").value}. Audio: ${result.audio ? "yes" : "none found"}. Translation: ${result.translation ? "yes" : "couldn't get one"}.${wordBox === null ? "" : result.ownPicture ? ` Picture: box ${wordBox + 1}.` : " Picture: the newest box, as this box's wasn't saved."}`);
-  option.deck = { deck: $("deck").value, interval: 0, note: result.note };
+  option.deck = { deck: $("deck").value, interval: 0, note: result.note, card: option.word };
   for (const word of state.words) for (const item of word.options)
     if (item.word === option.word && item.reading === option.reading) item.deck = option.deck;
   renderRows();
@@ -1283,7 +1307,13 @@ $("gameWrap").addEventListener("mousedown", event => {
 document.addEventListener("mousemove", event => { if (dragStart) drawDrag(event); });
 document.addEventListener("mouseup", event => { if (dragStart) finishDrag(event); });
 $("readText").onclick = async () => show(await pywebview.api.read_text($("text").value));
-$("reload").onclick = async () => { await pywebview.api.reload_decks(); await refreshStatus(); if (state) show(await pywebview.api.read_text($("text").value)); };
+$("reload").onclick = async () => {
+  const result = await pywebview.api.reload_decks();
+  await refreshStatus();
+  forgetGrammarStatus();
+  if (state) show({ ...(await pywebview.api.read_text($("text").value)), teach: [] });
+  say(result.refreshed ? "Decks refreshed." : "Can't reach Anki, so the labels may be out of date.");
+};
 $("search").oninput = () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(loadHistory, SEARCH_DELAY);
