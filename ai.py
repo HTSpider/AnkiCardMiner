@@ -4,6 +4,7 @@ No tools are enabled, so text read from the game can't make Claude do anything b
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -140,6 +141,23 @@ def account_status():
         return {"available": False, "plan": None,
                 "problem": "Claude Code isn't using your subscription, so requests could be billed separately."}
     return {"available": True, "plan": status.get("subscriptionType"), "problem": None}
+
+
+def parse_usage(text):
+    """Reads the percentages from Claude Code's usage report. Missing ones come back as None."""
+    def find(label):
+        match = re.search(rf"{label}[^\n]*?:\s*(\d+)% used(?:\s*·\s*resets ([^\n]+))?", text)
+        return {"percent": int(match.group(1)), "resets": (match.group(2) or "").strip()} if match else None
+    return {"week": find(r"Current week \(all models\)"), "session": find(r"Current session")}
+
+
+def usage_status():
+    """Asks Claude Code how much of the plan's limit is used. This sends no message to Claude."""
+    try:
+        finished = _run(["-p", "--output-format", "json", "--setting-sources", "", "/usage"], "", STATUS_TIMEOUT)
+        return parse_usage(str(json.loads(finished.stdout).get("result", "")))
+    except (AiError, ValueError):
+        return {"week": None, "session": None}
 
 
 def _friendly(message):

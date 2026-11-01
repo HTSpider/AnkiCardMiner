@@ -50,6 +50,25 @@ shutil.copy(HERE / "font.npz", app.FONT_FILE)
 shutil.copy(HERE / "names.json", app.NAMES_FILE)
 api = app.Api()
 
+# Reading the usage report.
+REPORT = """You are currently using your subscription to power your Claude Code usage
+
+Current session: 28% used · resets Nov 2, 1:50am (Europe/London)
+Current week (all models): 12% used · resets Nov 5, 3am (Europe/London)
+
+Last 24h · 183 requests
+  91%  Give simple subagents a cheaper model"""
+usage = ai.parse_usage(REPORT)
+check("the week's percentage is read", usage["week"] == {"percent": 12, "resets": "Nov 5, 3am (Europe/London)"}, str(usage["week"]))
+check("the session's percentage is read", usage["session"]["percent"] == 28)
+check("other percentages in the report are ignored", usage["week"]["percent"] != 91 and usage["session"]["percent"] != 91)
+check("an unfamiliar report gives no number, not a wrong one", ai.parse_usage("Something new: 50%") == {"week": None, "session": None})
+reply["result"] = REPORT
+calls.clear()
+check("the app reads it from Claude Code", api.claude_usage()["week"]["percent"] == 12)
+check("the check is just the usage command", calls[-1]["command"][-1] == "/usage" and "--system-prompt" not in calls[-1]["command"])
+reply["result"] = "もつ means to have here."
+
 # Sign-in checks.
 check("a Pro sign-in is accepted", api.ai_status()["available"] and api.ai_status()["plan"] == "pro")
 status["authMethod"] = "api-key"

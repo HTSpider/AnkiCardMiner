@@ -749,6 +749,9 @@ class Api:
             "autoMeanings": self.settings.get("autoMeanings", True),
         }
 
+    def claude_usage(self):
+        return ai.usage_status()
+
     def _quick_model(self):
         return self.settings.get("quickModel", ai.QUICK_MODEL)
 

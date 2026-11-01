@@ -22,7 +22,7 @@ select, textarea, input { background: var(--panel-2); border: 1px solid var(--li
 header { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 h1 { font-size: 18px; margin: 0 8px 0 0; }
 .pill { font-size: 12px; padding: 3px 10px; border-radius: 99px; background: var(--panel-2); color: var(--muted); }
-.pill.ok { color: var(--green); } .pill.bad { color: var(--red); }
+.pill.ok { color: var(--green); } .pill.bad { color: var(--red); } .pill.warn { color: var(--amber); }
 .spacer { flex: 1; }
 main { display: grid; grid-template-columns: minmax(280px, 34%) 1fr 300px; gap: 14px; padding: 14px 18px; min-height: 0; }
 section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; min-height: 0; display: flex; flex-direction: column; }
@@ -195,6 +195,7 @@ textarea { width: 100%; height: 112px; resize: none; font-size: 16px; flex-shrin
   <button class="primary" id="readBtn">Read Screen</button>
   <button id="joinBtn" title="Reads the next box and adds it to the current sentence">Join next box</button>
   <span class="pill" id="animePill">Anki…</span>
+  <span class="pill" id="usagePill" style="display: none"></span>
   <label class="hint">Screen
     <select id="screen"><option value="top">Top</option><option value="bottom">Bottom</option></select>
   </label>
@@ -286,7 +287,7 @@ let canArea = false, dragStart = null, popupStart = null, fixToUndo = false;
 let viewBox = 0, freshRead = true, messageTimer = null, undoTimer = null, aiInfo = null;
 let chatLogs = {}, searchTimer = null, listMode = "words", grammarBusy = null;
 const grammarData = {};
-const SEARCH_DELAY = 200;
+const SEARCH_DELAY = 200, USAGE_WARNING = 80, USAGE_CHECK_EVERY = 5 * 60 * 1000;
 const OPEN_DELAY = 130, HIDE_DELAY = 350, MAX_OTHERS = 5, MESSAGE_TIME = 7000, UNDO_TIME = 15000;
 const SPEAKER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a8 8 0 0 1 0 11"/></svg>';
 const VIEW_ICON ='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
@@ -586,6 +587,23 @@ function applyView() {
 
 // ----- Claude -----
 
+async function refreshUsage() {
+  const usage = await pywebview.api.claude_usage();
+  const pill = $("usagePill");
+  if (!usage.week && !usage.session) { pill.style.display = "none"; return; }
+  const parts = [], resets = [];
+  for (const [label, item] of [["week", usage.week], ["session", usage.session]]) {
+    if (!item) continue;
+    parts.push(`${label} ${item.percent}%`);
+    if (item.resets) resets.push(`${label} resets ${item.resets}`);
+  }
+  pill.textContent = `Claude: ${parts.join(" · ")}`;
+  pill.title = resets.join("\n");
+  const highest = Math.max(usage.week ? usage.week.percent : 0, usage.session ? usage.session.percent : 0);
+  pill.className = "pill" + (highest >= USAGE_WARNING ? " warn" : "");
+  pill.style.display = "";
+}
+
 function singleBox() {
   return state && (state.boxPictures || []).length && viewBox !== "all" ? viewBox : null;
 }
@@ -633,6 +651,7 @@ async function loadMeanings() {
     renderRows();
   }
   $("aiNote").textContent = "";
+  refreshUsage();
   // The translation now uses these meanings, so an open one is out of date.
   if (translationOpen) resetTranslation();
 }
@@ -674,6 +693,7 @@ async function askClaude() {
   $("chatSend").textContent = "Ask";
   log.push(result.error ? { kind: "problem", text: result.error } : { kind: "claude", text: result.answer });
   renderChat();
+  refreshUsage();
 }
 async function openAiSettings() {
   aiInfo = await pywebview.api.ai_status(true);
@@ -728,6 +748,7 @@ async function findGrammar() {
   renderGrammar();
   const result = await pywebview.api.find_grammar(singleBox());
   grammarBusy = null;
+  refreshUsage();
   if (result.error) say(result.error); else grammarData[text] = result;
   if (checkedState === state && listMode === "grammar") renderGrammar();
 }
@@ -822,6 +843,7 @@ async function askAgain(button) {
   log[log.length - 1].text = result.answer;
   log[log.length - 1].strong = true;
   renderChat();
+  refreshUsage();
 }
 
 function renderRows() {
@@ -1303,6 +1325,8 @@ window.addEventListener("pywebviewready", async () => {
   await refreshStatus();
   await loadHistory();
   setInterval(refreshStatus, 2000);
+  refreshUsage();
+  setInterval(refreshUsage, USAGE_CHECK_EVERY);
 });
 </script>
 </body>
