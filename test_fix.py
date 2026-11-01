@@ -1,0 +1,207 @@
+"""Tests fixing letters and multi-box captures, using temporary copies of app data."""
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+from PIL import Image
+
+import app
+
+HERE = Path(__file__).parent
+images_folder = HERE / "test_images"
+CAPTURE = images_folder / "3DSnickerStream-2026-11-01_16-30-07.png"
+failures = 0
+
+
+def check(name, passed, detail=""):
+    global failures
+    failures += not passed
+    print(("PASS " if passed else "FAIL ") + name, detail)
+
+
+temp = Path(tempfile.mkdtemp())
+app.CAPTURES = temp / "captures"
+app.CAPTURES.mkdir()
+app.HISTORY_FILE = app.CAPTURES / "history.json"
+app.KNOWN_FILE = temp / "known.json"
+app.CHATS_FILE = temp / "chats.json"
+app.SETTINGS_FILE = temp / "settings.json"
+app.MEANINGS_FILE = temp / "meanings.json"
+app.CHOICES_FILE = temp / "choices.json"
+app.NAMES_FILE = temp / "names.json"
+app.NOTES_FILE = temp / "notes.json"
+app.FONT_FILE = temp / "font.npz"
+shutil.copy(HERE / "font.npz", app.FONT_FILE)
+shutil.copy(HERE / "names.json", app.NAMES_FILE)
+# Forget ま in this private copy, which recreates a real misread: また is read as あた.
+forget_letters, forget_squares = app.load_font(app.FONT_FILE)
+keep = [i for i, letter in enumerate(forget_letters) if letter != "ま"]
+app.save_font(app.FONT_FILE, [forget_letters[i] for i in keep], [forget_squares[i] for i in keep])
+api = app.Api()
+
+# The misread.
+result = api.read_file(str(CAPTURE))
+print("Read:", result["sentence"], "| unsure:", result["unsure"])
+check("the wrong letter is outlined", len(result["unsure"]) == 1 and "あたおいで" in result["sentence"], str(result["unsure"]))
+position = result["sentence"].index("あたおいで")
+check("it's the right letter that's outlined", position in result["unsure"])
+
+# Suggestions.
+options = api.letter_options(position)
+letters = [item["letter"] for item in options["suggestions"]]
+print("Suggestions:", [(s["letter"], s["text"], s["word"], s["meaning"]) for s in options["suggestions"]])
+print("Looks similar:", options["similar"])
+check("ま is suggested", "ま" in letters)
+check("learned letters like よ aren't suggested", "よ" not in letters and "す" not in letters)
+check("the game's pixels are provided", options["picture"].startswith("data:image/png"))
+check("the chart holds every kana", "げ" in options["hiragana"] and "ゲ" in options["katakana"])
+
+# Fixing it.
+before = len(api.letters)
+fixed = api.fix_letter(position, "ま")
+print("Fixed:", fixed["sentence"], "| words:", [w["text"] for w in fixed["words"]], fixed["fixed"])
+check("the sentence is corrected", "またおいで" in fixed["sentence"])
+check("the outline is gone", position not in fixed["unsure"])
+check("the letter is learned", len(api.letters) == before + 1 and "ま" in api.letters)
+check("it's saved to the file", "ま" in app.load_font(app.FONT_FILE)[0])
+check("the word list is right now", any(w["text"] == "また" for w in fixed["words"]), str([w["text"] for w in fixed["words"]]))
+
+# The real proof: read the same picture from scratch, as a new session would.
+fresh = app.Api()
+again = fresh.read_file(str(CAPTURE))
+check("a new session reads it correctly", "またおいで" in again["sentence"], again["sentence"])
+check("a new session isn't unsure about it", again["unsure"] == [], str(again["unsure"]))
+api = fresh
+
+# Undo.
+result = api.read_file(str(CAPTURE))
+position = result["sentence"].index("またおいで")
+before = len(api.letters)
+api.fix_letter(position, "よ")
+undone = api.undo_fix()
+check("undo restores the sentence and letters", "またおいで" in undone["sentence"] and len(api.letters) == before)
+check("undo is saved", len(app.load_font(app.FONT_FILE)[0]) == before)
+check("a second undo is refused", "error" in api.undo_fix())
+
+# One teach also solves the same unknown letter elsewhere in the sentence.
+letters, squares = app.load_font(app.FONT_FILE)
+keep = [i for i, letter in enumerate(letters) if letter != "ご"]
+api.letters, api.squares = [letters[i] for i in keep], [squares[i] for i in keep]
+repeat = api.read_file(str(images_folder / "3DSnickerStream-2026-11-01_16-29-36.png"))
+print("With ご forgotten, read:", repeat["sentence"], "| unsure:", repeat["unsure"])
+
+# An old capture can teach too.
+api = app.Api()
+shutil.copy(CAPTURE, app.CAPTURES / "old.png")
+api.history.insert(0, {"file": "old.png", "sentence": "x", "speaker": None, "time": 1,
+                       "plain": "モリビトの しけんに\nごうかくしたら\nあた おいで"})
+letters, squares = app.load_font(app.FONT_FILE)
+keep = [i for i, letter in enumerate(letters) if letter != "ま"]
+api.letters, api.squares = [letters[i] for i in keep], [squares[i] for i in keep]
+opened = api.open_capture("old.png")
+position = opened["sentence"].index("あたおいで")
+check("a reopened capture still outlines the letter", position in opened["unsure"], str(opened["unsure"]))
+count = len(api.letters)
+out = api.fix_letter(position, "ま")
+check("a reopened capture can teach", out["fixed"]["learned"] and len(api.letters) == count + 1)
+
+# An older joined capture: only its last box's picture survives, so earlier boxes edit text only.
+api.history.insert(0, {"file": "old.png", "sentence": "x", "speaker": None, "time": 1,
+                       "plain": "「はい、ちゅうもく！\nモリビトの しけんに\nごうかくしたら\nまた おいで"})
+joined = api.open_capture("old.png")
+first_box = api.fix_letter(joined["sentence"].index("ちゅ"), "し")
+check("an earlier joined box changes text without learning", first_box["fixed"]["learned"] is False and "しゅう" in first_box["sentence"])
+
+# The rest uses a full copy of the real letters again.
+shutil.copy(HERE / "font.npz", app.FONT_FILE)
+
+# Box splits.
+images = HERE / "test_images"
+api = app.Api()
+one = api.read_file(str(images / "3DSnickerStream-2026-11-01_16-29-35.png"))
+check("a single box has no split", one["boxBreaks"] == [])
+two = api.read_file(str(images / "3DSnickerStream-2026-11-01_16-29-38.png"), join=True)
+check("the split is where box 2 begins", two["boxBreaks"] == [len(one["sentence"])] and two["sentence"][two["boxBreaks"][0]:].startswith("「タチバナ"), str(two["boxBreaks"]))
+three = api.read_file(str(images / "3DSnickerStream-2026-11-01_16-30-07.png"), join=True)
+check("a third box adds a second split", len(three["boxBreaks"]) == 2 and three["sentence"][three["boxBreaks"][1]:].startswith("モリビト"), str(three["boxBreaks"]))
+reopened = api.open_capture(api.history[0]["file"])
+check("a reopened capture keeps its splits", reopened["boxBreaks"] == three["boxBreaks"])
+edited = api.read_text("short text")
+check("rewriting the text drops the split", edited["boxBreaks"] == [])
+single = api.read_file(str(images / "3DSnickerStream-2026-11-01_16-29-58.png"))
+check("a new line starts with no split", single["boxBreaks"] == [])
+
+# Each box keeps its own picture.
+files_before = set(app.CAPTURES.glob("*.png"))
+first = api.read_file(str(images / "3DSnickerStream-2026-11-01_16-14-45.png"))
+second = api.read_file(str(images / "3DSnickerStream-2026-11-01_16-15-16.png"), join=True)
+third = api.read_file(str(images / "3DSnickerStream-2026-11-01_16-19-39.png"), join=True)
+check("three boxes give three pictures", len(third["boxPictures"]) == 3 and all(third["boxPictures"]))
+check("each box's picture is different", len(set(third["boxPictures"])) == 3)
+check("the first box's picture is its own", third["boxPictures"][0] == first["picture"])
+item = api.history[0]
+check("all three are kept on disk", len(item["box_files"]) == 3 and all((app.CAPTURES / f).exists() for f in item["box_files"]))
+check("joining leaves one history entry", sum(1 for h in api.history if "ここは" in h["sentence"]) == 1)
+
+# The card gets the picture of the word's own box. Nothing is really sent to Anki here.
+sent = []
+real_ask = app.anki.ask
+app.anki.ask = lambda action, **params: sent.append(params) or 1
+api.deck.refresh = lambda: True
+app.anki.fetch_audio = lambda word, reading: None
+app.translate = lambda text: "EN"
+option = {"word": "村", "reading": "むら", "kanji": ["村"], "surface": "むら", "senses": [{"pos": [], "gloss": ["village"]}]}
+api.add_card("Words ive found", option, third["sentence"], 0)
+api.add_card("Words ive found", option, third["sentence"], 2)
+api.add_card("Words ive found", option, third["sentence"], None)
+import base64
+own = [base64.b64decode(p["note"]["picture"][0]["data"]) for p in sent if "note" in p]
+check("a word from box 1 gets box 1's picture", own[0] == api.current["box_pictures"][0])
+check("a word from box 3 gets box 3's picture", own[1] == api.current["box_pictures"][2])
+check("a word with no box gets the newest picture", own[2] == api.current["picture"])
+notes = [p["note"]["fields"] for p in sent if "note" in p]
+print("Card sentences:", [n["Source Sentence"] for n in notes])
+check("box 1's card has only box 1's sentence", notes[0]["Source Sentence"].replace("<b>", "").replace("</b>", "") == "「ここは【コトノハのむら】です")
+check("the word is bold in its own box", "<b>むら</b>" in notes[0]["Source Sentence"])
+check("box 3's card has only box 3's sentence", notes[1]["Source Sentence"] == "オレはモリビトをまもるコトダマだからな")
+translated = []
+app.translate = lambda text: translated.append(text) or f"EN[{text}]"
+api.translations = {}
+api.add_card("Words ive found", option, third["sentence"], 0)
+last = [p for p in sent if "note" in p][-1]["note"]["fields"]
+check("the translation covers only that box", "コトダマ" not in last["Translation"] and "コトノハ" in last["Translation"], last["Translation"])
+check("the whole-sentence translation still covers all boxes", "コトノハ" in api.translation() and "コトダマ" in api.translation())
+check("translation can follow the box on screen", "コトダマ" not in api.translation_for(0) and "コトノハ" in api.translation_for(0))
+check("translation for All covers everything", "コトノハ" in api.translation_for(None) and "コトダマ" in api.translation_for(None))
+one_box = api.current
+api.current = {**one_box, "box_starts": [0]}
+whole, _ = api._box_part(None)
+check("no box given keeps the whole text", whole == third["sentence"])
+api.current = one_box
+app.anki.ask = real_ask
+
+# Reopening: pictures come back, and any box can teach.
+name = api.history[0]["file"]
+reopened = api.open_capture(name)
+check("a reopened capture has all its pictures", len(reopened["boxPictures"]) == 3 and all(reopened["boxPictures"]))
+position = reopened["sentence"].index("コトノハ")
+check("box 1 of a reopened capture can teach", api.fix_letter(position, "コ")["fixed"]["learned"])
+api.undo_fix()
+continued = api.read_file(str(images / "3DSnickerStream-2026-11-01_16-19-54.png"), join=True)
+check("joining after reopening keeps the pictures", len(continued["boxPictures"]) == 4 and all(continued["boxPictures"]))
+latest = api.history[0]
+api.delete_capture(latest["file"])
+check("deleting removes every picture", not any((app.CAPTURES / f).exists() for f in latest["box_files"]))
+
+# A capture from before pictures were kept per box.
+old_item = {"file": "only_last.png", "sentence": "x", "speaker": None, "time": 1,
+            "plain": "「はい、ちゅうもく！\nだいじなこと いうぞー\nモリビトの しけんに\nごうかくしたら\nまた おいで"}
+shutil.copy(CAPTURE, app.CAPTURES / "only_last.png")
+api.history.insert(0, old_item)
+old = api.open_capture("only_last.png")
+check("an old capture shows no picture for its earlier box", old["boxPictures"][0] is None and old["boxPictures"][1] is not None, str(len(old["boxPictures"])))
+
+api.stream.stop()
+shutil.rmtree(temp, ignore_errors=True)
+print("\nFailures:", failures)

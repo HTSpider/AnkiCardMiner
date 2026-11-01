@@ -1,0 +1,1154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Japanese Game Miner</title>
+<style>
+:root {
+  --bg: #0d0f14; --panel: #171a21; --panel-2: #1f232c; --line: #2b303b;
+  --text: #eceef3; --muted: #8f96a6; --accent: #7aa2ff; --green: #3ecf8e;
+  --amber: #f0b64a; --red: #ff6b6b;
+}
+* { box-sizing: border-box; scrollbar-color: #3a4150 transparent; scrollbar-width: thin; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font-family: "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif; }
+body { display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
+button, select, input, textarea { font: inherit; color: inherit; }
+button { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: #0b1020; border-color: var(--accent); font-weight: 600; }
+button:disabled { opacity: .5; cursor: default; }
+select, textarea, input { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+header { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+h1 { font-size: 18px; margin: 0 8px 0 0; }
+.pill { font-size: 12px; padding: 3px 10px; border-radius: 99px; background: var(--panel-2); color: var(--muted); }
+.pill.ok { color: var(--green); } .pill.bad { color: var(--red); }
+.spacer { flex: 1; }
+main { display: grid; grid-template-columns: minmax(280px, 34%) 1fr 300px; gap: 14px; padding: 14px 18px; min-height: 0; }
+section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; min-height: 0; display: flex; flex-direction: column; }
+/* The left side fits the window: only a long chat scrolls, and only inside itself. */
+main > section:first-child { overflow: hidden; }
+.left-tools { display: flex; gap: 8px; }
+.left-tools button { flex: 1; }
+.editing #game { max-height: 26vh; }
+#game { flex-shrink: 0; width: 100%; max-height: 44vh; image-rendering: pixelated; border-radius: 8px; background: #000; aspect-ratio: 160/144; object-fit: contain; }
+.fix { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
+.fix > * { flex-shrink: 0; }
+#tipsPanel p { font-size: 13px; line-height: 1.6; margin: 12px 0 0; }
+#editBody { display: none; flex-direction: column; gap: 8px; }
+#editBody.open { display: flex; }
+#toasts { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 8px; z-index: 15; pointer-events: none; }
+#toasts > * { pointer-events: auto; background: #232833; border: 1px solid #3a4150; border-radius: 10px; padding: 9px 12px; box-shadow: 0 8px 28px rgba(0,0,0,.5); }
+#toCheck { color: var(--amber); margin-left: 8px; }
+#aiNote { margin-left: 8px; }
+.fix > .ask { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; flex: 1 1 0; min-height: 0; }
+.ask-head, .ask-row { flex-shrink: 0; }
+.ask-row { margin-top: auto; }
+.ask-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.ask-head span { flex: 1; }
+.ask-head small { color: var(--muted); font-weight: 400; font-size: 11px; }
+.ask-head button { padding: 2px 10px; font-size: 12px; font-weight: 400; }
+#chatLog { display: flex; flex-direction: column; gap: 8px; flex: 1 1 0; min-height: 0; overflow-y: auto; }
+#chatLog:empty { display: none; }
+.bubble { font-size: 13px; line-height: 1.55; padding: 8px 10px; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble.you { background: var(--panel-2); align-self: flex-end; max-width: 90%; }
+.bubble.claude { border: 1px solid var(--line); }
+.bubble.problem { color: var(--amber); border: 1px solid var(--line); }
+.ask-row { display: flex; gap: 6px; }
+.ask-row input { flex: 1; min-width: 0; font-size: 13px; }
+.row .here { grid-column: 3 / -1; color: var(--muted); font-size: 12px; margin-top: -6px; }
+#popup li.picked { font-weight: 600; }
+.settings-form { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; font-size: 13px; }
+.settings-form label { display: flex; flex-direction: column; gap: 4px; }
+.settings-form label.check { flex-direction: row; align-items: center; gap: 8px; }
+.settings-actions { display: flex; gap: 8px; }
+textarea { width: 100%; height: 112px; resize: none; font-size: 16px; flex-shrink: 0; }
+.hint { font-size: 12px; color: var(--muted); line-height: 1.5; }
+#message { font-size: 13px; line-height: 1.5; color: var(--text); }
+#message:empty { display: none; }
+#speaker { font-size: 13px; color: var(--accent); }
+#speaker:empty { display: none; }
+#sentence { font-size: 26px; line-height: 1.7; word-break: break-all; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+#sentence .seg-word { cursor: pointer; border-radius: 4px; padding: 1px 0; }
+#sentence .seg-word.hi { background: #5a4a1e; }
+#sentence .unsure { outline: 2px solid var(--amber); border-radius: 2px; }
+#translation { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; cursor: pointer; font-size: 14px; line-height: 1.5; text-align: left; width: 100%; }
+#translation small { display: block; color: var(--muted); font-size: 11px; margin-top: 4px; }
+.row.hi { background: var(--panel-2); }
+#gameWrap { position: relative; line-height: 0; flex-shrink: 0; user-select: none; }
+#gameWrap.area { cursor: crosshair; }
+#gameWrap img { -webkit-user-drag: none; }
+#drag { position: absolute; display: none; border: 2px solid var(--accent); background: rgba(122,162,255,.18); border-radius: 3px; pointer-events: none; }
+#teachBar { display: none; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+#teachBar span { flex: 1 1 200px; line-height: 1.5; }
+#teachBar button { padding: 3px 12px; font-size: 13px; }
+.cap { position: relative; }
+.cap .remove { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; padding: 0; line-height: 1; border-radius: 6px; font-size: 13px; color: var(--muted); background: var(--panel); opacity: 0; }
+.cap:hover .remove, .cap .remove:focus { opacity: 1; }
+.cap .remove:hover { color: var(--red); border-color: var(--red); }
+.tag.grammar { color: var(--muted); }
+#popup .own { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+#popup .own label { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
+#popup .own input { width: 100%; font-size: 13px; }
+#popup .note { font-size: 13px; line-height: 1.5; margin-top: 6px; white-space: pre-wrap; }
+#popup .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#popup .head small { margin-left: 0; }
+#popup button.play { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; margin-left: auto; }
+#popup button.play svg { width: 15px; height: 15px; }
+#glossary { position: fixed; inset: 0; z-index: 20; display: none; background: rgba(5,7,11,.72); padding: 40px 16px; }
+#glossary.open { display: flex; justify-content: center; }
+.overlay { position: fixed; inset: 0; z-index: 20; display: none; background: rgba(5,7,11,.72); padding: 40px 16px; }
+.overlay.open { display: flex; justify-content: center; align-items: flex-start; }
+.gloss-panel { width: min(760px, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; box-shadow: 0 12px 40px rgba(0,0,0,.6); }
+.gloss-head { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.gloss-head h2 { margin: 0; font-size: 18px; flex: 1; }
+.gloss-add { display: flex; gap: 8px; margin: 12px 0; }
+.gloss-add input { flex: 1; min-width: 0; }
+#glossList { overflow-y: auto; flex: 1; min-height: 0; }
+.term { display: grid; grid-template-columns: 130px 1fr auto; gap: 10px; align-items: center; padding: 7px 2px; border-top: 1px solid var(--line); }
+.term b { font-size: 16px; overflow-wrap: anywhere; }
+.term input { width: 100%; min-width: 0; font-size: 13px; }
+.term button { width: 26px; height: 26px; padding: 0; color: var(--muted); }
+.term button:hover { color: var(--red); border-color: var(--red); }
+#backupInfo { margin-top: 10px; }
+#sentence .unsure { cursor: pointer; }
+#sentence { flex-shrink: 0; min-height: 44px; }
+#sentence.all { max-height: 30vh; overflow-y: auto; font-size: 20px; }
+.box-break { display: none; align-items: center; gap: 10px; font-size: 11px; line-height: 1; color: var(--muted); margin: 8px 0 4px; user-select: none; letter-spacing: .04em; }
+#sentence.all .box-break { display: flex; }
+#boxPicker { display: none; align-items: center; gap: 4px; margin-bottom: 10px; flex-wrap: wrap; flex-shrink: 0; }
+#boxPicker button { height: 30px; padding: 0 12px; font-size: 13px; border-radius: 99px; }
+#boxPicker .all-tab { margin-left: 8px; }
+#boxPicker button.on { background: var(--text); border-color: var(--text); color: var(--bg); font-weight: 600; }
+#noBoxPicture { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; text-align: center; padding: 20px; line-height: 1.5; font-size: 13px; color: var(--muted); background: #000; border-radius: 8px; }
+.box-break::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.box-head { font-size: 12px; font-weight: 600; color: var(--muted); padding: 10px 4px 6px; border-bottom: 1px solid var(--line); letter-spacing: .04em; }
+#popup.fixing { width: 430px; }
+#popup .wrong { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.letter { min-width: 32px; height: 32px; padding: 0 4px; font-size: 16px; }
+.fix-top { display: flex; gap: 12px; align-items: center; margin: 6px 0 10px; }
+.fix-top img { width: 72px; height: 72px; image-rendering: pixelated; border-radius: 6px; flex-shrink: 0; }
+.fix-top div { font-size: 13px; line-height: 1.5; }
+.fix-top b { font-size: 20px; }
+.fix-section { font-size: 12px; color: var(--muted); margin: 10px 0 5px; }
+.suggestion { display: grid; grid-template-columns: 30px 1fr; gap: 8px; align-items: center; width: 100%; text-align: left; margin-bottom: 4px; padding: 5px 8px; font-size: 13px; }
+.suggestion b { font-size: 18px; color: var(--accent); }
+.suggestion small { color: var(--muted); display: block; }
+.letter-row { display: flex; flex-wrap: wrap; gap: 3px; }
+.chart-tabs { display: flex; margin-bottom: 6px; }
+.chart-tabs button { padding: 2px 12px; font-size: 13px; border-radius: 0; }
+.chart-tabs button:first-child { border-radius: 8px 0 0 8px; } .chart-tabs button:last-child { border-radius: 0 8px 8px 0; border-left: 0; }
+.chart-tabs button.on { background: var(--text); color: var(--bg); }
+.letter.new-letter { border-color: var(--accent); }
+#teachBar button:disabled { display: none; }
+.tools { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 13px; color: var(--muted); }
+.seg button { border-radius: 0; padding: 3px 12px; }
+.seg button:first-child { border-radius: 8px 0 0 8px; } .seg button:last-child { border-radius: 0 8px 8px 0; border-left: 0; }
+.seg button.on { background: var(--text); color: var(--bg); }
+#rows { overflow-y: auto; flex: 1; min-height: 0; }
+.row { display: grid; grid-template-columns: 110px 100px 1fr auto; gap: 10px; align-items: baseline; padding: 8px 4px; border-bottom: 1px solid var(--line); cursor: default; }
+.row:hover { background: var(--panel-2); }
+.row .w { font-size: 18px; font-weight: 600; } .row .r { color: var(--muted); font-size: 13px; }
+.row .m { font-size: 13px; line-height: 1.4; }
+.tag { font-size: 12px; white-space: nowrap; }
+.tag.in { color: var(--green); } .tag.new { color: var(--accent); } .tag.known { color: var(--muted); } .tag.name { color: var(--amber); }
+#history { overflow-y: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.cap { display: grid; grid-template-columns: 62px 1fr; gap: 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 6px; cursor: pointer; text-align: left; }
+.cap img { width: 62px; image-rendering: pixelated; border-radius: 6px; }
+.cap div { font-size: 13px; line-height: 1.4; overflow: hidden; }
+#popup { position: fixed; display: none; width: 340px; max-height: 70vh; overflow-y: auto; background: #1a1d25; border: 1px solid #3a4150;
+  border-radius: 14px; padding: 12px 14px; box-shadow: 0 12px 40px rgba(0,0,0,.6); z-index: 10; }
+#popup .status { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+#popup .status.in { color: var(--green); } #popup .status.new { color: var(--accent); }
+#popup .head { font-size: 22px; font-weight: 600; } #popup .head small { font-size: 14px; color: var(--muted); font-weight: 400; margin-left: 8px; }
+#popup ol { margin: 6px 0; padding-left: 20px; font-size: 13px; line-height: 1.5; }
+#popup .pos { font-size: 11px; color: var(--muted); }
+#popup .actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+#popup button.view { display: inline-flex; align-items: center; gap: 7px; background: #12261f; border-color: #2c5c49; color: var(--green); font-weight: 600; }
+#popup button.view:hover { background: #17332a; border-color: var(--green); }
+#popup button.view svg { width: 14px; height: 14px; }
+#popup .others { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; }
+#popup .others h4 { margin: 0 0 6px; font-size: 12px; color: var(--muted); font-weight: 400; }
+#popup .other { display: block; width: 100%; text-align: left; margin-bottom: 4px; font-size: 13px; padding: 5px 8px; }
+#popup .other small { color: var(--muted); margin-left: 6px; }
+@media (max-width: 1000px) { main { grid-template-columns: 1fr 1fr; } #side { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Study</h1>
+  <button class="primary" id="readBtn">Read Screen</button>
+  <button id="joinBtn" title="Reads the next box and adds it to the current sentence">Join next box</button>
+  <span class="pill" id="animePill">Anki…</span>
+  <label class="hint">Screen
+    <select id="screen"><option value="top">Top</option><option value="bottom">Bottom</option></select>
+  </label>
+  <span class="pill" id="viewerPill">Console…</span>
+  <span class="spacer"></span>
+  <label class="hint">Add cards to
+    <select id="deck"></select>
+  </label>
+  <button id="glossaryBtn">Glossary</button>
+  <button id="reload">Refresh decks</button>
+</header>
+<main>
+  <section>
+    <div id="gameWrap"><img id="game" alt=""><div id="drag"></div><div id="noBoxPicture">No picture saved for this box. It was joined before pictures were kept for every box.</div></div>
+    <div class="fix">
+      <button id="translation">Show translation</button>
+      <div class="left-tools">
+        <button id="editBtn" aria-expanded="false">Edit text</button>
+        <button id="tipsBtn">Tips</button>
+      </div>
+      <div id="editBody">
+        <textarea id="text" lang="ja" placeholder="Type or paste Japanese to fix a misread. The picture stays on the card."></textarea>
+        <button id="readText">Read this text</button>
+      </div>
+      <div class="ask">
+        <div class="ask-head"><span>Ask about this line</span><button id="aiSettingsBtn">AI settings</button></div>
+        <div id="chatLog" lang="ja" aria-live="polite"></div>
+        <div class="ask-row"><input id="chatInput" lang="ja" placeholder="What is もつ doing here?" aria-label="Your question"><button id="chatSend">Ask</button></div>
+      </div>
+    </div>
+  </section>
+  <section>
+    <div id="boxPicker"></div>
+    <div id="speaker"></div>
+    <div id="sentence" lang="ja"></div>
+    <div class="tools">
+      <span><span id="count">No line read yet</span><span id="toCheck"></span><span id="aiNote"></span></span>
+      <span class="spacer" style="flex:1"></span>
+      <span class="seg"><button id="fNew">new</button><button id="fAll" class="on">all</button></span>
+    </div>
+    <div id="rows" lang="ja"></div>
+  </section>
+  <section id="side">
+    <input id="search" placeholder="Search captures">
+    <div id="history"></div>
+  </section>
+</main>
+<div id="popup" lang="ja"></div>
+<div id="toasts" role="status">
+  <div id="message"></div>
+  <div id="teachBar"><span id="teachText"></span><button class="primary" id="teachYes">Teach it</button><button id="teachNo">Not now</button><button id="teachUndo">Undo</button></div>
+</div>
+<div id="tipsPanel" class="overlay">
+  <div class="gloss-panel" style="width: min(520px, 100%); height: fit-content;">
+    <div class="gloss-head"><h2>Tips</h2><button id="tipsClose">Close</button></div>
+    <p>Click an orange letter in the sentence to fix it, and the app learns it. For other wrong letters, use "Wrong letter?" in the word's pop-up.</p>
+    <p>To read a menu, drag over its text on the picture. To look up part of the sentence, select those letters.</p>
+  </div>
+</div>
+<div id="aiSettings" class="overlay">
+  <div class="gloss-panel" style="width: min(520px, 100%); height: fit-content;">
+    <div class="gloss-head"><h2>AI settings</h2><button id="aiClose">Close</button></div>
+    <div class="hint">Questions, and each line whose meanings are checked, go to Anthropic through Claude Code and count towards your plan's usage limit, which is shared with Claude Code.</div>
+    <div class="settings-form">
+      <div id="aiAccount"></div>
+      <label>Model <select id="aiModel"></select></label>
+      <label class="check"><input id="aiAuto" type="checkbox"> Choose the meaning that fits each line (one request per box you view)</label>
+      <div class="settings-actions"><button class="primary" id="aiSave">Save</button></div>
+    </div>
+  </div>
+</div>
+<div id="glossary">
+  <div class="gloss-panel">
+    <div class="gloss-head"><h2>Glossary</h2><button id="glossClose">Close</button></div>
+    <div class="hint">Names and game words. These are never looked up as dictionary words, and your notes show in the pop-up.</div>
+    <div class="gloss-add"><input id="glossNew" lang="ja" placeholder="Add a name or game word"><button id="glossAdd">Add</button></div>
+    <div id="glossList" lang="ja"></div>
+    <div class="hint" id="backupInfo"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let state = null, filter = "all", historyItems = [], hideTimer = null, openTimer = null;
+let pinned = false, popupKey = null, hoverToken = 0, translationOpen = false, justSelected = false, reading = false;
+let canArea = false, dragStart = null, popupStart = null, fixToUndo = false;
+let viewBox = 0, freshRead = true, messageTimer = null, undoTimer = null, aiInfo = null;
+let chatLogs = {}, searchTimer = null;
+const SEARCH_DELAY = 200;
+const OPEN_DELAY = 130, HIDE_DELAY = 350, MAX_OTHERS = 5, MESSAGE_TIME = 7000, UNDO_TIME = 15000;
+const SPEAKER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a8 8 0 0 1 0 11"/></svg>';
+const VIEW_ICON ='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+
+function esc(value) {
+  const div = document.createElement("div");
+  div.textContent = value == null ? "" : value;
+  return div.innerHTML;
+}
+function deckLabel(deck) {
+  const when = deck.interval > 0 ? `${deck.interval}d` : "· new card";
+  return `in ${deck.deck} ${when}`;
+}
+// Messages float over the bottom of the window and fade, so nothing gets pushed around.
+function say(text) {
+  clearTimeout(messageTimer);
+  $("message").textContent = text || "";
+  if (text) messageTimer = setTimeout(() => { $("message").textContent = ""; }, MESSAGE_TIME);
+}
+function offerUndo(text) {
+  clearTimeout(undoTimer);
+  $("teachText").textContent = text;
+  $("teachYes").style.display = $("teachNo").style.display = "none";
+  $("teachUndo").style.display = "";
+  $("teachBar").style.display = "flex";
+  undoTimer = setTimeout(() => { $("teachBar").style.display = "none"; }, UNDO_TIME);
+}
+
+async function refreshStatus() {
+  const s = await pywebview.api.status();
+  $("animePill").textContent = s.anki ? `Anki: ${s.cards} words` : "Anki closed";
+  $("animePill").className = "pill " + (s.anki ? "ok" : "bad");
+  const fps = $("screen").value === "bottom" ? s.fpsBottom : s.fps;
+  const labels = {
+    checking: "Looking for console…",
+    connecting: "Connecting…",
+    streaming: `Console: ${Math.round(fps)} fps`,
+    no_console: "Console not found",
+    no_pictures: "No pictures yet",
+    port_busy: "Video port in use",
+    viewer: "Using 3DSnickerStream",
+  };
+  $("viewerPill").textContent = labels[s.link];  $("viewerPill").className = "pill " + (s.link === "streaming" || s.link === "viewer" ? "ok" : s.link === "connecting" || s.link === "checking" ? "" : "bad");
+  if (!$("deck").options.length) {
+    for (const name of s.decks) $("deck").add(new Option(name, name));
+    try { const saved = localStorage.getItem("deck"); if (saved) $("deck").value = saved; } catch (e) {}
+  }
+}
+
+function show(result) {
+  if (result.error) { say(result.error); return; }
+  const boxCount = (result.boxPictures || []).length;
+  // A new read shows its newest box. Fixes and edits stay on the box you're looking at.
+  if (freshRead || !state || (state.boxPictures || []).length !== boxCount) viewBox = boxCount ? boxCount - 1 : 0;
+  freshRead = false;
+  state = result;
+  if (result.notice) {
+    say(result.notice);
+    setEditOpen(true);
+  }
+  if (result.picture) $("game").src = result.picture;
+  canArea = !!result.canArea;
+  showTeach(result.teach || []);
+  $("speaker").textContent = result.speaker ? `Speaker: ${result.speaker}` : "";
+  $("text").value = result.plain;
+  const box = $("sentence");
+  box.innerHTML = "";
+  closePopup();
+  resetTranslation();
+  let position = 0;
+  const breaks = result.boxBreaks || [];
+  buildBoxPicker(result);
+  if (breaks.length) box.append(boxLabel(1));
+  result.segments.forEach(segment => {
+    const start = position;
+    const boxNumber = breaks.indexOf(start);
+    if (boxNumber >= 0) box.append(boxLabel(boxNumber + 2));
+    const holder = document.createElement("span");
+    holder.dataset.box = breaks.filter(at => at <= start).length;
+    [...segment.text].forEach(letter => {
+      const span = document.createElement("span");
+      span.textContent = letter;
+      if (result.unsure && result.unsure.includes(position)) {
+        const letterPosition = position;
+        span.className = "unsure";
+        span.title = "Click to fix this letter";
+        span.addEventListener("click", event => {
+          event.stopPropagation();
+          if (justSelected) { justSelected = false; return; }
+          openFix(letterPosition, span);
+        });
+      }
+      holder.append(span);
+      position++;
+    });
+    if (segment.row !== null) {
+      state.words[segment.row].start = start;
+      holder.className = "seg-word";
+      holder.dataset.row = segment.row;
+      const key = `s${start}`;
+      holder.addEventListener("mouseenter", () => hoverWord(key, segment.row, start, holder));
+      holder.addEventListener("mouseleave", leaveWord);
+      holder.addEventListener("click", event => {
+        event.stopPropagation();
+        if (justSelected) { justSelected = false; return; }
+        pinWord(key, segment.row, start, holder);
+      });
+    }
+    box.append(holder);
+  });
+  applyView();
+  loadHistory();
+}
+
+function setEditOpen(open) {
+  $("editBody").classList.toggle("open", open);
+  $("gameWrap").closest("section").classList.toggle("editing", open);
+  $("editBtn").setAttribute("aria-expanded", open);
+  $("editBtn").textContent = open ? "Hide text box" : "Edit text";
+}
+
+// ----- Fixing one letter -----
+
+async function openFix(position, anchor) {
+  const token = ++hoverToken;
+  const options = await pywebview.api.letter_options(position);
+  if (token !== hoverToken) return;
+  if (options.error) { say(options.error); return; }
+  popupKey = `fix${position}`;
+  renderFix(options, options.read >= "ァ" && options.read <= "ー" ? "katakana" : "hiragana");
+  placeBelowSentence(anchor);
+  pinned = true;
+}
+
+function letterButtons(letters, learned) {
+  return [...letters].map(letter =>
+    `<button class="letter${learned.includes(letter) ? "" : " new-letter"}" data-letter="${esc(letter)}"
+      title="${learned.includes(letter) ? "" : "Not learned yet"}">${esc(letter)}</button>`).join("");
+}
+
+function renderFix(options, chart) {
+  const popup = $("popup");
+  popup.classList.add("fixing");
+  const suggestions = options.suggestions.map(item => `
+    <button class="suggestion" data-letter="${esc(item.letter)}"><b>${esc(item.letter)}</b>
+      <span>${esc(item.text)} (${esc(item.word)})<small>${esc(item.meaning)}</small></span></button>`).join("");
+  popup.innerHTML = `
+    <div class="status ${options.unsure ? "new" : ""}">Fix this letter</div>
+    <div class="fix-top">
+      ${options.picture ? `<img src="${options.picture}" alt="The letter as the game shows it">` : ""}
+      <div>The app read <b>${esc(options.read)}</b> in ${esc(options.phrase)}.<br>
+        ${options.picture ? "Pick the letter this picture really shows." : "There's no picture of this letter to learn from, so this only fixes the text."}</div>
+    </div>
+    ${options.unsure ? `<button id="fixKeep">${esc(options.read)} is correct</button>` : ""}
+    ${suggestions ? `<div class="fix-section">These would make a real word:</div>${suggestions}` : ""}
+    ${options.similar.length ? `<div class="fix-section">Looks similar:</div><div class="letter-row">${letterButtons(options.similar.join(""), options.learned)}</div>` : ""}
+    <div class="fix-section">Or pick any letter (blue edge means not learned yet):</div>
+    <div class="chart-tabs">
+      <button id="chartH" class="${chart === "hiragana" ? "on" : ""}">ひらがな</button>
+      <button id="chartK" class="${chart === "katakana" ? "on" : ""}">カタカナ</button>
+    </div>
+    <div class="letter-row">${letterButtons(chart === "hiragana" ? options.hiragana : options.katakana, options.learned)}</div>`;
+  popup.querySelectorAll("[data-letter]").forEach(button => {
+    button.onclick = () => applyFix(options.position, button.dataset.letter);
+  });
+  const keep = $("fixKeep");
+  if (keep) keep.onclick = () => applyFix(options.position, options.read);
+  $("chartH").onclick = () => renderFix(options, "hiragana");
+  $("chartK").onclick = () => renderFix(options, "katakana");
+  popup.style.display = "block";
+}
+
+async function applyFix(position, letter) {
+  const result = await pywebview.api.fix_letter(position, letter);
+  if (result.error) { say(result.error); return; }
+  show(result);
+  const also = result.fixed.alsoFixed.length ? ` That also fixed ${result.fixed.alsoFixed.join(" ")} in this sentence.` : "";
+  offerUndo(result.fixed.learned
+    ? `Learned ${result.fixed.letter} from this picture.${also}`
+    : `Changed the text to ${result.fixed.letter}. There was no picture to learn it from.`);
+  fixToUndo = true;
+  refreshStatus();
+}
+
+function showTeach(items) {
+  const bar = $("teachBar");
+  clearTimeout(undoTimer);
+  if (!items.length) { bar.style.display = "none"; return; }
+  fixToUndo = false;
+  const list = items.map(item => item.was === item.now ? `「${item.now}」 is correct` : `「${item.was}」 should be 「${item.now}」`).join(", ");
+  $("teachText").textContent = `Teach the app from this picture? ${list}.`;
+  $("teachYes").style.display = $("teachNo").style.display = "";
+  $("teachUndo").style.display = "none";
+  bar.style.display = "flex";
+}
+async function confirmTeach() {
+  const taught = await pywebview.api.confirm_teach();
+  // The taught letters are no longer unsure, so redraw the sentence without their outlines.
+  show({ ...(await pywebview.api.read_text($("text").value)), teach: [] });
+  offerUndo(`Learned ${taught.join(" ")}. If that was a typing mistake, undo it now.`);
+  refreshStatus();
+}
+async function undoTeach() {
+  if (fixToUndo) {
+    fixToUndo = false;
+    const result = await pywebview.api.undo_fix();
+    if (result.error) { say(result.error); return; }
+    show(result);
+    say("Undone. That letter was not kept.");
+    return;
+  }
+  await pywebview.api.undo_teach();
+  $("teachBar").style.display = "none";
+  say("Undone. Those letters were not kept.");
+}
+
+function resetTranslation() {
+  translationOpen = false;
+  $("translation").textContent = "Show translation";
+}
+async function toggleTranslation() {
+  const button = $("translation");
+  if (translationOpen) { resetTranslation(); return; }
+  if (!state) { say("Read a line first."); return; }
+  translationOpen = true;
+  button.textContent = "Translating…";
+  const singleBox = (state.boxPictures || []).length && viewBox !== "all" ? viewBox : null;
+  const text = await pywebview.api.translation_for(singleBox);
+  if (!translationOpen) return;
+  if (!text) { translationOpen = false; button.textContent = "Couldn't translate. Click to try again."; return; }
+  button.textContent = text;
+  const note = document.createElement("small");
+  note.textContent = "Machine translation, often wrong on game text. Click to hide.";
+  button.append(note);
+}
+
+function boxLabel(number) {
+  const label = document.createElement("div");
+  label.className = "box-break";
+  label.textContent = `Box ${number}`;
+  return label;
+}
+
+function buildBoxPicker(result) {
+  const picker = $("boxPicker");
+  const pictures = result.boxPictures || [];
+  picker.innerHTML = "";
+  picker.style.display = pictures.length ? "flex" : "none";
+  pictures.forEach((_, index) => {
+    const button = document.createElement("button");
+    button.textContent = `Box ${index + 1}`;
+    button.dataset.box = index;
+    button.onclick = () => showBox(index);
+    picker.append(button);
+  });
+  if (!pictures.length) return;
+  const all = document.createElement("button");
+  all.textContent = "All";
+  all.className = "all-tab";
+  all.dataset.box = "all";
+  all.onclick = () => showBox("all");
+  picker.append(all);
+}
+
+function showBox(box) {
+  viewBox = box;
+  closePopup();
+  applyView();
+}
+
+// One box at a time: the picture, sentence, words and translation all follow the chosen tab.
+function applyView() {
+  const pictures = state.boxPictures || [];
+  const newest = pictures.length - 1;
+  const showingAll = viewBox === "all";
+  if (pictures.length) {
+    const picture = pictures[showingAll ? newest : viewBox];
+    if (picture) $("game").src = picture;
+    $("noBoxPicture").style.display = picture ? "none" : "flex";
+  } else {
+    $("noBoxPicture").style.display = "none";
+  }
+  $("sentence").classList.toggle("all", showingAll);
+  document.querySelectorAll("#sentence > [data-box]").forEach(item => {
+    item.style.display = !pictures.length || showingAll || +item.dataset.box === viewBox ? "" : "none";
+  });
+  document.querySelectorAll("#boxPicker button").forEach(button => {
+    button.classList.toggle("on", button.dataset.box === String(viewBox));
+  });
+  // Dragging over text reads the newest picture, so only offer it there.
+  $("gameWrap").classList.toggle("area", canArea && (!pictures.length || showingAll || viewBox === newest));
+  resetTranslation();
+  renderRows();
+  renderChat();
+  loadMeanings();
+}
+
+// ----- Claude -----
+
+function singleBox() {
+  return state && (state.boxPictures || []).length && viewBox !== "all" ? viewBox : null;
+}
+function viewedText() {
+  if (!state) return "";
+  const breaks = state.boxBreaks || [], box = singleBox();
+  if (box === null) return state.sentence;
+  return state.sentence.slice(box ? breaks[box - 1] : 0, box < breaks.length ? breaks[box] : undefined);
+}
+
+// The chosen meaning moves to the top, which is also what goes on the card.
+function applyPicks(picks) {
+  for (const pick of picks) {
+    const word = state.words[pick.row];
+    const optionIndex = word.options.findIndex(option => option.word === pick.word && option.reading === pick.reading);
+    if (optionIndex < 0) continue;
+    const option = word.options[optionIndex];
+    const senseIndex = option.senses.findIndex(sense => sense.gloss.join() === pick.gloss.join());
+    if (senseIndex < 0) continue;
+    const moved = optionIndex !== 0 || senseIndex !== 0;
+    if (moved) {
+      const usual = word.options[0];
+      word.usual = `${usual.word}: ${usual.senses[0].gloss.slice(0, 3).join("; ")}`;
+    }
+    word.options.unshift(word.options.splice(optionIndex, 1)[0]);
+    const sense = option.senses.splice(senseIndex, 1)[0];
+    sense.picked = true;
+    option.senses.unshift(sense);
+    word.picked = true;
+  }
+}
+
+async function loadMeanings() {
+  const checkedState = state, text = viewedText();
+  if (!aiInfo || !aiInfo.available || !aiInfo.autoMeanings || !text) return;
+  // The All tab checks each box in turn. A box already checked uses nothing.
+  const boxCount = (state.boxPictures || []).length;
+  const boxes = viewBox === "all" && boxCount ? [...Array(boxCount).keys()] : [singleBox()];
+  $("aiNote").textContent = "Checking meanings…";
+  for (const box of boxes) {
+    const result = await pywebview.api.pick_meanings(box);
+    if (checkedState !== state || text !== viewedText()) return;
+    if (result.error) { $("aiNote").textContent = ""; say(result.error); return; }
+    applyPicks(result.picks.filter(pick => !state.words[pick.row].picked));
+    renderRows();
+  }
+  $("aiNote").textContent = "";
+  // The translation now uses these meanings, so an open one is out of date.
+  if (translationOpen) resetTranslation();
+}
+
+function renderChat() {
+  const log = $("chatLog");
+  log.innerHTML = "";
+  for (const message of chatLogs[viewedText()] || []) {
+    const bubble = document.createElement("div");
+    bubble.className = `bubble ${message.kind}`;
+    bubble.textContent = message.text;
+    log.append(bubble);
+  }
+  log.scrollTop = log.scrollHeight;
+}
+async function askClaude() {
+  const input = $("chatInput"), question = input.value.trim();
+  if (!question) return;
+  if (!state) { say("Read a line first."); return; }
+  if (!aiInfo || !aiInfo.available) { openAiSettings(); return; }
+  const key = viewedText();
+  const log = (chatLogs[key] = chatLogs[key] || []);
+  log.push({ kind: "you", text: question });
+  input.value = "";
+  $("chatSend").disabled = true;
+  $("chatSend").textContent = "Thinking…";
+  renderChat();
+  const result = await pywebview.api.ask_ai(question, singleBox());
+  $("chatSend").disabled = false;
+  $("chatSend").textContent = "Ask";
+  log.push(result.error ? { kind: "problem", text: result.error } : { kind: "claude", text: result.answer });
+  renderChat();
+}
+async function openAiSettings() {
+  aiInfo = await pywebview.api.ai_status(true);
+  const select = $("aiModel");
+  select.innerHTML = "";
+  for (const model of aiInfo.models) select.add(new Option(model.name, model.id));
+  select.value = aiInfo.model;
+  $("aiAuto").checked = aiInfo.autoMeanings;
+  $("aiAccount").textContent = aiInfo.available
+    ? `Connected to Claude Code${aiInfo.plan ? ` on your ${aiInfo.plan} plan` : ""}.`
+    : aiInfo.problem;
+  $("aiSettings").classList.add("open");
+}
+async function saveAiSettings() {
+  aiInfo = await pywebview.api.save_ai_settings($("aiModel").value, $("aiAuto").checked);
+  $("aiSettings").classList.remove("open");
+  say("AI settings saved.");
+  if (state) loadMeanings();
+}
+
+function boxForPosition(position) {
+  if (position === null || !state || !state.boxPictures || !state.boxPictures.length) return null;
+  return state.boxBreaks.filter(at => at <= position).length;
+}
+
+function renderRows() {
+  const rows = $("rows");
+  rows.innerHTML = "";
+  if (!state) return;
+  let fresh = 0, total = 0;
+  let seen = new Set();
+  const breaks = state.boxBreaks || [];
+  const showingAll = viewBox === "all" && breaks.length;
+  let headedBox = 0;
+  for (const word of state.words) {
+    const wordBox = breaks.filter(at => at <= word.start).length + 1;
+    if (breaks.length && !showingAll && wordBox - 1 !== viewBox) continue;
+    total++;
+    // A word in both boxes is listed under each, so it's where you expect to find it.
+    if (showingAll && wordBox !== headedBox) seen = new Set();
+    const first = word.options[0];
+    const isNew = word.kind !== "name" && first && !first.deck && !first.known && !first.grammar;
+    if (isNew) fresh++;
+    if (filter === "new" && !isNew && !(word.kind === "unknown")) continue;
+    const key = word.text;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (showingAll && wordBox !== headedBox) {
+      headedBox = wordBox;
+      const heading = document.createElement("div");
+      heading.className = "box-head";
+      heading.dataset.box = wordBox - 1;
+      heading.textContent = `Box ${wordBox}`;
+      rows.append(heading);
+    }
+    const row = document.createElement("div");
+    row.className = "row";
+    let tag;
+    if (word.kind === "name") tag = '<span class="tag name">name</span>';
+    else if (!first) tag = '<span class="tag new">not in dictionary</span>';
+    else if (first.deck) tag = `<span class="tag in">${esc(deckLabel(first.deck))}</span>`;
+    else if (first.known) tag = '<span class="tag known">known</span>';
+    else if (first.grammar) tag = '<span class="tag grammar">grammar</span>';
+    else tag = '<span class="tag new">new</span>';
+    row.innerHTML = `<div class="w">${esc(first && word.kind !== "name" ? first.word : word.text)}</div>
+      <div class="r">${esc(first && word.kind !== "name" ? first.reading : "")}</div>
+      <div class="m">${esc(first && word.kind !== "name" ? first.senses[0].gloss.slice(0, 3).join("; ") : "")}</div>${tag}${word.usual ? `<div class="here">Most common: ${esc(word.usual)}</div>` : ""}`;
+    const rowIndex = state.words.indexOf(word);
+    const rowKey = `r${rowIndex}`;
+    row.addEventListener("mouseenter", () => hoverRow(rowKey, word, rowIndex, row));
+    row.addEventListener("mouseleave", leaveWord);
+    row.addEventListener("click", event => {
+      event.stopPropagation();
+      clearTimeout(openTimer);
+      pinned = false;
+      if (popupKey !== rowKey) showRowPopup(rowKey, word, rowIndex, row);
+      pinned = true;
+    });
+    rows.append(row);
+  }
+  $("count").textContent = `${fresh} new of ${total} words`;
+  const toCheck = (state.unsure || []).filter(position =>
+    !breaks.length || viewBox === "all" || breaks.filter(at => at <= position).length === viewBox).length;
+  $("toCheck").textContent = toCheck ? `${toCheck} ${toCheck === 1 ? "letter" : "letters"} to check` : "";
+}
+
+function highlight(rowIndex) {
+  document.querySelectorAll(".seg-word.hi").forEach(item => item.classList.remove("hi"));
+  if (rowIndex === null) return;
+  const word = document.querySelector(`.seg-word[data-row="${rowIndex}"]`);
+  if (word) word.classList.add("hi");
+}
+
+// The pop-up waits a moment, so sweeping the mouse across the text doesn't make it flicker.
+function hoverWord(key, rowIndex, start, holder) {
+  if (pinned) return;
+  clearTimeout(hideTimer);
+  clearTimeout(openTimer);
+  highlight(rowIndex);
+  if (popupKey === key) return;
+  openTimer = setTimeout(() => showWordPopup(key, rowIndex, start, holder), OPEN_DELAY);
+}
+function hoverRow(key, word, rowIndex, row) {
+  if (pinned) return;
+  clearTimeout(hideTimer);
+  clearTimeout(openTimer);
+  highlight(rowIndex);
+  if (popupKey === key) return;
+  openTimer = setTimeout(() => showRowPopup(key, word, rowIndex, row), OPEN_DELAY);
+}
+function leaveWord() {
+  clearTimeout(openTimer);
+  if (!pinned) scheduleHide();
+}
+async function pinWord(key, rowIndex, start, holder) {
+  clearTimeout(openTimer);
+  clearTimeout(hideTimer);
+  pinned = false;
+  highlight(rowIndex);
+  if (popupKey !== key) await showWordPopup(key, rowIndex, start, holder);
+  pinned = true;
+}
+async function showWordPopup(key, rowIndex, start, holder) {
+  const token = ++hoverToken;
+  const word = state.words[rowIndex];
+  const others = await pywebview.api.lookup_at(state.sentence, start);
+  if (token !== hoverToken) return; // the mouse has already moved on
+  popupKey = key;
+  popupStart = start;
+  const results = [word, ...others.filter(result => result.text !== word.text)];
+  renderPopup(results, 0, 0);
+  placeBelowSentence(holder);
+}
+function showRowPopup(key, word, rowIndex, row) {
+  hoverToken++;
+  popupKey = key;
+  popupStart = word.start === undefined ? null : word.start;
+  renderPopup([word], 0, 0);
+  placeBesideRow(row);
+}
+function placeBelowSentence(anchor) {
+  const popup = $("popup");
+  popup.style.display = "block";
+  const rect = anchor.getBoundingClientRect();
+  const sentence = $("sentence").getBoundingClientRect();
+  popup.style.left = Math.max(8, Math.min(innerWidth - popup.offsetWidth - 8, rect.left)) + "px";
+  popup.style.top = Math.max(8, Math.min(innerHeight - popup.offsetHeight - 8, sentence.bottom + 4)) + "px";
+}
+function placeBesideRow(row) {
+  const popup = $("popup");
+  popup.style.display = "block";
+  const rect = row.getBoundingClientRect();
+  const left = rect.left - popup.offsetWidth - 8;
+  popup.style.left = (left >= 8 ? left : Math.min(innerWidth - popup.offsetWidth - 8, rect.right + 8)) + "px";
+  popup.style.top = Math.max(8, Math.min(innerHeight - popup.offsetHeight - 8, rect.top - 40)) + "px";
+}
+
+function wrongLetterRow(text) {
+  if (popupStart === null) return "";
+  const buttons = [...text].map((letter, i) => `<button class="letter" data-fix="${popupStart + i}">${esc(letter)}</button>`).join("");
+  return `<div class="wrong">Wrong letter? ${buttons}</div>`;
+}
+
+function renderPopup(results, group, index) {
+  const popup = $("popup");
+  popup.classList.remove("fixing");
+  const result = results[group];
+  if (result.kind === "name" || !result.options.length) {
+    popup.innerHTML = `<div class="status new">${result.kind === "name" ? "Name" : "Not in the dictionary"}</div>
+      <div class="head">${esc(result.text)}</div>
+      ${result.note ? `<div class="note">${esc(result.note)}</div>` : ""}
+      ${result.kind === "name" ? "" : `
+        <div class="own">
+          <label>Reading<input id="pReading" value="${esc(result.text)}"></label>
+          <label>Your own meaning<input id="pMeaning" placeholder="Type what it means"></label>
+        </div>
+        <div class="actions">
+          <button class="primary" id="pOwn">Add to ${esc($("deck").value)}</button>
+          <button id="pName">Mark as name</button>
+        </div>`}
+      ${otherChoices(results, group, index)}`;
+    const nameButton = $("pName");
+    if (nameButton) nameButton.onclick = () => markName(result.text);
+    const own = $("pOwn");
+    if (own) own.onclick = () => addOwnCard(result, own);
+  } else {
+    const option = result.options[index];
+    const senses = option.senses.map(sense =>
+      `<li class="${sense.picked ? "picked" : ""}">${esc(sense.gloss.join("; "))} <span class="pos">${esc(sense.pos.join(", "))}</span></li>`).join("");
+    popup.innerHTML = `
+      <div class="status ${option.deck ? "in" : "new"}">${option.deck ? esc(deckLabel(option.deck)) : option.known ? "Known" : "New"}</div>
+      <div class="head">${esc(option.word)}<small>${esc(option.reading)}</small>
+        <button class="play" id="pPlay" title="Play the word" aria-label="Play the word">${SPEAKER_ICON}</button></div>
+      <ol>${senses}</ol>
+      <div class="actions">
+        ${option.deck ? `<button class="view" id="pView">${VIEW_ICON}View in Anki</button>` : `
+          <button class="primary" id="pAdd">Add to ${esc($("deck").value)}</button>
+          <button id="pKnow">${option.known ? "Forget" : "Know"}</button>
+          <button id="pName">Mark as name</button>`}
+      </div>
+      ${otherChoices(results, group, index)}`;
+    $("pPlay").onclick = () => playWord(option, $("pPlay"));
+    if (option.deck) {
+      $("pView").onclick = () => viewCard(option.deck.note);
+    } else {
+      const add = $("pAdd");
+      add.onclick = () => addCard(option, add, () => renderPopup(results, group, index));
+      $("pKnow").onclick = () => setKnown(option);
+      $("pName").onclick = () => markName(result.text);
+    }
+  }
+  popup.querySelectorAll(".other").forEach(button => {
+    button.onclick = () => chooseOther(results, +button.dataset.g, +button.dataset.i);
+  });
+  popup.insertAdjacentHTML("beforeend", wrongLetterRow(result.text));
+  popup.querySelectorAll("[data-fix]").forEach(button => {
+    button.onclick = () => openFix(+button.dataset.fix, $("sentence"));
+  });
+}
+
+async function playWord(option, button) {
+  button.disabled = true;
+  const result = await pywebview.api.play_audio(option);
+  button.disabled = false;
+  if (result.error) { say(result.error); button.title = result.error; return; }
+  try { await new Audio(result.url).play(); } catch (problem) { say("Couldn't play the recording."); }
+}
+
+async function openGlossary() {
+  closePopup();
+  const data = await pywebview.api.get_glossary();
+  const list = $("glossList");
+  list.innerHTML = "";
+  for (const item of data.terms) {
+    const row = document.createElement("div");
+    row.className = "term";
+    const name = document.createElement("b");
+    name.textContent = item.term;
+    const note = document.createElement("input");
+    note.value = item.note;
+    note.placeholder = "Your note";
+    note.setAttribute("aria-label", `Note for ${item.term}`);
+    note.onchange = () => pywebview.api.save_note(item.term, note.value);
+    const remove = document.createElement("button");
+    remove.textContent = "×";
+    remove.title = "Remove from glossary";
+    remove.setAttribute("aria-label", `Remove ${item.term}`);
+    remove.onclick = async () => { await pywebview.api.remove_term(item.term); await glossaryChanged(); };
+    row.append(name, note, remove);
+    list.append(row);
+  }
+  $("backupInfo").textContent = data.backup ? `Latest backup: ${data.backup}, in the backups folder.` : "No backup yet. One is made each day when the app starts.";
+  $("glossary").classList.add("open");
+}
+async function glossaryChanged() {
+  await openGlossary();
+  if (state) { const keep = translationOpen; show({ ...(await pywebview.api.read_text($("text").value)), teach: [] }); if (keep) toggleTranslation(); }
+}
+function closeGlossary() {
+  // A note being typed saves when its box loses focus.
+  if (document.activeElement) document.activeElement.blur();
+  $("glossary").classList.remove("open");
+  if (state) pywebview.api.read_text($("text").value).then(result => show({ ...result, teach: [] }));
+}
+async function addGlossaryTerm() {
+  const input = $("glossNew");
+  if (await pywebview.api.add_term(input.value)) { input.value = ""; await glossaryChanged(); }
+}
+
+// Picking another word is remembered, and the translation follows it.
+function chooseOther(results, group, index) {
+  const result = results[group], option = result.options[index];
+  pywebview.api.choose(result.text, option.word, option.reading);
+  resetTranslation();
+  const word = state.words.find(item => item.text === result.text);
+  if (word) {
+    const same = word.options.findIndex(item => item.word === option.word && item.reading === option.reading);
+    if (same > 0) word.options.unshift(word.options.splice(same, 1)[0]);
+    renderRows();
+  }
+  renderPopup(results, group, index);
+}
+
+async function addOwnCard(result, button) {
+  const meaning = $("pMeaning").value.trim();
+  if (!meaning) { say("Type a meaning first."); $("pMeaning").focus(); return; }
+  const option = { word: result.text, reading: $("pReading").value.trim() || result.text, surface: result.text, kanji: [],
+                   senses: [{ pos: [], gloss: [meaning] }], deck: null };
+  await addCard(option, button, () => { result.kind = "word"; result.options = [option]; renderPopup([result], 0, 0); });
+}
+
+// Selecting letters looks up exactly those letters, which gets round a bad split.
+async function lookupSelection() {
+  const selection = getSelection();
+  const text = selection.toString().replace(/\s/g, "");
+  if (!text || !state) return;
+  justSelected = true;
+  const token = ++hoverToken;
+  const results = await pywebview.api.lookup_text(text);
+  if (token !== hoverToken) return;
+  popupKey = "selection";
+  const at = state.sentence.indexOf(text);
+  popupStart = at >= 0 ? at : null;
+  renderPopup(results, 0, 0);
+  placeBelowSentence(selection.rangeCount ? selection.getRangeAt(0) : $("sentence"));
+  pinned = true;
+}
+
+function pictureFractions(event) {
+  const rect = $("game").getBoundingClientRect();
+  const image = $("game");
+  const scale = Math.min(rect.width / image.naturalWidth, rect.height / image.naturalHeight);
+  const width = image.naturalWidth * scale, height = image.naturalHeight * scale;
+  const left = rect.left + (rect.width - width) / 2, top = rect.top + (rect.height - height) / 2;
+  return {
+    x: Math.max(0, Math.min(1, (event.clientX - left) / width)),
+    y: Math.max(0, Math.min(1, (event.clientY - top) / height)),
+    pageX: event.clientX, pageY: event.clientY,
+  };
+}
+function drawDrag(event) {
+  const wrap = $("gameWrap").getBoundingClientRect(), drag = $("drag");
+  drag.style.display = "block";
+  drag.style.left = Math.min(dragStart.pageX, event.clientX) - wrap.left + "px";
+  drag.style.top = Math.min(dragStart.pageY, event.clientY) - wrap.top + "px";
+  drag.style.width = Math.abs(event.clientX - dragStart.pageX) + "px";
+  drag.style.height = Math.abs(event.clientY - dragStart.pageY) + "px";
+}
+async function finishDrag(event) {
+  const start = dragStart, end = pictureFractions(event);
+  dragStart = null;
+  $("drag").style.display = "none";
+  if (Math.abs(end.x - start.x) < 0.03 || Math.abs(end.y - start.y) < 0.02) return;
+  const result = await pywebview.api.read_rectangle(
+    Math.min(start.x, end.x), Math.min(start.y, end.y), Math.max(start.x, end.x), Math.max(start.y, end.y));
+  show(result);
+}
+
+function otherChoices(results, group, index) {
+  let html = "";
+  results.forEach((result, g) => result.options.forEach((option, i) => {
+    if (g === group && i === index) return;
+    if (html.split("class=\"other\"").length > MAX_OTHERS) return;
+    html += `<button class="other" data-g="${g}" data-i="${i}">${esc(option.word)} <small>${esc(option.reading)}</small>
+      <small>${esc(option.senses[0].gloss[0])}</small></button>`;
+  }));
+  return html ? `<div class="others"><h4>Wrong word? Try one of these:</h4>${html}</div>` : "";
+}
+
+function closePopup() {
+  clearTimeout(openTimer);
+  clearTimeout(hideTimer);
+  hoverToken++;
+  pinned = false;
+  popupKey = null;
+  $("popup").style.display = "none";
+  highlight(null);
+}
+function scheduleHide() { clearTimeout(hideTimer); hideTimer = setTimeout(closePopup, HIDE_DELAY); }
+
+async function viewCard(note) {
+  const result = await pywebview.api.view_card(note);
+  if (result.error) say(result.error);
+}
+
+async function addCard(option, button, afterAdd) {
+  button.disabled = true;
+  button.textContent = "Adding…";
+  const wordBox = boxForPosition(popupStart);
+  const result = await pywebview.api.add_card($("deck").value, option, state.sentence, wordBox);
+  if (result.error) {
+    button.textContent = "Couldn't add";
+    say(result.error);
+    return;
+  }
+  say(`Added ${option.word} to ${$("deck").value}. Audio: ${result.audio ? "yes" : "none found"}. Translation: ${result.translation ? "yes" : "couldn't get one"}.${wordBox === null ? "" : result.ownPicture ? ` Picture: box ${wordBox + 1}.` : " Picture: the newest box, as this box's wasn't saved."}`);
+  option.deck = { deck: $("deck").value, interval: 0, note: result.note };
+  for (const word of state.words) for (const item of word.options)
+    if (item.word === option.word && item.reading === option.reading) item.deck = option.deck;
+  renderRows();
+  refreshStatus();
+  afterAdd();
+}
+async function setKnown(option) {
+  option.known = !option.known;
+  await pywebview.api.set_known(option.word, option.known);
+  for (const word of state.words) for (const item of word.options)
+    if (item.word === option.word) item.known = option.known;
+  renderRows();
+  closePopup();
+}
+async function markName(text) {
+  await pywebview.api.mark_name(text);
+  closePopup();
+  show({ ...(await pywebview.api.read_text($("text").value)), teach: [] });
+}
+
+async function loadHistory() {
+  historyItems = await pywebview.api.get_history($("search").value);
+  chatLogs = await pywebview.api.get_chats();
+  renderHistory();
+  if (state) renderChat();
+}
+function renderHistory() {
+  const list = $("history");
+  list.innerHTML = "";
+  for (const item of historyItems) {
+    const row = document.createElement("div");
+    row.className = "cap";
+    row.innerHTML = `<img src="${item.picture}" alt=""><div lang="ja">${esc(item.sentence)}</div>
+      <button class="remove" title="Delete this capture" aria-label="Delete this capture">×</button>`;
+    row.onclick = async () => {
+      const result = await pywebview.api.open_capture(item.file);
+      freshRead = true;
+      show(result);
+    };
+    row.querySelector(".remove").onclick = async event => {
+      event.stopPropagation();
+      await pywebview.api.delete_capture(item.file);
+      loadHistory();
+    };
+    list.append(row);
+  }
+}
+
+window.readScreen = async join => {
+  if (reading) return;
+  reading = true;
+  $("readBtn").disabled = $("joinBtn").disabled = true;
+  say("Reading…");
+  const result = await pywebview.api.read_screen($("screen").value, join);
+  reading = false;
+  $("readBtn").disabled = $("joinBtn").disabled = false;
+  if (result.error) {
+    say(result.error);
+  } else {
+    say("");
+    freshRead = true;
+    show(result);
+  }
+  refreshStatus();
+};
+$("readBtn").onclick = () => window.readScreen(false);
+$("joinBtn").onclick = () => window.readScreen(true);
+$("glossaryBtn").onclick = openGlossary;
+$("glossClose").onclick = closeGlossary;
+$("glossAdd").onclick = addGlossaryTerm;
+$("glossNew").addEventListener("keydown", event => { if (event.key === "Enter") addGlossaryTerm(); });
+$("glossary").addEventListener("click", event => { if (event.target === $("glossary")) closeGlossary(); });
+$("teachYes").onclick = confirmTeach;
+$("teachNo").onclick = () => { $("teachBar").style.display = "none"; };
+$("teachUndo").onclick = undoTeach;
+$("sentence").addEventListener("mouseup", () => setTimeout(lookupSelection, 0));
+$("gameWrap").addEventListener("mousedown", event => {
+  if (!$("gameWrap").classList.contains("area")) return;
+  event.preventDefault();
+  dragStart = pictureFractions(event);
+});
+document.addEventListener("mousemove", event => { if (dragStart) drawDrag(event); });
+document.addEventListener("mouseup", event => { if (dragStart) finishDrag(event); });
+$("readText").onclick = async () => show(await pywebview.api.read_text($("text").value));
+$("reload").onclick = async () => { await pywebview.api.reload_decks(); await refreshStatus(); if (state) show(await pywebview.api.read_text($("text").value)); };
+$("search").oninput = () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(loadHistory, SEARCH_DELAY);
+};
+$("deck").onchange = () => { try { localStorage.setItem("deck", $("deck").value); } catch (e) {} };
+$("fNew").onclick = () => { filter = "new"; $("fNew").className = "on"; $("fAll").className = ""; renderRows(); };
+$("fAll").onclick = () => { filter = "all"; $("fAll").className = "on"; $("fNew").className = ""; renderRows(); };
+$("chatSend").onclick = askClaude;
+$("chatInput").addEventListener("keydown", event => { if (event.key === "Enter") askClaude(); });
+$("aiSettingsBtn").onclick = openAiSettings;
+$("aiClose").onclick = () => $("aiSettings").classList.remove("open");
+$("aiSave").onclick = saveAiSettings;
+$("tipsBtn").onclick = () => $("tipsPanel").classList.add("open");
+$("tipsClose").onclick = () => $("tipsPanel").classList.remove("open");
+$("translation").onclick = toggleTranslation;
+$("editBtn").onclick = () => setEditOpen(!$("editBody").classList.contains("open"));
+$("popup").addEventListener("mouseenter", () => { clearTimeout(hideTimer); clearTimeout(openTimer); });
+$("popup").addEventListener("mouseleave", () => { if (!pinned) scheduleHide(); });
+$("popup").addEventListener("click", event => event.stopPropagation());
+document.addEventListener("click", () => {
+  if (justSelected) { justSelected = false; return; }
+  if (pinned) closePopup();
+});
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  if ($("glossary").classList.contains("open")) closeGlossary(); else closePopup();
+});
+
+window.demoRead = async path => show(await pywebview.api.read_file(path));
+window.demoPopup = () => {
+  toggleTranslation();
+  const word = document.querySelector('.seg-word[data-row="3"]');
+  if (word) word.dispatchEvent(new Event("mouseenter"));
+};
+window.addEventListener("pywebviewready", async () => {
+  aiInfo = await pywebview.api.ai_status();
+  await refreshStatus();
+  await loadHistory();
+  setInterval(refreshStatus, 2000);
+});
+</script>
+</body>
+</html>

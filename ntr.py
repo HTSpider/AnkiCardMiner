@@ -1,0 +1,151 @@
+"""Step 5: receives the console's screens directly from NTR, with no viewer program.
+
+The protocol details come from the open-source Snickerstream viewer (include/ntr.au3).
+"""
+import io
+import socket
+import threading
+import time
+
+from PIL import Image
+
+CONSOLE_IP = "192.168.x.x"
+COMMAND_PORT = 8000
+VIDEO_PORT = 8001
+TOP, BOTTOM = "top", "bottom"
+STARTUP_WAIT = 3  # seconds NTR needs before it starts sending pictures
+RECENT = 2  # a picture newer than this many seconds means the stream is alive
+
+
+def start_packet(top_priority=True, priority_factor=5, quality=90, qos=20):
+    """The 84-byte "start remote play" command."""
+    packet = bytearray(84)
+    packet[0:16] = bytes.fromhex("78563412B80B00000000000085030000")
+    packet[0x10] = priority_factor
+    packet[0x11] = 1 if top_priority else 0
+    packet[0x14] = quality
+    packet[0x1A] = qos * 2  # NTR expects double the intended value
+    return bytes(packet)
+
+
+def send_start(ip=CONSOLE_IP, port=COMMAND_PORT, wait=STARTUP_WAIT):
+    """Asks NTR to start streaming. NTR expects a disconnect, a wait, then a reconnect."""
+    with socket.create_connection((ip, port), timeout=5) as connection:
+        connection.sendall(start_packet())
+    time.sleep(wait)
+    with socket.create_connection((ip, port), timeout=5):
+        pass
+
+
+def console_answers(ip=CONSOLE_IP, port=COMMAND_PORT):
+    """True if NTR is running on the console. Only connects, sends nothing."""
+    try:
+        with socket.create_connection((ip, port), timeout=1.5):
+            return True
+    except OSError:
+        return False
+
+
+class Assembler:
+    """Joins the small network packets of one screen back into a whole JPEG picture."""
+
+    def __init__(self):
+        self.frame = None
+        self.expected = 0
+        self.parts = []
+
+    def add(self, packet):
+        """Returns finished JPEG bytes, or None. A lost packet drops only that picture."""
+        frame, flags, number = packet[0], packet[1], packet[3]
+        if number == 0:
+            self.frame, self.expected, self.parts = frame, 0, []
+        if frame != self.frame or number != self.expected:
+            self.frame = None
+            return None
+        self.parts.append(packet[4:])
+        self.expected = (self.expected + 1) & 0xFF
+        if flags >> 4 != 1:
+            return None
+        picture = b"".join(self.parts)
+        self.frame = None
+        return picture if picture.endswith(b"\xff\xd9") else None
+
+
+def decode(jpeg):
+    """NTR sends pictures lying on their side, so turn them upright."""
+    return Image.open(io.BytesIO(jpeg)).convert("RGB").transpose(Image.ROTATE_90)
+
+
+class Stream:
+    def __init__(self, port=VIDEO_PORT):
+        self.port = port
+        self.socket = None
+        self.latest = {TOP: None, BOTTOM: None}
+        self.times = {TOP: [], BOTTOM: []}
+        self.lock = threading.Lock()
+        self.running = False
+        self.thread = None
+
+    def listen(self):
+        """Starts listening. Returns False if another program, like the viewer, has the port."""
+        if self.running:
+            return True
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 * 1024 * 1024)
+        try:
+            sock.bind(("0.0.0.0", self.port))
+        except OSError:
+            sock.close()
+            return False
+        sock.settimeout(0.5)
+        self.socket = sock
+        self.running = True
+        self.thread = threading.Thread(target=self._receive, daemon=True)
+        self.thread.start()
+        return True
+
+    def stop(self):
+        """Stops listening and frees the video port for another program."""
+        self.running = False
+        if self.thread:
+            self.thread.join(2)
+            self.thread = None
+
+    def _receive(self):
+        assemblers = {TOP: Assembler(), BOTTOM: Assembler()}
+        while self.running:
+            try:
+                packet = self.socket.recv(2048)
+            except socket.timeout:
+                continue
+            except OSError:
+                # Windows can report an error for one packet; the socket is still usable.
+                continue
+            if len(packet) <= 4:
+                continue
+            screen = TOP if packet[1] & 0x0F == 1 else BOTTOM
+            picture = assemblers[screen].add(packet)
+            if picture is None:
+                continue
+            now = time.time()
+            with self.lock:
+                self.latest[screen] = (now, picture)
+                self.times[screen] = [t for t in self.times[screen] if now - t < 2] + [now]
+        self.socket.close()
+
+    def alive(self):
+        with self.lock:
+            return any(item and time.time() - item[0] < RECENT for item in self.latest.values())
+
+    def frames_per_second(self, screen=TOP):
+        now = time.time()
+        with self.lock:
+            return sum(now - t < 2 for t in self.times[screen]) / 2
+
+    def picture(self, screen=TOP):
+        """The newest picture of a screen if it's recent, otherwise None."""
+        with self.lock:
+            item = self.latest[screen]
+        if not item or time.time() - item[0] > RECENT:
+            return None
+        return decode(item[1])

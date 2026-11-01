@@ -1,0 +1,1088 @@
+"""The app: a window showing the game line, its words, and an Add button for Anki."""
+import base64
+import ctypes
+from ctypes import wintypes
+import io
+import json
+import shutil
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+import webview
+from PIL import Image
+
+import ai
+import anki
+import backup
+from capture import crop_game, find_dialogue_box, find_viewer_window, grab_window
+from font_match import closest_letters, load_font, match_one, read_area, read_text, save_font, tile_picture
+from ntr import BOTTOM, TOP, Stream, console_answers, send_start
+from translate import translate
+from windows_shell import APP_ID, ICON_FILE, set_window_identity
+from words import PUNCTUATION, Dictionary, analyse, split_sentence, with_kanji
+
+HERE = Path(__file__).parent
+APP_TITLE = "Japanese Game Miner"
+DEMO_TITLE = "Japanese Game Miner Demo"
+CAPTURES = HERE / "captures"
+HISTORY_FILE = CAPTURES / "history.json"
+KNOWN_FILE = HERE / "known.json"
+NAMES_FILE = HERE / "names.json"
+CHOICES_FILE = HERE / "choices.json"
+NOTES_FILE = HERE / "notes.json"
+SETTINGS_FILE = HERE / "settings.json"
+MEANINGS_FILE = HERE / "meanings.json"
+CHATS_FILE = HERE / "chats.json"
+BACKUPS = HERE / "backups"
+FONT_FILE = HERE / "font.npz"
+UNSURE_ABOVE = 0.02  # letters scoring worse than this are highlighted for checking
+MAX_OPTIONS = 12
+CHECK_EVERY = 3  # seconds between looks for the console while no pictures are arriving
+RETRY_START_AFTER = 15  # seconds before asking NTR to start streaming again
+STABLE_WAIT = 0.3  # seconds between looks while text is still appearing
+STABLE_TRIES = 10
+HIRAGANA = "あいうえおかがきぎくぐけげこごさざしじすずせぜそぞただちぢつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもやゆよらりるれろわをんぁぃぅぇぉっゃゅょ"
+KATAKANA = "アイウエオカガキギクグケゲコゴサザシジスズセゼソゾタダチヂツヅテデトドナニヌネノハバパヒビピフブプヘベペホボポマミムメモヤユヨラリルレロワヲンァィゥェォッャュョー"
+MAX_SUGGESTIONS = 5
+HISTORY_SHOWN = 60  # pictures are sent to the screen, so don't send thousands at once
+WM_SETICON = 0x0080
+ICON_SMALL, ICON_BIG = 0, 1
+IMAGE_ICON = 1
+LR_LOADFROMFILE = 0x0010
+
+
+def data_url(png):
+    return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+
+
+def to_png(image):
+    buffer = io.BytesIO()
+    image.save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+def read_json(path, default):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, value):
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=0), encoding="utf-8")
+
+
+def can_read_area(image):
+    """The area reader needs a picture that shows the game at a known size."""
+    is_screen = image.height <= 260 and image.width >= 380
+    is_game = abs(image.width / image.height - 160 / 144) < 0.03
+    return is_screen or is_game
+
+
+def lines_to_text(lines):
+    return "\n".join("".join(letter or " " for letter in line) for line in lines)
+
+
+class Api:
+    """Everything the screen can ask for. Each method is called from index.html."""
+
+    def __init__(self):
+        CAPTURES.mkdir(exist_ok=True)
+        self.lock = threading.RLock()
+        self.dictionary = Dictionary()
+        self.deck = anki.Deck()
+        self.deck.refresh()
+        self.deck_refreshed = time.time()
+        self.letters, self.squares = load_font(FONT_FILE)
+        self.known = set(read_json(KNOWN_FILE, []))
+        self.choices = read_json(CHOICES_FILE, {})
+        self.history = read_json(HISTORY_FILE, [])
+        self.current = None
+        self.last_words = []
+        self.translations = {}
+        self.pending = []
+        self.last_taught = 0
+        self.stream = Stream()
+        self.link = "checking"
+        self.start_lock = threading.Lock()
+        self.last_start = 0
+        self.notes = read_json(NOTES_FILE, {})
+        self.audio_cache = {}
+        self.settings = read_json(SETTINGS_FILE, {})
+        self.meanings = read_json(MEANINGS_FILE, {})
+        self.chats = read_json(CHATS_FILE, {})
+        self.account = None
+        self.picked_spellings = {}  # kana -> the kanji the AI chose for the line on screen
+
+    # ----- Backup -----
+
+    def backup_today(self):
+        """Makes today's backup if there isn't one yet."""
+        files = [FONT_FILE, NAMES_FILE, CHOICES_FILE, NOTES_FILE, KNOWN_FILE, MEANINGS_FILE, CHATS_FILE]
+        with self.lock:
+            return backup.make_backup(HERE, BACKUPS, files, CAPTURES)
+
+    # ----- Connection -----
+
+    def status(self):
+        with self.lock:
+            link = "streaming" if self.stream.alive() else self.link
+            return {
+                "anki": self.deck.connected,
+                "link": link,
+                "fps": self.stream.frames_per_second(TOP),
+                "fpsBottom": self.stream.frames_per_second(BOTTOM),
+                "decks": anki.DECKS,
+                "cards": len(self.deck.index),
+                "letters": len(set(self.letters)),
+            }
+
+    def start_auto_connect(self):
+        """Keeps the connection going in the background while the app is open."""
+        threading.Thread(target=self._auto_connect, daemon=True).start()
+
+    def _auto_connect(self):
+        while True:
+            self.check_connection()
+            time.sleep(CHECK_EVERY)
+
+    def check_connection(self):
+        """One look at the console. Only asks it to stream if no pictures are arriving."""
+        # The viewer and this app can't both receive the video, so step aside for the viewer.
+        if find_viewer_window() is not None:
+            self.stream.stop()
+            self.link = "viewer"
+            return
+        if not self.stream.listen():
+            self.link = "port_busy"
+            return
+        if self.stream.alive():
+            self.link = "streaming"
+            return
+        if not console_answers():
+            self.link = "no_console"
+            return
+        if time.time() - self.last_start < RETRY_START_AFTER:
+            self.link = "no_pictures"
+            return
+        self._start_stream()
+
+    def _start_stream(self):
+        with self.start_lock:
+            if self.stream.alive():
+                return
+            self.link = "connecting"
+            self.last_start = time.time()
+            try:
+                send_start()
+            except OSError:
+                self.link = "no_console"
+                return
+            for _ in range(16):
+                if self.stream.alive():
+                    self.link = "streaming"
+                    return
+                time.sleep(0.25)
+            self.link = "no_pictures"
+
+    def connect_console(self):
+        """Used by Read Screen, in case the background check hasn't connected yet."""
+        if find_viewer_window() is not None:
+            return {"error": "Close 3DSnickerStream first. Only one program can receive the video."}
+        if not self.stream.listen():
+            return {"error": "Another program is using the video port. Close any other viewers."}
+        if self.stream.alive():
+            return {"ok": True}
+        if not console_answers():
+            return {"error": "Can't find the console. Check it's on, on Wi-Fi, with NTR started."}
+        self._start_stream()
+        if self.stream.alive():
+            return {"ok": True}
+        return {"error": "The console answered, but no pictures arrived. The app will keep trying."}
+
+    # ----- Reading the game -----
+
+    def read_screen(self, screen=TOP, join=False):
+        hwnd = find_viewer_window()
+        if hwnd is not None:
+            if screen == BOTTOM:
+                return {"error": "The bottom screen needs 3DSnickerStream closed, so the app can receive the game itself."}
+
+            def get_frame():
+                return grab_window(hwnd)
+        else:
+            connected = self.connect_console()
+            if "error" in connected:
+                return connected
+
+            def get_frame():
+                return self.stream.picture(screen)
+        try:
+            frame = self._wait_for_text(get_frame)
+        except RuntimeError as problem:
+            return {"error": str(problem)}
+        if frame is None:
+            return {"error": f"No picture from the {screen} screen yet. Try again in a moment."}
+        return self._read_frame(frame, join)
+
+    def _wait_for_text(self, get_frame):
+        """Text appears letter by letter, so wait until it stops changing."""
+        previous = None
+        frame = None
+        for _ in range(STABLE_TRIES):
+            frame = get_frame()
+            if frame is None:
+                return None
+            box = find_dialogue_box(frame)
+            if box is None:
+                return frame
+            with self.lock:
+                cells = read_text(frame, box, self.letters, self.squares)
+            text = [[cell[0] if cell else None for cell in line] for line in cells]
+            if text == previous:
+                return frame
+            previous = text
+            time.sleep(STABLE_WAIT)
+        return frame
+
+    def read_file(self, path, join=False):
+        return self._read_frame(Image.open(path).convert("RGB"), join)
+
+    def _read_frame(self, frame, join=False):
+        with self.lock:
+            box = find_dialogue_box(frame)
+            if box is None:
+                # No blue box to read, but keep the picture so the text can be typed in.
+                picture = to_png(frame)
+                self.current = {"picture": picture, "tiles": [], "lines": [], "image": frame, "file": None}
+                self.last_words = []
+                self.pending = []
+                return {"speaker": None, "sentence": "", "unsure": [], "plain": "", "words": [], "segments": [],
+                        "picture": data_url(picture), "canArea": can_read_area(frame),
+                        "notice": "No dialogue box found. Drag over text on the picture to read it, or type it below."}
+            if time.time() - self.deck_refreshed > 60:
+                self.deck.refresh()
+                self.deck_refreshed = time.time()
+            cells = read_text(frame, box, self.letters, self.squares)
+            image = crop_game(frame, box)
+            picture = to_png(image)
+            lines = [[cell[0] if cell else None for cell in line] for line in cells]
+            flat = [cell for line in cells for cell in line if cell]
+            box_text = lines_to_text(lines)
+            previous = self.current if join and self.current and self.current.get("lines") else None
+            if previous and previous.get("box_text") == box_text:
+                return {"error": "That's still the same box. Move to the next box in the game, then try again."}
+            if previous and len(lines) >= 2:
+                # A later box can repeat the speaker's name, which isn't part of the sentence.
+                first, second = lines_to_text(lines[:1]).strip(), lines_to_text(lines[1:2]).strip()
+                if second.startswith("「") and not first.startswith("「"):
+                    flat = flat[sum(1 for letter in lines[0] if letter):]
+                    lines = lines[1:]
+            if previous:
+                lines = previous["lines"] + lines
+                flat = previous["tiles"] + flat
+            box_starts = (previous.get("box_starts", [0]) + [len(previous["lines"])]) if previous else [0]
+            self.current = {"picture": picture, "tiles": flat, "lines": lines, "image": image, "box_text": box_text,
+                            "box_starts": box_starts,
+                            "box_pictures": (previous.get("box_pictures", [previous["picture"]]) + [picture]) if previous else [picture],
+                            "box_files": list(previous.get("box_files", [previous.get("file")])) if previous else []}
+            self.pending = []
+            result = self._analyse(lines, self._unsure_letters())
+            self._remember(result, picture, previous)
+            result["picture"] = data_url(picture)
+            result["canArea"] = True
+            result["joined"] = bool(previous)
+            return result
+
+    def _remember(self, result, picture, previous):
+        """Saves the line in the history, without repeating the line already on top."""
+        if previous and previous.get("file"):
+            # The earlier boxes' pictures stay on disk, because each box keeps its own.
+            item = next((h for h in self.history if h["file"] == previous["file"]), None)
+            if item:
+                self.history.remove(item)
+        elif self.history and self.history[0].get("plain") == result["plain"]:
+            self.current["file"] = self.history[0]["file"]
+            self.current["box_files"] = self.history[0].get("box_files", [self.history[0]["file"]])
+            return
+        name = time.strftime("%Y%m%d_%H%M%S") + f"_{int(time.time() * 1000) % 1000:03}.png"
+        (CAPTURES / name).write_bytes(picture)
+        box_files = [file for file in self.current.get("box_files", []) if file] + [name]
+        self.current["box_files"] = box_files
+        self.history.insert(0, {"file": name, "sentence": result["sentence"], "speaker": result["speaker"],
+                                "plain": result["plain"], "time": time.time(),
+                                "box_starts": self.current.get("box_starts", [0]), "box_files": box_files})
+        write_json(HISTORY_FILE, self.history)
+        self.current["file"] = name
+
+    def read_rectangle(self, left, top, right, bottom):
+        """The player dragged over part of the picture. Each value is a fraction of its size."""
+        with self.lock:
+            image = self.current.get("image") if self.current else None
+            if image is None:
+                return {"error": "Read the screen first."}
+            if not can_read_area(image):
+                return {"error": "Area reading needs 3DSnickerStream closed, so the app gets the game's own picture."}
+            rectangle = (left * image.width, top * image.height, right * image.width, bottom * image.height)
+            cells = read_area(image, rectangle, self.letters, self.squares)
+            flat = [cell for line in cells for cell in line if cell]
+            if not flat:
+                return {"error": "No text found there. Try dragging a bit more around the letters."}
+            lines = [[cell[0] if cell else None for cell in line] for line in cells]
+            self.current.update({"tiles": flat, "lines": lines, "box_text": lines_to_text(lines), "box_starts": [0],
+                                 "box_pictures": [self.current["picture"]], "box_files": []})
+            self.pending = []
+            result = self._analyse(lines, self._unsure_letters())
+            self._remember(result, self.current["picture"], None)
+            result["picture"] = data_url(self.current["picture"])
+            result["canArea"] = True
+            return result
+
+    def read_text(self, text):
+        """The player typed or fixed the sentence. The picture stays attached."""
+        with self.lock:
+            lines = [[letter if letter.strip() else None for letter in line] for line in text.split("\n")]
+            lines = [line for line in lines if any(line)]
+            teach = self._find_teachable(text)
+            result = self._finish_edit(lines)
+            result["teach"] = teach
+            return result
+
+    def _finish_edit(self, lines):
+        """Re-reads the words after the text changed, and keeps the history up to date."""
+        if self.current:
+            self.current["lines"] = lines
+        result = self._analyse(lines, self._unsure_letters())
+        if self.current:
+            for item in self.history:
+                if item["file"] == self.current.get("file"):
+                    item.update({"sentence": result["sentence"], "speaker": result["speaker"], "plain": result["plain"]})
+            write_json(HISTORY_FILE, self.history)
+            result["picture"] = data_url(self.current["picture"])
+            image = self.current.get("image")
+            result["canArea"] = image is not None and can_read_area(image)
+        return result
+
+    def _unsure_letters(self):
+        """Which letters to outline, as positions among all the letters on screen."""
+        if not self.current:
+            return []
+        lines = self.current.get("lines", [])
+        typed = [letter for line in lines for letter in line if letter]
+        tiles = self.current.get("tiles", [])
+        if len(typed) != len(tiles):
+            return []
+        return [i for i, cell in enumerate(tiles) if cell and cell[0] == typed[i] and cell[1] > UNSURE_ABOVE]
+
+    def _sentence_places(self):
+        """For each letter of the sentence: its line, its column, and its index in the tiles."""
+        lines = self.current["lines"]
+        speaker, _ = split_sentence(lines)
+        places, index = [], 0
+        for line_number, line in enumerate(lines):
+            for column, letter in enumerate(line):
+                if letter:
+                    if not (speaker and line_number == 0):
+                        places.append((line_number, column, index))
+                    index += 1
+        return places
+
+    def _tile_at(self, index):
+        lines = self.current["lines"]
+        tiles = self.current.get("tiles", [])
+        if sum(1 for line in lines for letter in line if letter) != len(tiles):
+            return None
+        return tiles[index]
+
+    def _suggest(self, phrase, at, candidates):
+        """Tries each candidate letter in the phrase, and keeps those that make a real word."""
+        found = []
+        for letter in candidates:
+            attempt = phrase[:at] + letter + phrase[at + 1:]
+            best = None
+            for start in range(max(0, at - 4), at + 1):
+                for end in range(at + 1, min(len(attempt), at + 6) + 1):
+                    text = attempt[start:end]
+                    if len(text) < 2:
+                        continue
+                    entries = self.dictionary.lookup(text)
+                    if not entries:
+                        continue
+                    # A word running from the phrase's start fits the game's spacing best.
+                    score = len(text) ** 2 * max(entries[0]["zipf"] - 2, 0.5) * (2 if start == 0 else 1)
+                    if best is None or score > best[0]:
+                        entry = entries[0]
+                        best = (score, {
+                            "letter": letter, "text": text, "word": entry["kanji"][0] if entry["kanji"] else entry["kana"][0],
+                            "meaning": entry["senses"][0]["gloss"][0],
+                        })
+            if best:
+                found.append(best)
+        found.sort(key=lambda item: -item[0])
+        return [item[1] for item in found[:MAX_SUGGESTIONS]]
+
+    def letter_options(self, position):
+        """Everything needed to fix one letter of the sentence."""
+        with self.lock:
+            if not self.current or not self.current.get("lines"):
+                return {"error": "Read a line first."}
+            places = self._sentence_places()
+            if not 0 <= position < len(places):
+                return {"error": "That letter has moved. Read the line again."}
+            line_number, column, index = places[position]
+            line = self.current["lines"][line_number]
+            start = column
+            while start > 0 and line[start - 1]:
+                start -= 1
+            end = column + 1
+            while end < len(line) and line[end]:
+                end += 1
+            phrase = "".join(line[start:end])
+            read = line[column]
+            cell = self._tile_at(index)
+            learned = set(self.letters)
+            pool = KATAKANA if "ァ" <= read <= "ヶ" or read == "ー" else HIRAGANA
+            unsure = bool(cell and cell[1] > UNSURE_ABOVE)
+            # If it were a learned letter it would normally match well, so an unsure
+            # letter is most likely one the app hasn't learned yet.
+            candidates = [letter for letter in pool if letter not in learned] if unsure else [letter for letter in pool if letter != read]
+            return {
+                "position": position,
+                "read": read,
+                "unsure": unsure,
+                "phrase": phrase,
+                "picture": data_url(to_png(tile_picture(cell[2]))) if cell else None,
+                "suggestions": self._suggest(phrase, column - start, candidates),
+                "similar": [l for l in closest_letters(cell[2], self.letters, self.squares) if l != read] if cell else [],
+                "hiragana": HIRAGANA,
+                "katakana": KATAKANA,
+                "learned": sorted(learned),
+            }
+
+    def fix_letter(self, position, letter):
+        """The player chose the right letter. Fix it, learn it, and re-check the other unsure ones."""
+        with self.lock:
+            places = self._sentence_places()
+            if not 0 <= position < len(places) or len(letter) != 1:
+                return {"error": "Couldn't fix that letter. Read the line again."}
+            line_number, column, index = places[position]
+            lines = self.current["lines"]
+            cell = self._tile_at(index)
+            self.last_fix = {"lines": [list(line) for line in lines], "tiles": list(self.current.get("tiles", [])),
+                             "taught": 1 if cell else 0}
+            lines[line_number][column] = letter
+            also_fixed = []
+            if cell:
+                tiles = self.current["tiles"]
+                self.letters.append(letter)
+                self.squares.append(cell[2])
+                tiles[index] = (letter, 0.0, cell[2])
+                save_font(FONT_FILE, self.letters, self.squares)
+                # The new letter may solve others in this sentence too.
+                flat_places = [(l, c) for l, line in enumerate(lines) for c, value in enumerate(line) if value]
+                for other, other_cell in enumerate(tiles):
+                    if other_cell and other_cell[1] > UNSURE_ABOVE:
+                        new_letter, difference = match_one(other_cell[2], self.letters, self.squares)
+                        if difference <= UNSURE_ABOVE:
+                            l, c = flat_places[other]
+                            lines[l][c] = new_letter
+                            tiles[other] = (new_letter, difference, other_cell[2])
+                            also_fixed.append(new_letter)
+            result = self._finish_edit(lines)
+            result["fixed"] = {"letter": letter, "learned": bool(cell), "alsoFixed": also_fixed}
+            return result
+
+    def undo_fix(self):
+        with self.lock:
+            fix = getattr(self, "last_fix", None)
+            if not fix:
+                return {"error": "There's nothing to undo."}
+            self.last_fix = None
+            self.current["tiles"] = fix["tiles"]
+            if fix["taught"]:
+                del self.letters[-fix["taught"] :]
+                del self.squares[-fix["taught"] :]
+                save_font(FONT_FILE, self.letters, self.squares)
+            return self._finish_edit(fix["lines"])
+
+    def _find_teachable(self, text):
+        """Finds letters the player corrected. Nothing is learned until they confirm it."""
+        self.pending = []
+        if not self.current or not self.current.get("tiles"):
+            return []
+        typed = [letter for letter in text if letter.strip()]
+        tiles = self.current["tiles"]
+        if len(typed) != len(tiles):
+            return []
+        for position, (letter, cell) in enumerate(zip(typed, tiles)):
+            if cell and (letter != cell[0] or cell[1] > UNSURE_ABOVE):
+                self.pending.append((position, letter, cell))
+        return [{"was": cell[0], "now": letter} for _, letter, cell in self.pending]
+
+    def confirm_teach(self):
+        with self.lock:
+            tiles = self.current["tiles"] if self.current else []
+            taught = []
+            for position, letter, cell in self.pending:
+                self.letters.append(letter)
+                self.squares.append(cell[2])
+                tiles[position] = (letter, 0.0, cell[2])
+                taught.append(letter)
+            self.pending = []
+            self.last_taught = len(taught)
+            if taught:
+                save_font(FONT_FILE, self.letters, self.squares)
+            return taught
+
+    def undo_teach(self):
+        with self.lock:
+            if not self.last_taught:
+                return False
+            del self.letters[-self.last_taught :]
+            del self.squares[-self.last_taught :]
+            self.last_taught = 0
+            save_font(FONT_FILE, self.letters, self.squares)
+            return True
+
+    # ----- Words -----
+
+    def _analyse(self, lines, unsure):
+        speaker, sentence, words = analyse(self.dictionary, lines)
+        offset = sum(1 for letter in lines[0] if letter) if speaker else 0
+        self.last_words = words
+        self.picked_spellings = {}
+        rows, segments = [], []
+        for word in words:
+            if word["kind"] == "punctuation":
+                segments.append({"text": word["text"], "row": None})
+            else:
+                segments.append({"text": word["text"], "row": len(rows)})
+                rows.append(self._row(word))
+        breaks = self._box_breaks(lines, speaker)
+        return {
+            "boxPictures": self._box_picture_urls(len(breaks) + 1) if breaks else [],
+            "speaker": speaker,
+            "sentence": sentence,
+            "unsure": [i - offset for i in unsure if i >= offset],
+            "plain": lines_to_text(lines),
+            "words": rows,
+            "segments": segments,
+            "boxBreaks": breaks,
+        }
+
+    def _box_picture_urls(self, count):
+        """One picture per box, or None for a box whose picture was never kept."""
+        pictures = self.current.get("box_pictures", []) if self.current else []
+        pictures = [None] * (count - len(pictures)) + list(pictures[-count:])
+        return [data_url(picture) if picture else None for picture in pictures]
+
+    def _box_breaks(self, lines, speaker):
+        """Where each later box begins, counted in letters of the sentence."""
+        starts = self.current.get("box_starts", [0]) if self.current else [0]
+        breaks = []
+        for start in starts[1:]:
+            # Typing into the text box can remove lines, so a split may no longer apply.
+            if start < len(lines):
+                first_line = 1 if speaker else 0
+                breaks.append(sum(1 for line in lines[first_line:start] for letter in line if letter))
+        return breaks
+
+    def _box_part(self, box):
+        """The sentence and words of one box, or the whole lot if it can't be worked out."""
+        whole = "".join(word["text"] for word in self.last_words)
+        lines = self.current.get("lines", []) if self.current else []
+        speaker, _ = split_sentence(lines)
+        breaks = self._box_breaks(lines, speaker) if lines else []
+        if box is None or not breaks or not 0 <= box <= len(breaks):
+            return whole, self.last_words
+        start = breaks[box - 1] if box else 0
+        end = breaks[box] if box < len(breaks) else len(whole)
+        words, position = [], 0
+        for word in self.last_words:
+            if start <= position < end:
+                words.append(word)
+            position += len(word["text"])
+        return whole[start:end], words
+
+    def translation_for(self, box=None):
+        """Translates the box on screen, or everything if no single box is showing."""
+        with self.lock:
+            _, words = self._box_part(box)
+        return self.translation(words)
+
+    def translation(self, words=None):
+        """Only runs when the player reveals the translation or adds a card."""
+        # The player's own choice beats the AI's.
+        chosen = {**self.picked_spellings,
+                  **{surface: choice["word"] for surface, choice in self.choices.items() if choice.get("swap")}}
+        text = with_kanji(self.last_words if words is None else words, chosen)
+        if not text:
+            return None
+        if text not in self.translations:
+            result = translate(text)
+            if result is None:
+                return None
+            self.translations[text] = result
+        return self.translations[text]
+
+    def _option(self, entry, surface):
+        normally_kana = entry.get("grammar") or "uk" in entry["senses"][0]["misc"]
+        # Keep the form the game used: あったかい stays あったかい, not あたたかい.
+        matched = entry.get("matched")
+        reading = matched if matched in entry["kana"] else entry["kana"][0]
+        word = entry["kanji"][0] if entry["kanji"] and not normally_kana else reading
+        return {
+            "word": word,
+            "reading": reading,
+            "kanji": entry["kanji"][:3],
+            "surface": surface,
+            "grammar": bool(entry.get("grammar")),
+            "senses": [{"pos": sense["pos"], "gloss": sense["gloss"]} for sense in entry["senses"][:6]],
+            "deck": self.deck.status(entry["kanji"] + entry["kana"]),
+            "known": word in self.known,
+        }
+
+    def _row(self, word):
+        options = [self._option(entry, word["text"]) for entry in word["entries"][:MAX_OPTIONS]]
+        choice = self.choices.get(word["text"])
+        if choice:
+            # Put the word the player picked last time first.
+            options.sort(key=lambda option: option["word"] != choice["word"])
+        base = word["text"].rstrip("ー")
+        return {"text": word["text"], "kind": word["kind"], "options": options, "note": self.notes.get(base, "")}
+
+    def choose(self, surface, word, reading):
+        """The player picked a different word. Remember it, and use it for translation."""
+        with self.lock:
+            self.choices[surface] = {"word": word, "swap": reading == surface}
+            write_json(CHOICES_FILE, self.choices)
+            return True
+
+    def lookup_at(self, sentence, position):
+        """What could start at this letter? Longest first, as Yomitan does."""
+        with self.lock:
+            results = []
+            for end in range(min(len(sentence), position + 14), position, -1):
+                text = sentence[position:end]
+                if any(letter in PUNCTUATION and letter != "ー" for letter in text):
+                    continue
+                if text in self.dictionary.names:
+                    results.append({"text": text, "kind": "name", "options": [], "note": self.notes.get(text, "")})
+                    continue
+                entries = self.dictionary.lookup(text)
+                if entries:
+                    results.append({"text": text, "kind": "word", "options": [self._option(e, text) for e in entries[:6]]})
+                if len(results) >= 5:
+                    break
+            return results
+
+    def lookup_text(self, text):
+        """Looks up exactly the letters the player selected."""
+        with self.lock:
+            if text in self.dictionary.names:
+                return [{"text": text, "kind": "name", "options": [], "note": self.notes.get(text, "")}]
+            entries = self.dictionary.lookup(text)
+            kind = "word" if entries else "unknown"
+            return [{"text": text, "kind": kind, "options": [self._option(e, text) for e in entries[:MAX_OPTIONS]]}]
+
+    def set_known(self, word, known):
+        with self.lock:
+            (self.known.add if known else self.known.discard)(word)
+            write_json(KNOWN_FILE, sorted(self.known))
+            return True
+
+    def mark_name(self, text):
+        with self.lock:
+            self.dictionary.names.add(text)
+            write_json(NAMES_FILE, sorted(self.dictionary.names))
+            return True
+
+    # ----- Glossary -----
+
+    def get_glossary(self):
+        with self.lock:
+            return {
+                "terms": [{"term": term, "note": self.notes.get(term, "")} for term in sorted(self.dictionary.names)],
+                "backup": backup.latest(BACKUPS),
+            }
+
+    def add_term(self, term):
+        term = term.strip()
+        if not term:
+            return False
+        self.mark_name(term)
+        return True
+
+    def save_note(self, term, note):
+        with self.lock:
+            note = note.strip()
+            if note:
+                self.notes[term] = note
+            else:
+                self.notes.pop(term, None)
+            write_json(NOTES_FILE, self.notes)
+            return True
+
+    def remove_term(self, term):
+        """Stops treating this as a name. Its note is kept in case it's added back."""
+        with self.lock:
+            self.dictionary.names.discard(term)
+            write_json(NAMES_FILE, sorted(self.dictionary.names))
+            return True
+
+    # ----- Claude -----
+
+    def ai_status(self, check_again=False):
+        """The sign-in state is only looked up once, unless asked to check again."""
+        if self.account is None or check_again:
+            self.account = ai.account_status()
+        return {
+            **self.account,
+            "model": self.settings.get("model", ai.DEFAULT_MODEL),
+            "models": ai.MODELS,
+            "autoMeanings": self.settings.get("autoMeanings", True),
+        }
+
+    def save_ai_settings(self, model, auto_meanings):
+        with self.lock:
+            if any(option["id"] == model for option in ai.MODELS):
+                self.settings["model"] = model
+            self.settings["autoMeanings"] = bool(auto_meanings)
+            write_json(SETTINGS_FILE, self.settings)
+        return self.ai_status()
+
+    def ask_ai(self, question, box=None):
+        """The player asked about the line on screen. Each box has its own conversation."""
+        question = question.strip()
+        if not question:
+            return {"error": "Type a question first."}
+        with self.lock:
+            sentence, words = self._box_part(box)
+            if not sentence:
+                return {"error": "Read a line first."}
+            speaker, _ = split_sentence(self.current.get("lines", []))
+            word_lines = []
+            for word in words:
+                if word["kind"] == "punctuation":
+                    continue
+                row = self._row(word)
+                if row["kind"] == "word" and row["options"]:
+                    option = row["options"][0]
+                    glosses = "; ".join(gloss for sense in option["senses"][:4] for gloss in sense["gloss"][:2])
+                    word_lines.append(f"{row['text']}: {option['word']} ({option['reading']}) {glosses}")
+                else:
+                    word_lines.append(f"{row['text']}: {row['kind']}")
+            history = self.chats.get(sentence, [])
+        context = f"Line: {sentence}\nSpeaker: {speaker or 'not shown'}\nThe app's word guesses:\n" + "\n".join(word_lines)
+        try:
+            answer, history = ai.chat(context, history, question, self.settings.get("model", ai.DEFAULT_MODEL))
+        except ai.AiError as problem:
+            return {"error": str(problem)}
+        with self.lock:
+            self.chats[sentence] = history
+            write_json(CHATS_FILE, self.chats)
+        return {"answer": answer}
+
+    def get_chats(self):
+        """Saved conversations, in the form the screen shows them."""
+        with self.lock:
+            return {sentence: [{"kind": "you" if speaker == "Learner" else "claude", "text": text}
+                               for speaker, text in history]
+                    for sentence, history in self.chats.items()}
+
+    def pick_meanings(self, box=None):
+        """Finds which dictionary meaning fits each word, once per box. Saved answers are free."""
+        if not self.settings.get("autoMeanings", True) or not self.ai_status()["available"]:
+            return {"picks": []}
+        with self.lock:
+            sentence, words = self._box_part(box)
+            rows_by_word = {}
+            for word in self.last_words:
+                if word["kind"] != "punctuation":
+                    rows_by_word[id(word)] = len(rows_by_word)
+            asked = []
+            for word in words:
+                if word["kind"] != "word":
+                    continue
+                row = self._row(word)
+                candidates = [(option, sense) for option in row["options"][:6] for sense in option["senses"][:6]]
+                if len(candidates) >= 2:
+                    asked.append((rows_by_word[id(word)], word["text"], candidates))
+            if not asked:
+                return {"picks": []}
+            cached = self.meanings.get(sentence)
+        if cached is None:
+            listing = [(text, [f"{option['word']} ({option['reading']}): {'; '.join(sense['gloss'][:3])}"
+                               for option, sense in candidates])
+                       for _, text, candidates in asked]
+            try:
+                chosen = ai.pick_meanings(sentence, listing, self.settings.get("model", ai.DEFAULT_MODEL))
+            except ai.AiError as problem:
+                return {"picks": [], "error": str(problem)}
+            cached = []
+            for number, (_, text, candidates) in enumerate(asked):
+                if number in chosen:
+                    option, sense = candidates[chosen[number]]
+                    cached.append({"number": number, "text": text, "word": option["word"],
+                                   "reading": option["reading"], "gloss": sense["gloss"]})
+            with self.lock:
+                self.meanings[sentence] = cached
+                write_json(MEANINGS_FILE, self.meanings)
+        picks = []
+        for item in cached:
+            number = item["number"]
+            if number < len(asked) and asked[number][1] == item["text"]:
+                # Only a plain, unconjugated word can be swapped into the translation.
+                if item["reading"] == item["text"] and item["word"] != item["text"] and len(item["text"]) >= 2:
+                    self.picked_spellings[item["text"]] = item["word"]
+                picks.append({"row": asked[number][0], "word": item["word"], "reading": item["reading"], "gloss": item["gloss"]})
+        return {"picks": picks}
+
+    # ----- Audio -----
+
+    def _audio_for(self, option):
+        """Downloads this word's audio once, trying each spelling."""
+        key = (option["word"], option["reading"])
+        if key not in self.audio_cache:
+            audio = None
+            for spelling in dict.fromkeys([option["word"], *option.get("kanji", [])]):
+                audio = anki.fetch_audio(spelling, option["reading"])
+                if audio:
+                    break
+            self.audio_cache[key] = audio
+        return self.audio_cache[key]
+
+    def play_audio(self, option):
+        """Called when the player presses the speaker button."""
+        audio = self._audio_for(option)
+        if not audio:
+            return {"error": "No recording found for this word."}
+        return {"url": "data:audio/mpeg;base64," + base64.b64encode(audio).decode("ascii")}
+
+    # ----- Anki -----
+
+    def add_card(self, deck, option, sentence, box=None):
+        """Only ever called when the player presses Add. Uses the picture of the word's own box."""
+        with self.lock:
+            if not self.current or not self.current.get("picture"):
+                return {"error": "Read a line first, so the card has a picture."}
+            picture = self.current["picture"]
+            pictures = self.current.get("box_pictures", [])
+            own_picture = pictures[box] if box is not None and 0 <= box < len(pictures) else None
+            picture = own_picture or picture
+            # A card only shows the box its word came from, not the whole joined sentence.
+            sentence, box_words = self._box_part(box)
+        audio = self._audio_for(option)
+        translation = self.translation(box_words)
+        note = anki.build_note(deck, option["word"], option["reading"], option["senses"], sentence,
+                               option["surface"], picture, audio, translation or "")
+        try:
+            note_id = anki.ask("addNote", note=note)
+        except OSError:
+            return {"error": "Can't reach Anki. Please open it and try again."}
+        except RuntimeError as problem:
+            message = str(problem)
+            if "duplicate" in message:
+                return {"error": f"{option['word']} is already in {deck}."}
+            return {"error": message}
+        with self.lock:
+            self.deck.refresh()
+            self.deck_refreshed = time.time()
+        return {"note": note_id, "audio": audio is not None, "translation": translation is not None,
+                "ownPicture": own_picture is not None}
+
+    def view_card(self, note):
+        """Opens Anki's card browser on this card."""
+        try:
+            anki.ask("guiBrowse", query=f"nid:{int(note)}")
+        except (OSError, RuntimeError):
+            return {"error": "Can't reach Anki. Please open it and try again."}
+        return {"ok": True}
+
+    def reload_decks(self):
+        with self.lock:
+            self.deck.refresh()
+            self.deck_refreshed = time.time()
+            return self.status()
+
+    # ----- History -----
+
+    def get_history(self, query=""):
+        """The newest captures, or those matching a search. All of them are searched."""
+        with self.lock:
+            query = "".join(query.split())
+            items = []
+            for item in self.history:
+                if query and query not in item["sentence"]:
+                    continue
+                path = CAPTURES / item["file"]
+                if path.exists():
+                    items.append({**item, "picture": data_url(path.read_bytes())})
+                if len(items) >= HISTORY_SHOWN:
+                    break
+            return items
+
+    def delete_capture(self, name):
+        with self.lock:
+            item = next((h for h in self.history if h["file"] == name), None)
+            if item is None:
+                return False
+            self.history.remove(item)
+            for file in {item["file"], *item.get("box_files", [])}:
+                (CAPTURES / file).unlink(missing_ok=True)
+            write_json(HISTORY_FILE, self.history)
+            # A chat goes with its capture, unless another capture has that same text.
+            orphaned = [sentence for sentence in self.chats if sentence in item["sentence"]
+                        and not any(sentence in other["sentence"] for other in self.history)]
+            for sentence in orphaned:
+                del self.chats[sentence]
+            if orphaned:
+                write_json(CHATS_FILE, self.chats)
+            if self.current and self.current.get("file") == name:
+                self.current["file"] = None
+            return True
+
+    def _tiles_for_capture(self, image, lines, other_images=None):
+        """Reads saved pictures again, so an old capture can still teach letters.
+
+        Older joined captures kept only their last box's picture, so earlier boxes have no squares.
+        """
+        typed = [letter for line in lines for letter in line if letter]
+        flat = []
+        images = other_images or []
+        for number, picture in enumerate([*images, image]):
+            box = find_dialogue_box(picture)
+            if box is None:
+                return []
+            cells = read_text(picture, box, self.letters, self.squares)
+            if number and len(cells) >= 2:
+                # A later box's repeated speaker name isn't part of the joined sentence.
+                first = "".join(cell[0] if cell else " " for cell in cells[0]).strip()
+                second = "".join(cell[0] if cell else " " for cell in cells[1]).strip()
+                if second.startswith("「") and not first.startswith("「"):
+                    cells = cells[1:]
+            flat += [cell for line in cells for cell in line if cell]
+        if len(flat) > len(typed):
+            return []
+        padding = [None] * (len(typed) - len(flat))
+        # Where the sentence was already corrected, the saved text is the right answer.
+        kept = [(typed[len(padding) + i], cell[1] if typed[len(padding) + i] == cell[0] else 0.0, cell[2])
+                for i, cell in enumerate(flat)]
+        return padding + kept
+
+    def _guess_box_starts(self, image, lines):
+        """Older captures didn't record their boxes, but the picture shows the last one."""
+        box = find_dialogue_box(image)
+        if box is None:
+            return [0]
+        cells = read_text(image, box, self.letters, self.squares)
+        counts = [sum(1 for cell in line if cell) for line in cells]
+        saved = [sum(1 for letter in line if letter) for line in lines]
+        # A later box's repeated speaker name isn't kept in the sentence, so try without it too.
+        for shown in (counts, counts[1:]):
+            start = len(saved) - len(shown)
+            if shown and start > 0 and saved[start:] == shown:
+                return [0, start]
+        return [0]
+
+    def open_capture(self, name):
+        with self.lock:
+            path = CAPTURES / name
+            item = next((h for h in self.history if h["file"] == name), None)
+            if item is None or not path.exists():
+                return {"error": "That capture is gone."}
+            picture = path.read_bytes()
+            image = Image.open(io.BytesIO(picture)).convert("RGB")
+            plain = item.get("plain")
+            if plain:
+                lines = [[letter if letter.strip() else None for letter in line] for line in plain.split("\n")]
+            else:
+                # Captures saved before spaces were kept.
+                lines = [[letter for letter in item["sentence"]]]
+                if item.get("speaker"):
+                    lines.insert(0, [letter for letter in item["speaker"]])
+            if "box_starts" not in item:
+                item["box_starts"] = self._guess_box_starts(image, lines)
+                write_json(HISTORY_FILE, self.history)
+            box_files = [file for file in item.get("box_files", [name]) if (CAPTURES / file).exists()]
+            pictures = [(CAPTURES / file).read_bytes() for file in box_files] or [picture]
+            earlier = [Image.open(io.BytesIO(data)).convert("RGB") for data in pictures[:-1]]
+            self.current = {"picture": picture, "file": name, "tiles": self._tiles_for_capture(image, lines, earlier),
+                            "lines": lines, "image": image, "box_starts": item["box_starts"],
+                            "box_pictures": pictures, "box_files": box_files or [name]}
+            self.pending = []
+            result = self._analyse(lines, self._unsure_letters())
+            result["picture"] = data_url(picture)
+            result["canArea"] = can_read_area(image)
+            return result
+
+
+def use_own_taskbar_identity():
+    """Without this, Windows groups the app under Python in the taskbar. Call before any window."""
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+
+
+def set_window_icon(title):
+    """Gives the title bar and taskbar the same icon as the desktop shortcut."""
+    user32 = ctypes.windll.user32
+    user32.LoadImageW.restype = wintypes.HANDLE
+    user32.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+    user32.SendMessageW.restype = ctypes.c_ssize_t
+    user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t]
+    for _ in range(40):
+        hwnd = find_viewer_window(title)
+        if hwnd:
+            break
+        time.sleep(0.25)
+    else:
+        return False
+    for which, size in ((ICON_SMALL, 16), (ICON_BIG, 32)):
+        icon = user32.LoadImageW(None, str(ICON_FILE), IMAGE_ICON, size, size, LR_LOADFROMFILE)
+        if not icon:
+            return False
+        user32.SendMessageW(hwnd, WM_SETICON, which, icon)
+    return set_window_identity(hwnd)
+
+
+def run_demo(window, path, shot):
+    """Used by the tests: read a screenshot, optionally open a pop-up, then save a picture."""
+    print("Window icon set:", set_window_icon(DEMO_TITLE), flush=True)
+    time.sleep(2)
+    if path:
+        window.evaluate_js(f"window.demoRead({json.dumps(path)})")
+    time.sleep(3)
+    window.evaluate_js("window.demoPopup && window.demoPopup()")
+    time.sleep(3)
+    if len(sys.argv) >= 5:
+        window.evaluate_js(sys.argv[4])
+        time.sleep(1)
+    hwnd = find_viewer_window(DEMO_TITLE)
+    grab_window(hwnd).save(shot)
+    window.destroy()
+
+
+def main():
+    global CAPTURES, HISTORY_FILE
+    demo = len(sys.argv) >= 4 and sys.argv[1] == "--demo"
+    if demo:
+        # A demo must never add to the player's real history.
+        CAPTURES = Path(tempfile.mkdtemp())
+        HISTORY_FILE = CAPTURES / "history.json"
+    use_own_taskbar_identity()
+    api = Api()
+    title = DEMO_TITLE if demo else APP_TITLE
+    window = webview.create_window(title, str(HERE / "index.html"), js_api=api, width=1280, height=860, background_color="#0d0f14")
+    if demo:
+        webview.start(run_demo, (window, sys.argv[2], sys.argv[3]))
+        shutil.rmtree(CAPTURES, ignore_errors=True)
+    else:
+        threading.Thread(target=api.backup_today, daemon=True).start()
+        api.start_auto_connect()
+        webview.start(set_window_icon, (APP_TITLE,))
+
+
+if __name__ == "__main__":
+    main()

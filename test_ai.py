@@ -1,0 +1,195 @@
+"""Tests the Claude features with a fake Claude Code, so it uses none of the plan's limit."""
+import json
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+import ai
+import app
+
+HERE = Path(__file__).parent
+IMAGE = HERE / "test_images" / "3DSnickerStream-2026-11-01_16-19-56.png"
+failures = 0
+calls = []
+reply = {"result": "もつ means to have here.", "structured_output": {"picks": []}, "is_error": False}
+status = {"loggedIn": True, "authMethod": "claude.ai", "subscriptionType": "pro"}
+return_code = 0
+
+
+def check(name, passed, detail=""):
+    global failures
+    failures += not passed
+    print(("PASS " if passed else "FAIL ") + name, detail)
+
+
+class Finished:
+    def __init__(self, stdout, returncode=0, stderr=""):
+        self.stdout, self.returncode, self.stderr = stdout, returncode, stderr
+
+
+def fake_run(command, input, env, cwd, **options):
+    calls.append({"command": command, "input": input, "env": env, "cwd": cwd, "options": options})
+    if command[1:3] == ["auth", "status"]:
+        return Finished(json.dumps(status))
+    return Finished(json.dumps(reply), return_code)
+
+
+ai.subprocess.run = fake_run
+ai.find_claude = lambda: "fake-claude.exe"
+
+temp = Path(tempfile.mkdtemp())
+app.CAPTURES = temp / "captures"
+app.CAPTURES.mkdir()
+app.HISTORY_FILE = app.CAPTURES / "history.json"
+for name, attribute in (("known", "KNOWN_FILE"), ("choices", "CHOICES_FILE"), ("names", "NAMES_FILE"), ("notes", "NOTES_FILE"),
+                        ("settings", "SETTINGS_FILE"), ("meanings", "MEANINGS_FILE"), ("chats", "CHATS_FILE")):
+    setattr(app, attribute, temp / f"{name}.json")
+app.FONT_FILE = temp / "font.npz"
+shutil.copy(HERE / "font.npz", app.FONT_FILE)
+shutil.copy(HERE / "names.json", app.NAMES_FILE)
+api = app.Api()
+
+# Sign-in checks.
+check("a Pro sign-in is accepted", api.ai_status()["available"] and api.ai_status()["plan"] == "pro")
+status["authMethod"] = "api-key"
+check("an API-key sign-in is refused, so nothing is billed by surprise", not api.ai_status(True)["available"])
+status.update(authMethod="claude.ai", loggedIn=False)
+check("being signed out is explained", "signed in" in api.ai_status(True)["problem"])
+status["loggedIn"] = True
+api.ai_status(True)
+original_find = ai.find_claude
+ai.find_claude = lambda: None
+check("a missing Claude Code is explained", "wasn't found" in api.ai_status(True)["problem"])
+ai.find_claude = original_find
+api.ai_status(True)
+
+# The safety settings on every real request.
+calls.clear()
+line = api.read_file(str(IMAGE))
+print("Line:", line["sentence"])
+api.pick_meanings(None)
+request = calls[-1]
+arguments = request["command"]
+print("Prompt starts:", request["input"][:120].replace("\n", " | "))
+check("no tools are available", arguments[arguments.index("--tools") + 1] == "")
+check("personal settings aren't loaded", arguments[arguments.index("--setting-sources") + 1] == "")
+check("no plug-in servers are loaded", "--strict-mcp-config" in arguments)
+check("nothing is saved as a Claude Code session", "--no-session-persistence" in arguments)
+check("API credentials are removed, so it uses the plan", "ANTHROPIC_API_KEY" not in request["env"] and "ANTHROPIC_AUTH_TOKEN" not in request["env"])
+check("it runs in an empty folder, not the project", Path(request["cwd"]).resolve() != HERE.resolve())
+check("the game text goes by input, not on the command line", line["sentence"] in request["input"] and not any(line["sentence"] in a for a in arguments))
+check("structured answers are requested", "--json-schema" in arguments)
+
+# Choosing meanings: じしん should be able to become 自信.
+row_number = next(i for i, row in enumerate(line["words"]) if row["text"] == "じしん")
+number = candidate = None
+for part in request["input"].split("\n\n"):
+    if part.startswith("Word ") and part.split("\n")[0].endswith(": じしん"):
+        number = int(part.split()[1].rstrip(":"))
+        candidate = next(i for i, text in enumerate(part.split("\n")[1:]) if "自信" in text)
+reply["structured_output"] = {"picks": [{"word": number, "candidate": candidate}, {"word": 999, "candidate": 0}]}
+api.meanings = {}
+calls.clear()
+picked = api.pick_meanings(None)
+print("Picks:", picked["picks"])
+check("the pick is for the right word", any(p["row"] == row_number and p["word"] == "自信" for p in picked["picks"]))
+check("an impossible word number is ignored", len(picked["picks"]) == 1)
+translated = []
+app.translate = lambda text: translated.append(text) or "EN"
+api.translation_for(None)
+check("the translation uses the AI's chosen word", "自信" in translated[-1] and "自身" not in translated[-1], translated[-1])
+api.choices["じしん"] = {"word": "地震", "swap": True}
+api.translation_for(None)
+check("the player's own choice beats the AI's", "地震" in translated[-1], translated[-1])
+del api.choices["じしん"]
+count = len(calls)
+check("the same line uses no more of the limit", api.pick_meanings(None)["picks"] == picked["picks"] and len(calls) == count)
+fresh = app.Api()
+fresh.account = api.account
+fresh.read_file(str(IMAGE))
+check("saved picks survive a restart", fresh.pick_meanings(None)["picks"] == picked["picks"] and len(calls) == count)
+
+# The chat.
+calls.clear()
+answer = api.ask_ai("What is もつ doing here?", None)
+check("the question gets an answer", answer.get("answer") == "もつ means to have here.")
+system = calls[-1]["command"][calls[-1]["command"].index("--system-prompt") + 1]
+check("Claude is told the line", line["sentence"] in system)
+check("Claude is given the word guesses", "バトル" in system)
+api.ask_ai("And じしん?", None)
+check("a follow-up includes the conversation", "What is もつ doing here?" in calls[-1]["input"] and "もつ means to have here." in calls[-1]["input"] and "And じしん?" in calls[-1]["input"])
+check("an empty question sends nothing", "error" in api.ask_ai("   ", None))
+
+# Saved chats.
+restarted = app.Api()
+saved = restarted.get_chats().get(line["sentence"], [])
+check("a conversation survives a restart", len(saved) == 4 and saved[0] == {"kind": "you", "text": "What is もつ doing here?"} and saved[1]["kind"] == "claude", str(saved[:1]))
+restarted.account = api.account
+restarted.read_file(str(IMAGE))
+calls.clear()
+restarted.ask_ai("One more?", None)
+check("a saved conversation carries on", "What is もつ doing here?" in calls[-1]["input"])
+api.chats = restarted.chats
+restarted.stream.stop()
+
+# Searching every capture, not just the newest ones.
+real_history = api.history
+one_file = real_history[0]["file"]
+api.history = [{"file": one_file, "sentence": f"ふつうのぶん{i}", "time": i} for i in range(200)]
+api.history[150]["sentence"] = "とくべつなことば"
+check("the list stops at the newest ones", len(api.get_history()) == app.HISTORY_SHOWN)
+found = api.get_history("とくべつ")
+check("search finds a capture past that", len(found) == 1 and found[0]["sentence"] == "とくべつなことば")
+check("search ignores spaces", len(api.get_history("とくべつ な")) == 1)
+check("search with no match is empty", api.get_history("みつからない") == [])
+api.history = real_history
+
+# Deleting a capture removes its chat, unless another capture has the same text.
+copy = {**api.history[0], "file": "copy.png"}
+api.history.insert(0, copy)
+api.delete_capture("copy.png")
+check("a chat stays while another capture has that text", line["sentence"] in api.chats)
+api.delete_capture(api.history[0]["file"])
+check("deleting the last one removes its chat", line["sentence"] not in api.chats and line["sentence"] not in app.read_json(app.CHATS_FILE, {}))
+line = api.read_file(str(IMAGE))
+
+# Model choice.
+api.save_ai_settings("haiku", True)
+api.ask_ai("Hi", None)
+arguments = calls[-1]["command"]
+check("a chosen model is used", arguments[arguments.index("--model") + 1] == "haiku")
+api.save_ai_settings("", True)
+api.ask_ai("Hi again", None)
+check("the default leaves it to Claude Code", "--model" not in calls[-1]["command"])
+api.save_ai_settings("not-a-model", True)
+check("an unknown model is ignored", api.ai_status()["model"] == "")
+
+# Problems are explained.
+reply.update(is_error=True, result="Claude usage limit reached, resets at 5pm")
+check("reaching the limit is explained", "usage limit" in api.ask_ai("Hi", None).get("error", ""))
+reply.update(result="Please run /login to authenticate")
+check("being signed out mid-use is explained", "signed in" in api.ask_ai("Hi", None).get("error", ""))
+reply.update(is_error=False, result="fine", structured_output="nonsense")
+api.meanings = {}
+out = api.pick_meanings(None)
+check("a garbled answer is handled", "error" in out and out["picks"] == [])
+
+
+def too_slow(*args, **kwargs):
+    raise subprocess.TimeoutExpired("claude", 1)
+
+
+ai.subprocess.run = too_slow
+check("a timeout is explained", "too long" in api.ask_ai("Hi", None).get("error", ""))
+ai.subprocess.run = fake_run
+reply.update(structured_output={"picks": []})
+api.meanings = {}
+api.settings["autoMeanings"] = False
+calls.clear()
+check("turning automatic meanings off sends nothing", api.pick_meanings(None) == {"picks": []} and not calls)
+
+api.stream.stop()
+fresh.stream.stop()
+shutil.rmtree(temp, ignore_errors=True)
+print("\nFailures:", failures)

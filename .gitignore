@@ -1,0 +1,17 @@
+# Installed packages and things that can be rebuilt
+.venv/
+__pycache__/
+data/
+output/
+
+# Personal data, which the daily backups cover
+backups/
+captures/
+font.npz
+names.json
+notes.json
+known.json
+choices.json
+meanings.json
+chats.json
+settings.json

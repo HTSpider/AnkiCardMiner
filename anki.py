@@ -1,0 +1,138 @@
+"""Step 4: talks to Anki through AnkiConnect, and fetches pronunciation audio."""
+import base64
+import hashlib
+import json
+import re
+import urllib.parse
+import urllib.request
+
+ANKI_URL = "http://127.0.0.1:8765"
+DECKS = ["Words ive found", "Grammer"]
+NOTE_TYPE = "Japaneese"
+WORD_FIELD = "Vocab (Front)"
+AUDIO_URL = "https://assets.languagepod101.com/dictionary/japanese/audiomp3.php?kanji={kanji}&kana={kana}"
+# The source answers with this same "no recording" clip when it has no audio for a word.
+NO_AUDIO_MD5 = "7e2c2f954ef6051373ba916f000168dc"
+
+
+def ask(action, **params):
+    body = json.dumps({"action": action, "version": 6, "params": params}).encode("utf-8")
+    with urllib.request.urlopen(ANKI_URL, body, timeout=20) as response:
+        reply = json.load(response)
+    if reply["error"]:
+        raise RuntimeError(reply["error"])
+    return reply["result"]
+
+
+def clean_word(value):
+    return re.sub(r"<[^>]+>|&nbsp;|\s", "", value)
+
+
+def spellings_on_card(word):
+    """昔(むかし) and 使いかた/使い方 are written by hand, and each hold more than one spelling."""
+    without_notes = re.sub(r"[(（][^)）]*[)）]", "", word)
+    notes = re.findall(r"[(（]([^)）]*)[)）]", word)
+    parts = re.split(r"/|／|or", without_notes)
+    return {word, *(part for part in parts if part), *(note for note in notes if note)}
+
+
+class Deck:
+    """What is already in Anki: spelling -> [(deck, interval in days)]."""
+
+    def __init__(self):
+        self.index = {}
+        self.connected = False
+
+    def refresh(self):
+        index = {}
+        try:
+            for deck in DECKS:
+                notes = ask("findNotes", query=f'deck:"{deck}"')
+                intervals = {}
+                for card in ask("cardsInfo", cards=ask("findCards", query=f'deck:"{deck}"')):
+                    intervals[card["note"]] = max(intervals.get(card["note"], 0), card["interval"])
+                for note in ask("notesInfo", notes=notes):
+                    if WORD_FIELD in note["fields"]:
+                        word = clean_word(note["fields"][WORD_FIELD]["value"])
+                        for spelling in spellings_on_card(word):
+                            index.setdefault(spelling, []).append((deck, intervals.get(note["noteId"], 0), note["noteId"]))
+        except (OSError, RuntimeError):
+            self.connected = False
+            return False
+        self.index = index
+        self.connected = True
+        return True
+
+    def status(self, spellings):
+        """Returns {deck, interval, note} if any spelling of the word is in a deck."""
+        hits = [hit for spelling in spellings for hit in self.index.get(spelling, ())]
+        if not hits:
+            return None
+        deck, interval, note = max(hits, key=lambda hit: hit[1])
+        return {"deck": deck, "interval": interval, "note": note}
+
+
+def fetch_audio(word, reading):
+    """Returns mp3 bytes, or None if there's no recording or the download failed."""
+    url = AUDIO_URL.format(kanji=urllib.parse.quote(word), kana=urllib.parse.quote(reading))
+    try:
+        with urllib.request.urlopen(url, timeout=10) as response:
+            data = response.read()
+    except OSError:
+        return None
+    if not data or hashlib.md5(data).hexdigest() == NO_AUDIO_MD5:
+        return None
+    return data
+
+
+def ruby_reading(word, reading):
+    """守る + まもる becomes <ruby>守<rt>まも</rt></ruby>る, matching the existing cards."""
+    if word == reading:
+        return reading
+    end = 0
+    while end < min(len(word), len(reading)) - 1 and word[-1 - end] == reading[-1 - end]:
+        end += 1
+    start = 0
+    while start < min(len(word), len(reading)) - end - 1 and word[start] == reading[start]:
+        start += 1
+    tail = word[len(word) - end :] if end else ""
+    head = word[:start]
+    middle_word = word[start : len(word) - end]
+    middle_reading = reading[start : len(reading) - end]
+    return f"{head}<ruby>{middle_word}<rt>{middle_reading}</rt></ruby>{tail}"
+
+
+def meaning_html(senses):
+    items = "".join(f"<li>{'; '.join(sense['gloss'])}</li>" for sense in senses)
+    return f'<div style="text-align: left;"><ol>{items}</ol></div>'
+
+
+def build_note(deck, word, reading, senses, sentence, surface, picture_png, audio, translation=""):
+    highlighted = sentence.replace(surface, f"<b>{surface}</b>", 1) if surface else sentence
+    note = {
+        "deckName": deck,
+        "modelName": NOTE_TYPE,
+        "fields": {
+            WORD_FIELD: word,
+            "Meaning (Back)": meaning_html(senses),
+            "Reading": ruby_reading(word, reading),
+            "Source Sentence": highlighted,
+            "Translation": translation,
+        },
+        "options": {"allowDuplicate": False, "duplicateScope": "deck"},
+        "tags": ["koto-battle"],
+    }
+    stamp = hashlib.md5(picture_png).hexdigest()[:12]
+    note["picture"] = [{
+        "data": base64.b64encode(picture_png).decode("ascii"),
+        "filename": f"koto_battle_{stamp}.png",
+        "fields": ["Image"],
+    }]
+    if audio:
+        audio_stamp = hashlib.md5(audio).hexdigest()[:12]
+        note["audio"] = [{
+            "data": base64.b64encode(audio).decode("ascii"),
+            "filename": f"koto_battle_{audio_stamp}.mp3",
+            "fields": ["Audio"],
+        }]
+    return note
