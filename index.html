@@ -89,7 +89,6 @@ textarea { width: 100%; height: 112px; resize: none; font-size: 16px; flex-shrin
 #sentence .seg-word.hi { background: #5a4a1e; }
 #sentence .unsure { outline: 2px solid var(--amber); border-radius: 2px; }
 #translation { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; cursor: pointer; font-size: 14px; line-height: 1.5; text-align: left; width: 100%; }
-#translation small { display: block; color: var(--muted); font-size: 11px; margin-top: 4px; }
 .row.hi { background: var(--panel-2); }
 #gameWrap { position: relative; line-height: 0; flex-shrink: 0; user-select: none; }
 #gameWrap.area { cursor: crosshair; }
@@ -520,9 +519,6 @@ async function toggleTranslation() {
   if (!translationOpen) return;
   if (!text) { translationOpen = false; button.textContent = "Couldn't translate. Click to try again."; return; }
   button.textContent = text;
-  const note = document.createElement("small");
-  note.textContent = "Machine translation, often wrong on game text. Click to hide.";
-  button.append(note);
 }
 
 function boxLabel(number) {
