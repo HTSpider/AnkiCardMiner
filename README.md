@@ -32,6 +32,8 @@ To keep it on your taskbar, open the app and right-click its taskbar button, the
 - **Show translation** reveals an English translation of the sentence. Machine translation is often wrong on game text.
 - **Ask about this line** sends your question to Claude, along with the line and the app's word guesses. Each box has its own conversation.
 - **Meanings in the word list** are chosen by Claude to fit this line. When that differs from the usual meaning, **Most common** appears below it. The chosen meaning goes on the card first. AI can be wrong, so check anything that looks odd. Turn this off in **AI settings**, where you can also choose a model.
+- **Grammar** (next to **Words** in the middle panel) lists a line's grammar points when you press **Find grammar**. Each shows whether it's in your decks, and **Add to Grammer** makes a card with the box's picture, sentence and translation. Each line is only asked about once.
+- **AI settings** has two model choices. Questions and meaning checks default to Haiku, which is lightest on your limit. Grammar and **Ask again with a stronger model** default to Claude Code's default model.
 - **Menus and other text:** drag a rectangle over the text on the game picture to read it.
 - Letters with an **orange outline** are ones the app isn't sure about. **Click one to fix it:** you'll see the game's pixels, suggestions that make real words, and a kana chart. The app learns your choice straight away, and you can undo it.
 - **Wrong letter?** in a word's pop-up does the same for mistakes that weren't outlined.
@@ -55,6 +57,7 @@ To keep it on your taskbar, open the app and right-click its taskbar button, the
 | `choices.json` | Words you picked over the first suggestion |
 | `notes.json` | Your glossary notes |
 | `chats.json` | Your conversations with Claude |
+| `grammar.json` | Grammar points Claude has already found |
 | `meanings.json` | Meanings Claude has already chosen |
 | `known.json` | Words you marked as known |
 | `backups` | Your daily backups |

@@ -36,6 +36,7 @@ NOTES_FILE = HERE / "notes.json"
 SETTINGS_FILE = HERE / "settings.json"
 MEANINGS_FILE = HERE / "meanings.json"
 CHATS_FILE = HERE / "chats.json"
+GRAMMAR_FILE = HERE / "grammar.json"
 BACKUPS = HERE / "backups"
 FONT_FILE = HERE / "font.npz"
 UNSURE_ABOVE = 0.02  # letters scoring worse than this are highlighted for checking
@@ -114,6 +115,7 @@ class Api:
         self.settings = read_json(SETTINGS_FILE, {})
         self.meanings = read_json(MEANINGS_FILE, {})
         self.chats = read_json(CHATS_FILE, {})
+        self.grammar = read_json(GRAMMAR_FILE, {})
         self.account = None
         self.picked_spellings = {}  # kana -> the kanji the AI chose for the line on screen
 
@@ -121,7 +123,7 @@ class Api:
 
     def backup_today(self):
         """Makes today's backup if there isn't one yet."""
-        files = [FONT_FILE, NAMES_FILE, CHOICES_FILE, NOTES_FILE, KNOWN_FILE, MEANINGS_FILE, CHATS_FILE]
+        files = [FONT_FILE, NAMES_FILE, CHOICES_FILE, NOTES_FILE, KNOWN_FILE, MEANINGS_FILE, CHATS_FILE, GRAMMAR_FILE]
         with self.lock:
             return backup.make_backup(HERE, BACKUPS, files, CAPTURES)
 
@@ -741,18 +743,86 @@ class Api:
             self.account = ai.account_status()
         return {
             **self.account,
-            "model": self.settings.get("model", ai.DEFAULT_MODEL),
+            "quickModel": self._quick_model(),
+            "strongModel": self._strong_model(),
             "models": ai.MODELS,
             "autoMeanings": self.settings.get("autoMeanings", True),
         }
 
-    def save_ai_settings(self, model, auto_meanings):
+    def _quick_model(self):
+        return self.settings.get("quickModel", ai.QUICK_MODEL)
+
+    def _strong_model(self):
+        return self.settings.get("strongModel", ai.STRONG_MODEL)
+
+    def save_ai_settings(self, quick_model, strong_model, auto_meanings):
         with self.lock:
-            if any(option["id"] == model for option in ai.MODELS):
-                self.settings["model"] = model
+            known = {option["id"] for option in ai.MODELS}
+            if quick_model in known:
+                self.settings["quickModel"] = quick_model
+            if strong_model in known:
+                self.settings["strongModel"] = strong_model
             self.settings["autoMeanings"] = bool(auto_meanings)
             write_json(SETTINGS_FILE, self.settings)
         return self.ai_status()
+
+    # ----- Grammar -----
+
+    def _grammar_points(self, sentence):
+        points = self.grammar.get(sentence)
+        if points is None:
+            return None
+        return [{**point, "deck": self.deck.grammar_status(point["pattern"])} for point in points]
+
+    def get_grammar(self, box=None):
+        """Grammar already found for this line. This never asks Claude."""
+        with self.lock:
+            sentence, _ = self._box_part(box)
+            return {"points": self._grammar_points(sentence)}
+
+    def find_grammar(self, box=None):
+        """Only called when the player presses the button. Each line is only asked about once."""
+        with self.lock:
+            sentence, _ = self._box_part(box)
+            if not sentence:
+                return {"error": "Read a line first."}
+            if sentence in self.grammar:
+                return {"points": self._grammar_points(sentence)}
+        try:
+            points = ai.find_grammar(sentence, self._strong_model())
+        except ai.AiError as problem:
+            return {"error": str(problem)}
+        with self.lock:
+            self.grammar[sentence] = points
+            write_json(GRAMMAR_FILE, self.grammar)
+            return {"points": self._grammar_points(sentence)}
+
+    def add_grammar_card(self, point, box=None):
+        """Only called when the player presses Add. Makes a card in the grammar deck."""
+        senses = [
+            {"gloss": [point["meaning"]]},
+            {"gloss": [f"In this line: {point['explanation']}"]},
+            {"gloss": [f"Example: {point['example_japanese']} ({point['example_english']})"]},
+        ]
+        option = {"word": point["pattern"], "reading": point["pattern"], "kanji": [],
+                  "surface": point["in_line"], "senses": senses}
+        return self._add_note(anki.GRAMMAR_DECK, option, box, with_audio=False)
+
+    def _chat_context(self, sentence, box):
+        _, words = self._box_part(box)
+        speaker, _ = split_sentence(self.current.get("lines", []))
+        word_lines = []
+        for word in words:
+            if word["kind"] == "punctuation":
+                continue
+            row = self._row(word)
+            if row["kind"] == "word" and row["options"]:
+                option = row["options"][0]
+                glosses = "; ".join(gloss for sense in option["senses"][:4] for gloss in sense["gloss"][:2])
+                word_lines.append(f"{row['text']}: {option['word']} ({option['reading']}) {glosses}")
+            else:
+                word_lines.append(f"{row['text']}: {row['kind']}")
+        return f"Line: {sentence}\nSpeaker: {speaker or 'not shown'}\nThe app's word guesses:\n" + "\n".join(word_lines)
 
     def ask_ai(self, question, box=None):
         """The player asked about the line on screen. Each box has its own conversation."""
@@ -760,29 +830,35 @@ class Api:
         if not question:
             return {"error": "Type a question first."}
         with self.lock:
-            sentence, words = self._box_part(box)
+            sentence, _ = self._box_part(box)
             if not sentence:
                 return {"error": "Read a line first."}
-            speaker, _ = split_sentence(self.current.get("lines", []))
-            word_lines = []
-            for word in words:
-                if word["kind"] == "punctuation":
-                    continue
-                row = self._row(word)
-                if row["kind"] == "word" and row["options"]:
-                    option = row["options"][0]
-                    glosses = "; ".join(gloss for sense in option["senses"][:4] for gloss in sense["gloss"][:2])
-                    word_lines.append(f"{row['text']}: {option['word']} ({option['reading']}) {glosses}")
-                else:
-                    word_lines.append(f"{row['text']}: {row['kind']}")
+            context = self._chat_context(sentence, box)
             history = self.chats.get(sentence, [])
-        context = f"Line: {sentence}\nSpeaker: {speaker or 'not shown'}\nThe app's word guesses:\n" + "\n".join(word_lines)
         try:
-            answer, history = ai.chat(context, history, question, self.settings.get("model", ai.DEFAULT_MODEL))
+            answer, history = ai.chat(context, history, question, self._quick_model())
         except ai.AiError as problem:
             return {"error": str(problem)}
         with self.lock:
             self.chats[sentence] = history
+            write_json(CHATS_FILE, self.chats)
+        return {"answer": answer}
+
+    def ask_again(self, box=None):
+        """Replaces the latest answer with one from the stronger model."""
+        with self.lock:
+            sentence, _ = self._box_part(box)
+            history = self.chats.get(sentence, [])
+            if len(history) < 2:
+                return {"error": "There's no question to ask again."}
+            earlier, question = history[:-2], history[-2][1]
+            context = self._chat_context(sentence, box)
+        try:
+            answer, updated = ai.chat(context, earlier, question, self._strong_model())
+        except ai.AiError as problem:
+            return {"error": str(problem)}
+        with self.lock:
+            self.chats[sentence] = updated
             write_json(CHATS_FILE, self.chats)
         return {"answer": answer}
 
@@ -819,7 +895,7 @@ class Api:
                                for option, sense in candidates])
                        for _, text, candidates in asked]
             try:
-                chosen = ai.pick_meanings(sentence, listing, self.settings.get("model", ai.DEFAULT_MODEL))
+                chosen = ai.pick_meanings(sentence, listing, self._quick_model())
             except ai.AiError as problem:
                 return {"picks": [], "error": str(problem)}
             cached = []
@@ -866,6 +942,9 @@ class Api:
 
     def add_card(self, deck, option, sentence, box=None):
         """Only ever called when the player presses Add. Uses the picture of the word's own box."""
+        return self._add_note(deck, option, box)
+
+    def _add_note(self, deck, option, box=None, with_audio=True):
         with self.lock:
             if not self.current or not self.current.get("picture"):
                 return {"error": "Read a line first, so the card has a picture."}
@@ -875,7 +954,7 @@ class Api:
             picture = own_picture or picture
             # A card only shows the box its word came from, not the whole joined sentence.
             sentence, box_words = self._box_part(box)
-        audio = self._audio_for(option)
+        audio = self._audio_for(option) if with_audio else None
         translation = self.translation(box_words)
         note = anki.build_note(deck, option["word"], option["reading"], option["senses"], sentence,
                                option["surface"], picture, audio, translation or "")

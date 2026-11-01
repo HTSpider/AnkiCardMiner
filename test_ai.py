@@ -43,7 +43,7 @@ app.CAPTURES = temp / "captures"
 app.CAPTURES.mkdir()
 app.HISTORY_FILE = app.CAPTURES / "history.json"
 for name, attribute in (("known", "KNOWN_FILE"), ("choices", "CHOICES_FILE"), ("names", "NAMES_FILE"), ("notes", "NOTES_FILE"),
-                        ("settings", "SETTINGS_FILE"), ("meanings", "MEANINGS_FILE"), ("chats", "CHATS_FILE")):
+                        ("settings", "SETTINGS_FILE"), ("meanings", "MEANINGS_FILE"), ("chats", "CHATS_FILE"), ("grammar", "GRAMMAR_FILE")):
     setattr(app, attribute, temp / f"{name}.json")
 app.FONT_FILE = temp / "font.npz"
 shutil.copy(HERE / "font.npz", app.FONT_FILE)
@@ -155,15 +155,91 @@ check("deleting the last one removes its chat", line["sentence"] not in api.chat
 line = api.read_file(str(IMAGE))
 
 # Model choice.
-api.save_ai_settings("haiku", True)
+def model_used():
+    arguments = calls[-1]["command"]
+    return arguments[arguments.index("--model") + 1] if "--model" in arguments else ""
+
+
 api.ask_ai("Hi", None)
-arguments = calls[-1]["command"]
-check("a chosen model is used", arguments[arguments.index("--model") + 1] == "haiku")
-api.save_ai_settings("", True)
+check("questions use Haiku by default", model_used() == "haiku")
+api.meanings = {}
+reply["structured_output"] = {"picks": []}
+api.pick_meanings(None)
+check("meaning checks use Haiku by default", model_used() == "haiku")
+reply["result"] = "A stronger answer."
+question_count = len(api.chats[line["sentence"]])
+again = api.ask_again(None)
+check("Ask again uses the stronger model", model_used() == "")
+check("Ask again replaces the answer", again.get("answer") == "A stronger answer." and len(api.chats[line["sentence"]]) == question_count and api.chats[line["sentence"]][-1][1] == "A stronger answer.")
+check("Ask again doesn't resend the old answer", "もつ means" not in calls[-1]["input"].split("Latest question")[-1])
+reply["result"] = "fine"
+api.save_ai_settings("sonnet", "opus", True)
 api.ask_ai("Hi again", None)
-check("the default leaves it to Claude Code", "--model" not in calls[-1]["command"])
-api.save_ai_settings("not-a-model", True)
-check("an unknown model is ignored", api.ai_status()["model"] == "")
+check("a chosen quick model is used", model_used() == "sonnet")
+api.save_ai_settings("not-a-model", "also-not", True)
+check("an unknown model is ignored", api.ai_status()["quickModel"] == "sonnet" and api.ai_status()["strongModel"] == "opus")
+api.save_ai_settings("haiku", "", True)
+
+# Grammar.
+POINT = {"pattern": "〜たら", "in_line": "なかったら", "meaning": "if; when", "explanation": "It sets the condition.",
+         "example_japanese": "雨がふったら、いえにいます。", "example_english": "If it rains, I'll stay home."}
+calls.clear()
+check("looking for saved grammar never asks Claude", api.get_grammar(None) == {"points": None} and not calls)
+reply["structured_output"] = {"points": [POINT]}
+deck_before = api.deck.index
+api.deck.index = {}
+found = api.find_grammar(None)
+api.deck.index = deck_before
+check("grammar is found", found["points"][0]["pattern"] == "〜たら" and found["points"][0]["deck"] is None)
+check("grammar uses the stronger model", model_used() == "")
+check("grammar asks for a structured answer", "--json-schema" in calls[-1]["command"])
+check("no tools for grammar either", calls[-1]["command"][calls[-1]["command"].index("--tools") + 1] == "")
+count = len(calls)
+check("the same line isn't asked about twice", api.find_grammar(None)["points"][0]["pattern"] == "〜たら" and len(calls) == count)
+check("saved grammar comes back without asking", api.get_grammar(None)["points"][0]["pattern"] == "〜たら" and len(calls) == count)
+later = app.Api()
+later.account = api.account
+later.read_file(str(IMAGE))
+check("saved grammar survives a restart", later.get_grammar(None)["points"][0]["pattern"] == "〜たら")
+later.stream.stop()
+
+# Matching grammar already in the deck.
+real_index = api.deck.index
+api.deck.index = {"たら": [("Grammer", 30, 111)], "ている": [("Grammer", 5, 222)], "〜ば": [("Grammer", 9, 333)]}
+check("〜たら matches たら", api.deck.grammar_status("〜たら")["note"] == 111)
+check("～ている matches ている", api.deck.grammar_status("～ている")["note"] == 222)
+check("ば matches 〜ば", api.deck.grammar_status("ば")["note"] == 333)
+check("a list of forms matches any", api.deck.grammar_status("〜なら／〜たら")["note"] == 111)
+check("other grammar doesn't match", api.deck.grammar_status("〜ので") is None)
+check("found grammar shows it's in the deck", api.get_grammar(None)["points"][0]["deck"]["interval"] == 30)
+api.deck.index = real_index
+
+# Grammar cards. Nothing is really sent to Anki here.
+sent = []
+real_ask, real_refresh = app.anki.ask, api.deck.refresh
+app.anki.ask = lambda action, **params: sent.append(params) or 42
+api.deck.refresh = lambda: True
+audio_calls = []
+real_audio = app.anki.fetch_audio
+app.anki.fetch_audio = lambda word, reading: audio_calls.append(word)
+app.translate = lambda text: f"EN[{text}]"
+result = api.add_grammar_card(POINT, None)
+note = sent[-1]["note"]
+print("Grammar card:", {key: value[:90] for key, value in note["fields"].items()})
+check("the card goes to the Grammer deck", note["deckName"] == "Grammer" and result["note"] == 42)
+check("the front is the pattern", note["fields"]["Vocab (Front)"] == "〜たら")
+check("the meaning, explanation and example are on the back", all(text in note["fields"]["Meaning (Back)"] for text in ("if; when", "It sets the condition.", "雨がふったら")))
+check("the sentence is there with the grammar in bold", "<b>なかったら</b>" in note["fields"]["Source Sentence"])
+check("the card has the picture", note["picture"][0]["fields"] == ["Image"])
+check("the card has a translation", note["fields"]["Translation"].startswith("EN["))
+check("no audio is fetched for a grammar pattern", not audio_calls and "audio" not in note)
+app.anki.ask, api.deck.refresh, app.anki.fetch_audio = real_ask, real_refresh, real_audio
+reply["structured_output"] = "nonsense"
+api.grammar = {}
+check("a garbled grammar answer is handled", "error" in api.find_grammar(None))
+reply["structured_output"] = {"points": []}
+api.grammar = {}
+check("a line with no grammar is fine", api.find_grammar(None)["points"] == [])
 
 # Problems are explained.
 reply.update(is_error=True, result="Claude usage limit reached, resets at 5pm")

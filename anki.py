@@ -8,6 +8,7 @@ import urllib.request
 
 ANKI_URL = "http://127.0.0.1:8765"
 DECKS = ["Words ive found", "Grammer"]
+GRAMMAR_DECK = "Grammer"
 NOTE_TYPE = "Japaneese"
 WORD_FIELD = "Vocab (Front)"
 AUDIO_URL = "https://assets.languagepod101.com/dictionary/japanese/audiomp3.php?kanji={kanji}&kana={kana}"
@@ -34,6 +35,11 @@ def spellings_on_card(word):
     notes = re.findall(r"[(（]([^)）]*)[)）]", word)
     parts = re.split(r"/|／|or", without_notes)
     return {word, *(part for part in parts if part), *(note for note in notes if note)}
+
+
+def plain_pattern(text):
+    """Grammar is written many ways, so 〜ている, ～ている and ている all compare as the same."""
+    return re.sub(r"[〜～~\-・…\s]", "", text)
 
 
 class Deck:
@@ -70,6 +76,11 @@ class Deck:
             return None
         deck, interval, note = max(hits, key=lambda hit: hit[1])
         return {"deck": deck, "interval": interval, "note": note}
+
+    def grammar_status(self, pattern):
+        """Like status, but ignores the small differences in how grammar is written."""
+        wanted = {plain_pattern(part) for part in re.split(r"/|／", pattern)} - {""}
+        return self.status([spelling for spelling in self.index if plain_pattern(spelling) in wanted])
 
 
 def fetch_audio(word, reading):

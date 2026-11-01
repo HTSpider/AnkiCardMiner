@@ -41,6 +41,21 @@ main > section:first-child { overflow: hidden; }
 #toasts > * { pointer-events: auto; background: #232833; border: 1px solid #3a4150; border-radius: 10px; padding: 9px 12px; box-shadow: 0 8px 28px rgba(0,0,0,.5); }
 #toCheck { color: var(--amber); margin-left: 8px; }
 #aiNote { margin-left: 8px; }
+#filterTabs { margin-right: 6px; }
+.grammar-start { padding: 18px 4px; font-size: 13px; color: var(--muted); line-height: 1.5; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.point { padding: 12px 4px; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.55; }
+.point-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; flex-wrap: wrap; }
+.point-head b { font-size: 19px; }
+.point-head .used { color: var(--muted); }
+.point-head .tag { margin-left: auto; }
+.point .why { color: var(--muted); margin-top: 3px; }
+.point .sample { margin-top: 3px; }
+.point .sample small { color: var(--muted); font-size: 12px; display: block; }
+.point-actions { margin-top: 8px; display: flex; gap: 6px; }
+.point-actions button { font-size: 13px; padding: 4px 12px; }
+.point-actions button.view { display: inline-flex; align-items: center; gap: 7px; background: #12261f; border-color: #2c5c49; color: var(--green); font-weight: 600; }
+.point-actions button.view svg { width: 14px; height: 14px; }
+.again { align-self: flex-start; font-size: 12px; padding: 3px 10px; color: var(--muted); flex-shrink: 0; }
 .fix > .ask { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; flex: 1 1 0; min-height: 0; }
 .ask-head, .ask-row { flex-shrink: 0; }
 .ask-row { margin-top: auto; }
@@ -218,7 +233,8 @@ textarea { width: 100%; height: 112px; resize: none; font-size: 16px; flex-shrin
     <div class="tools">
       <span><span id="count">No line read yet</span><span id="toCheck"></span><span id="aiNote"></span></span>
       <span class="spacer" style="flex:1"></span>
-      <span class="seg"><button id="fNew">new</button><button id="fAll" class="on">all</button></span>
+      <span class="seg" id="filterTabs"><button id="fNew">new</button><button id="fAll" class="on">all</button></span>
+      <span class="seg"><button id="vWords" class="on">Words</button><button id="vGrammar">Grammar</button></span>
     </div>
     <div id="rows" lang="ja"></div>
   </section>
@@ -245,7 +261,8 @@ textarea { width: 100%; height: 112px; resize: none; font-size: 16px; flex-shrin
     <div class="hint">Questions, and each line whose meanings are checked, go to Anthropic through Claude Code and count towards your plan's usage limit, which is shared with Claude Code.</div>
     <div class="settings-form">
       <div id="aiAccount"></div>
-      <label>Model <select id="aiModel"></select></label>
+      <label>Questions and meaning checks <select id="aiQuick"></select></label>
+      <label>Grammar and "Ask again" <select id="aiStrong"></select></label>
       <label class="check"><input id="aiAuto" type="checkbox"> Choose the meaning that fits each line (one request per box you view)</label>
       <div class="settings-actions"><button class="primary" id="aiSave">Save</button></div>
     </div>
@@ -267,7 +284,8 @@ let state = null, filter = "all", historyItems = [], hideTimer = null, openTimer
 let pinned = false, popupKey = null, hoverToken = 0, translationOpen = false, justSelected = false, reading = false;
 let canArea = false, dragStart = null, popupStart = null, fixToUndo = false;
 let viewBox = 0, freshRead = true, messageTimer = null, undoTimer = null, aiInfo = null;
-let chatLogs = {}, searchTimer = null;
+let chatLogs = {}, searchTimer = null, listMode = "words", grammarBusy = null;
+const grammarData = {};
 const SEARCH_DELAY = 200;
 const OPEN_DELAY = 130, HIDE_DELAY = 350, MAX_OTHERS = 5, MESSAGE_TIME = 7000, UNDO_TIME = 15000;
 const SPEAKER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a8 8 0 0 1 0 11"/></svg>';
@@ -628,6 +646,15 @@ function renderChat() {
     bubble.textContent = message.text;
     log.append(bubble);
   }
+  const messages = chatLogs[viewedText()] || [];
+  const latest = messages[messages.length - 1];
+  if (latest && latest.kind === "claude" && !latest.strong) {
+    const again = document.createElement("button");
+    again.className = "again";
+    again.textContent = "Ask again with a stronger model";
+    again.onclick = () => askAgain(again);
+    log.append(again);
+  }
   log.scrollTop = log.scrollHeight;
 }
 async function askClaude() {
@@ -650,10 +677,12 @@ async function askClaude() {
 }
 async function openAiSettings() {
   aiInfo = await pywebview.api.ai_status(true);
-  const select = $("aiModel");
-  select.innerHTML = "";
-  for (const model of aiInfo.models) select.add(new Option(model.name, model.id));
-  select.value = aiInfo.model;
+  for (const [id, value] of [["aiQuick", aiInfo.quickModel], ["aiStrong", aiInfo.strongModel]]) {
+    const select = $(id);
+    select.innerHTML = "";
+    for (const model of aiInfo.models) select.add(new Option(model.name, model.id));
+    select.value = value;
+  }
   $("aiAuto").checked = aiInfo.autoMeanings;
   $("aiAccount").textContent = aiInfo.available
     ? `Connected to Claude Code${aiInfo.plan ? ` on your ${aiInfo.plan} plan` : ""}.`
@@ -661,7 +690,7 @@ async function openAiSettings() {
   $("aiSettings").classList.add("open");
 }
 async function saveAiSettings() {
-  aiInfo = await pywebview.api.save_ai_settings($("aiModel").value, $("aiAuto").checked);
+  aiInfo = await pywebview.api.save_ai_settings($("aiQuick").value, $("aiStrong").value, $("aiAuto").checked);
   $("aiSettings").classList.remove("open");
   say("AI settings saved.");
   if (state) loadMeanings();
@@ -672,7 +701,131 @@ function boxForPosition(position) {
   return state.boxBreaks.filter(at => at <= position).length;
 }
 
+// ----- Grammar -----
+
+function setListMode(mode) {
+  listMode = mode;
+  closePopup();
+  $("vWords").className = mode === "words" ? "on" : "";
+  $("vGrammar").className = mode === "grammar" ? "on" : "";
+  $("filterTabs").style.display = mode === "words" ? "" : "none";
+  renderRows();
+}
+
+async function loadGrammar() {
+  const text = viewedText();
+  if (grammarData[text]) return;
+  const result = await pywebview.api.get_grammar(singleBox());
+  if (result.points && text === viewedText()) {
+    grammarData[text] = result;
+    if (listMode === "grammar") renderGrammar();
+  }
+}
+
+async function findGrammar() {
+  const text = viewedText(), checkedState = state;
+  grammarBusy = text;
+  renderGrammar();
+  const result = await pywebview.api.find_grammar(singleBox());
+  grammarBusy = null;
+  if (result.error) say(result.error); else grammarData[text] = result;
+  if (checkedState === state && listMode === "grammar") renderGrammar();
+}
+
+function renderGrammar() {
+  const rows = $("rows");
+  rows.innerHTML = "";
+  $("toCheck").textContent = "";
+  if (!state || !viewedText()) { $("count").textContent = "No line read yet"; return; }
+  const multipleBoxes = (state.boxPictures || []).length;
+  if (viewBox === "all" && multipleBoxes) {
+    $("count").textContent = "Grammar";
+    rows.innerHTML = '<div class="grammar-start">Choose a Box tab to see the grammar in that box.</div>';
+    return;
+  }
+  const data = grammarData[viewedText()];
+  if (!data) {
+    $("count").textContent = "Grammar";
+    const start = document.createElement("div");
+    start.className = "grammar-start";
+    const busy = grammarBusy === viewedText();
+    start.innerHTML = `<span>${busy ? "Claude is reading this line…" : "Ask Claude which grammar points this line uses. This uses some of your plan's limit, once per line."}</span>`;
+    if (!busy) {
+      const button = document.createElement("button");
+      button.className = "primary";
+      button.textContent = "Find grammar";
+      button.onclick = findGrammar;
+      start.append(button);
+    }
+    rows.append(start);
+    return;
+  }
+  $("count").textContent = `${data.points.length} grammar ${data.points.length === 1 ? "point" : "points"}`;
+  if (!data.points.length) {
+    rows.innerHTML = '<div class="grammar-start">Claude found no grammar worth a card in this line.</div>';
+    return;
+  }
+  for (const point of data.points) {
+    const card = document.createElement("div");
+    card.className = "point";
+    card.lang = "ja";
+    card.innerHTML = `
+      <div class="point-head"><b>${esc(point.pattern)}</b><span class="used">${esc(point.in_line)}</span>
+        ${point.deck ? `<span class="tag in">${esc(deckLabel(point.deck))}</span>` : '<span class="tag new">new</span>'}</div>
+      <div>${esc(point.meaning)}</div>
+      <div class="why">${esc(point.explanation)}</div>
+      <div class="sample">${esc(point.example_japanese)}<small>${esc(point.example_english)}</small></div>
+      <div class="point-actions"></div>`;
+    const actions = card.querySelector(".point-actions");
+    const button = document.createElement("button");
+    if (point.deck) {
+      button.className = "view";
+      button.innerHTML = `${VIEW_ICON}View in Anki`;
+      button.onclick = () => viewCard(point.deck.note);
+    } else {
+      button.className = "primary";
+      button.textContent = "Add to Grammer";
+      button.onclick = () => addGrammarCard(point, button);
+    }
+    actions.append(button);
+    rows.append(card);
+  }
+}
+
+async function addGrammarCard(point, button) {
+  button.disabled = true;
+  button.textContent = "Adding…";
+  const result = await pywebview.api.add_grammar_card(point, singleBox());
+  if (result.error) {
+    button.disabled = false;
+    button.textContent = "Add to Grammer";
+    say(result.error);
+    return;
+  }
+  say(`Added ${point.pattern} to Grammer. Translation: ${result.translation ? "yes" : "couldn't get one"}.`);
+  point.deck = { deck: "Grammer", interval: 0, note: result.note };
+  renderGrammar();
+  refreshStatus();
+}
+
+async function askAgain(button) {
+  const key = viewedText(), log = chatLogs[key];
+  button.disabled = true;
+  button.textContent = "Asking…";
+  const result = await pywebview.api.ask_again(singleBox());
+  if (result.error) {
+    say(result.error);
+    button.disabled = false;
+    button.textContent = "Ask again with a stronger model";
+    return;
+  }
+  log[log.length - 1].text = result.answer;
+  log[log.length - 1].strong = true;
+  renderChat();
+}
+
 function renderRows() {
+  if (listMode === "grammar") { loadGrammar(); renderGrammar(); return; }
   const rows = $("rows");
   rows.innerHTML = "";
   if (!state) return;
@@ -1114,6 +1267,8 @@ $("search").oninput = () => {
   searchTimer = setTimeout(loadHistory, SEARCH_DELAY);
 };
 $("deck").onchange = () => { try { localStorage.setItem("deck", $("deck").value); } catch (e) {} };
+$("vWords").onclick = () => setListMode("words");
+$("vGrammar").onclick = () => setListMode("grammar");
 $("fNew").onclick = () => { filter = "new"; $("fNew").className = "on"; $("fAll").className = ""; renderRows(); };
 $("fAll").onclick = () => { filter = "all"; $("fAll").className = "on"; $("fNew").className = ""; renderRows(); };
 $("chatSend").onclick = askClaude;
