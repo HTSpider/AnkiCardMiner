@@ -5,7 +5,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 MAX_WORD_LENGTH = 14
-PUNCTUATION = set("「」『』【】、。！？♥ー")
+PUNCTUATION = set("「」『』【】、。！？♥ー…・：")
 # One-letter words are only trusted if they are common grammar words.
 ONE_LETTER_WORDS = set("はがをにでとのもやへかねよなぞわさ")
 
@@ -222,6 +222,9 @@ class Dictionary:
             return len(text) ** 2 * 8, {"text": text, "kind": "name", "entries": self.lookup(text)}
         if text.startswith("ー"):
             return 0, None
+        if text.isascii() and text.isdigit():
+            # Digits stay together as one number, and aren't dictionary words.
+            return len(text) ** 2 * 8, {"text": text, "kind": "number", "entries": []}
         entries = self.lookup(text)
         if text in GRAMMAR_PHRASES and entries:
             return len(text) ** 2 * 6, {"text": text, "kind": "word", "entries": entries}
@@ -279,6 +282,10 @@ def analyse(dictionary, lines):
     for text in texts:
         for chunk in text.split():
             words.extend(dictionary.split(chunk))
+    # コ straight after a number is the counter: 20コ means "20 of something".
+    for previous, word in zip(words, words[1:]):
+        if previous["kind"] == "number" and word["text"] in ("コ", "こ"):
+            word["entries"] = sorted(word["entries"], key=lambda entry: "個" not in entry["kanji"])
     return speaker, "".join(texts).replace(" ", ""), words
 
 

@@ -171,6 +171,34 @@ for quality in (90, 70):
     check(f"the portrait stays out when compressed at {quality}", not portrait_read)
 battle_api.stream.stop()
 
+# Teaching digits and a new letter, from a battle line with a number.
+from font_labels import NUMBER_IMAGE, NUMBER_TEXT
+
+real_letters, real_squares = app.load_font(HERE / "font.npz")
+keep = [i for i, letter in enumerate(real_letters) if letter not in ("2", "0", "び")]
+app.save_font(app.FONT_FILE, [real_letters[i] for i in keep], [real_squares[i] for i in keep])
+number_api = app.Api()
+number_line = number_api.read_file(str(images_folder / NUMBER_IMAGE))
+print("Number line:", number_line["sentence"], "| unsure:", number_line["unsure"])
+check("unknown digits and letters are outlined", len(number_line["unsure"]) == 3, str(number_line["unsure"]))
+options = number_api.letter_options(number_line["unsure"][0])
+check("the chart offers digits", "2" in options["symbols"] and "0" in options["symbols"] and "…" in options["symbols"])
+digit_position = number_line["unsure"][0]
+number_api.fix_letter(digit_position, "2")
+number_api.fix_letter(digit_position + 1, "0")
+fixed_line = number_api.fix_letter(number_line["unsure"][2], "び")
+expected = NUMBER_TEXT.replace("/", "")
+check("the line is corrected", fixed_line["sentence"] == expected and fixed_line["unsure"] == [], fixed_line["sentence"])
+number_rows = [row for row in fixed_line["words"] if row["kind"] == "number"]
+check("20 is one number, not dictionary words", [row["text"] for row in number_rows] == ["20"])
+check("the word after it is the counter", any(row["text"] == "コ" and row["options"] and row["options"][0]["word"] == "個" for row in fixed_line["words"]), str([row["text"] for row in fixed_line["words"]]))
+check("そうび is found", any(row["options"] and row["options"][0]["word"] == "装備" for row in fixed_line["words"]))
+relearned = app.Api()
+check("a new session reads the digits", relearned.read_file(str(images_folder / NUMBER_IMAGE))["sentence"] == expected)
+relearned.stream.stop()
+number_api.stream.stop()
+shutil.copy(HERE / "font.npz", app.FONT_FILE)
+
 # Box splits.
 images = HERE / "test_images"
 api = app.Api()

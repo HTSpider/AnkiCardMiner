@@ -37,3 +37,7 @@ ALL_LABELS = {**FIRST_SET, **SECOND_SET}
 # A battle's dialogue box: four lines of text, with a character's portrait on the left.
 BATTLE_IMAGE = "battle_four_lines.png"
 BATTLE_TEXT = "バトルでは『コトダマ』を/つかってたたかうのだ/では、おまえのコトダマを/みてみよう"
+
+# Another battle box, with digits. The dots after だが are too faint to read.
+NUMBER_IMAGE = "battle_with_number.png"
+NUMBER_TEXT = "これはれんしゅうようの/『コトダマ』だが/いまおまえはこの20コの/コトダマを【そうび】している"

@@ -152,11 +152,13 @@ textarea { width: 100%; height: 112px; resize: none; font-size: 16px; flex-shrin
 .letter-row { display: flex; flex-wrap: wrap; gap: 3px; }
 .chart-tabs { display: flex; margin-bottom: 6px; }
 .chart-tabs button { padding: 2px 12px; font-size: 13px; border-radius: 0; }
-.chart-tabs button:first-child { border-radius: 8px 0 0 8px; } .chart-tabs button:last-child { border-radius: 0 8px 8px 0; border-left: 0; }
+.chart-tabs button:first-child { border-radius: 8px 0 0 8px; } .chart-tabs button:last-child { border-radius: 0 8px 8px 0; }
+.chart-tabs button + button { border-left: 0; }
 .chart-tabs button.on { background: var(--text); color: var(--bg); }
 .letter.new-letter { border-color: var(--accent); }
 #teachBar button:disabled { display: none; }
 .tools { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 13px; color: var(--muted); }
+.seg { display: inline-flex; flex-shrink: 0; }
 .seg button { border-radius: 0; padding: 3px 12px; }
 .seg button:first-child { border-radius: 8px 0 0 8px; } .seg button:last-child { border-radius: 0 8px 8px 0; border-left: 0; }
 .seg button.on { background: var(--text); color: var(--bg); }
@@ -448,8 +450,9 @@ function renderFix(options, chart) {
     <div class="chart-tabs">
       <button id="chartH" class="${chart === "hiragana" ? "on" : ""}">ひらがな</button>
       <button id="chartK" class="${chart === "katakana" ? "on" : ""}">カタカナ</button>
+      <button id="chartS" class="${chart === "symbols" ? "on" : ""}">数字・記号</button>
     </div>
-    <div class="letter-row">${letterButtons(chart === "hiragana" ? options.hiragana : options.katakana, options.learned)}</div>`;
+    <div class="letter-row">${letterButtons(options[chart], options.learned)}</div>`;
   popup.querySelectorAll("[data-letter]").forEach(button => {
     button.onclick = () => applyFix(options.position, button.dataset.letter);
   });
@@ -457,6 +460,7 @@ function renderFix(options, chart) {
   if (keep) keep.onclick = () => applyFix(options.position, options.read);
   $("chartH").onclick = () => renderFix(options, "hiragana");
   $("chartK").onclick = () => renderFix(options, "katakana");
+  $("chartS").onclick = () => renderFix(options, "symbols");
   popup.style.display = "block";
 }
 
@@ -900,6 +904,7 @@ function renderRows() {
     row.className = "row";
     let tag;
     if (word.kind === "name") tag = '<span class="tag name">name</span>';
+    else if (word.kind === "number") tag = '<span class="tag known">number</span>';
     else if (!first) tag = '<span class="tag new">not in dictionary</span>';
     else if (first.deck) tag = `<span class="tag in">${esc(deckLabel(first.deck))}</span>`;
     else if (first.known) tag = '<span class="tag known">known</span>';
@@ -1009,10 +1014,11 @@ function renderPopup(results, group, index) {
   popup.classList.remove("fixing");
   const result = results[group];
   if (result.kind === "name" || !result.options.length) {
-    popup.innerHTML = `<div class="status new">${result.kind === "name" ? "Name" : "Not in the dictionary"}</div>
+    const plainItem = result.kind === "name" || result.kind === "number";
+    popup.innerHTML = `<div class="status new">${result.kind === "name" ? "Name" : result.kind === "number" ? "Number" : "Not in the dictionary"}</div>
       <div class="head">${esc(result.text)}</div>
       ${result.note ? `<div class="note">${esc(result.note)}</div>` : ""}
-      ${result.kind === "name" ? "" : `
+      ${plainItem ? "" : `
         <div class="own">
           <label>Reading<input id="pReading" value="${esc(result.text)}"></label>
           <label>Your own meaning<input id="pMeaning" placeholder="Type what it means"></label>

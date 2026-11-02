@@ -47,6 +47,7 @@ STABLE_WAIT = 0.3  # seconds between looks while text is still appearing
 STABLE_TRIES = 10
 HIRAGANA = "あいうえおかがきぎくぐけげこごさざしじすずせぜそぞただちぢつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもやゆよらりるれろわをんぁぃぅぇぉっゃゅょ"
 KATAKANA = "アイウエオカガキギクグケゲコゴサザシジスズセゼソゾタダチヂツヅテデトドナニヌネノハバパヒビピフブプヘベペホボポマミムメモヤユヨラリルレロワヲンァィゥェォッャュョー"
+SYMBOLS = "0123456789…。、！？「」『』【】ー・：♥"
 MAX_SUGGESTIONS = 5
 HISTORY_SHOWN = 60  # pictures are sent to the screen, so don't send thousands at once
 WM_SETICON = 0x0080
@@ -461,6 +462,7 @@ class Api:
                 "similar": [l for l in closest_letters(cell[2], self.letters, self.squares) if l != read] if cell else [],
                 "hiragana": HIRAGANA,
                 "katakana": KATAKANA,
+                "symbols": SYMBOLS,
                 "learned": sorted(learned),
             }
 
