@@ -515,7 +515,7 @@ function resetTranslation() {
 async function toggleTranslation() {
   const button = $("translation");
   if (translationOpen) { resetTranslation(); return; }
-  if (!state) { say("Read a line first."); return; }
+  if (!state || !state.sentence) { say("There's no text to translate yet. Read a line first."); return; }
   translationOpen = true;
   button.textContent = "Translating…";
   const singleBox = (state.boxPictures || []).length && viewBox !== "all" ? viewBox : null;

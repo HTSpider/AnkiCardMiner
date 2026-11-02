@@ -6,7 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 import app
 
@@ -198,6 +198,16 @@ check("a new session reads the digits", relearned.read_file(str(images_folder / 
 relearned.stream.stop()
 number_api.stream.stop()
 shutil.copy(HERE / "font.npz", app.FONT_FILE)
+
+# Dark text on a light background, as on cards, reads the same as light text on dark.
+menu = Image.open(images_folder / "3DSnickerStream-2026-11-01_16-27-18.png").convert("RGB")
+menu_rectangle = (78, 40, 300, 58)
+menu_letters, menu_squares = app.load_font(HERE / "font.npz")
+normal_text = "".join(cell[0] for line in app.read_area(menu, menu_rectangle, menu_letters, menu_squares) for cell in line if cell)
+flipped_text = "".join(cell[0] for line in app.read_area(ImageOps.invert(menu), menu_rectangle, menu_letters, menu_squares) for cell in line if cell)
+print("Menu:", normal_text, "| flipped:", flipped_text)
+check("a menu line still reads correctly", normal_text == "・ゲームのデータをセーブします", normal_text)
+check("dark text on light reads the same", flipped_text == normal_text, flipped_text)
 
 # Box splits.
 images = HERE / "test_images"

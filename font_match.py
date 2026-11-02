@@ -70,7 +70,7 @@ def read_tiles(image, box):
 
 
 def read_area(image, rectangle, letters, squares):
-    """Read any rectangle of the picture, such as a menu line. Uses the same letter matching."""
+    """Read any rectangle of the picture, such as a menu or card. Uses the same letter matching."""
     scale = image.height / 144
     origin_x = (image.width - 160 * scale) / 2
     left = max(0, int((rectangle[0] - origin_x) // scale))
@@ -89,6 +89,11 @@ def read_area(image, rectangle, letters, squares):
             x0 = int(origin_x + (left + column + 0.25) * scale)
             x1 = max(x0 + 1, int(np.ceil(origin_x + (left + column + 0.75) * scale)))
             game[row, column] = brightness[y0:y1, x0:x1].mean()
+    # Menus have light text on a dark background and cards have dark text on a light one,
+    # so whichever is rarer is the text. Letters are learned as bright, so flip dark text.
+    middle = np.median(game)
+    if middle - game.min() > game.max() - middle:
+        game = game.max() - game
     low, high = np.percentile(game, 50), np.percentile(game, 99.5)
     game = np.clip((game - low) / max(high - low, 1), 0, 1)
     dx, dy = find_grid_offset(game, margin=0)
