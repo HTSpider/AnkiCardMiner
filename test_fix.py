@@ -209,6 +209,34 @@ print("Menu:", normal_text, "| flipped:", flipped_text)
 check("a menu line still reads correctly", normal_text == "・ゲームのデータをセーブします", normal_text)
 check("dark text on light reads the same", flipped_text == normal_text, flipped_text)
 
+# Dragging over text finds the letters and leaves artwork out.
+def area_text(picture, rectangle):
+    cells = app.read_area(picture, rectangle, menu_letters, menu_squares)
+    return "/".join("".join(cell[0] for cell in line if cell) for line in cells)
+
+
+for name, rectangle, truth in (
+    ("3DSnickerStream-2026-11-01_16-27-18.png", (78, 40, 300, 58), "・ゲームのデータをセーブします"),
+    ("3DSnickerStream-2026-11-01_16-27-37.png", (78, 40, 300, 58), "・あつめたカードをしらべます"),
+    ("3DSnickerStream-2026-11-01_16-27-39.png", (78, 40, 300, 58), "・メモをへんしゅうできません"),
+    (BATTLE_IMAGE, (0, 165, 267, 235), BATTLE_TEXT),
+):
+    read = area_text(Image.open(images_folder / name).convert("RGB"), rectangle)
+    check(f"dragging reads {truth[:8]}", read == truth, read)
+
+# A card, from a blurry copy of a screenshot: the only card picture so far.
+card = Image.open(images_folder / "card_blurry.png").convert("RGB")
+check("dragging reads a card's title", area_text(card, (140, 8, 240, 28)) == "たいまつ", area_text(card, (140, 8, 240, 28)))
+check("dragging finds a card's three description lines", area_text(card, (140, 186, 262, 232)).count("/") == 2, area_text(card, (140, 186, 262, 232)))
+card_api = app.Api()
+card_api._read_frame(card)
+history_before = len(card_api.history)
+whole_card = card_api.read_rectangle(0.1, 0.0, 0.9, 1.0)
+check("dragging over the whole card is refused", "Drag closer" in whole_card.get("error", ""), str(whole_card.get("error")))
+check("a refused drag changes nothing", len(card_api.history) == history_before and card_api.current["lines"] == [])
+check("a screen with no box is kept for checking", (app.CAPTURES / "last_screen.png").exists())
+card_api.stream.stop()
+
 # Box splits.
 images = HERE / "test_images"
 api = app.Api()

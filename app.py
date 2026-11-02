@@ -40,6 +40,9 @@ GRAMMAR_FILE = HERE / "grammar.json"
 BACKUPS = HERE / "backups"
 FONT_FILE = HERE / "font.npz"
 UNSURE_ABOVE = 0.02  # letters scoring worse than this are highlighted for checking
+AREA_CHECK_FROM = 25  # a dragged area with at least this many letters...
+AREA_CHECK_ROWS = 4  # ...or this many rows...
+AREA_MOST_UNSURE = 0.7  # ...is refused if more than this share of them are unsure
 MAX_OPTIONS = 12
 CHECK_EVERY = 3  # seconds between looks for the console while no pictures are arriving
 RETRY_START_AFTER = 15  # seconds before asking NTR to start streaming again
@@ -260,6 +263,7 @@ class Api:
             if box is None:
                 # No blue box to read, but keep the picture so the text can be typed in.
                 picture = to_png(frame)
+                (CAPTURES / "last_screen.png").write_bytes(picture)  # kept for checking problems later
                 self.current = {"picture": picture, "tiles": [], "lines": [], "image": frame, "file": None}
                 self.last_words = []
                 self.pending = []
@@ -334,6 +338,10 @@ class Api:
             flat = [cell for line in cells for cell in line if cell]
             if not flat:
                 return {"error": "No text found there. Try dragging a bit more around the letters."}
+            doubtful = sum(1 for cell in flat if cell[1] > UNSURE_ABOVE)
+            looks_large = len(flat) >= AREA_CHECK_FROM or len(cells) >= AREA_CHECK_ROWS
+            if looks_large and doubtful / len(flat) > AREA_MOST_UNSURE:
+                return {"error": "That area doesn't look like clear text. Drag closer around just the letters."}
             lines = [[cell[0] if cell else None for cell in line] for line in cells]
             self.current.update({"tiles": flat, "lines": lines, "box_text": lines_to_text(lines), "box_starts": [0],
                                  "box_pictures": [self.current["picture"]], "box_files": []})

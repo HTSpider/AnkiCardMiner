@@ -12,7 +12,10 @@ GAME_BOX_WIDTH = 152
 GAME_BOX_HEIGHT = 32
 TILE = 8
 COLOURFUL_ABOVE = 45  # how far red and green can differ before a pixel looks coloured
-PICTURE_SQUARE_PIXELS = 16  # this many coloured pixels means a square is a picture, not a letter
+MIN_LETTERS_IN_ROW = 3  # for finding text in a dragged area
+ODD_SQUARE_PENALTY = 2
+MAX_EDGE_PIXELS = 1 # blur can light a stray pixel on a letter's normally empty edge
+PICTURE_SQUARE_PIXELS = 16 # this many coloured pixels means a square is a picture, not a letter
 
 
 def box_to_game_pixels(image, box):
@@ -96,8 +99,78 @@ def read_area(image, rectangle, letters, squares):
         game = game.max() - game
     low, high = np.percentile(game, 50), np.percentile(game, 99.5)
     game = np.clip((game - low) / max(high - low, 1), 0, 1)
-    dx, dy = find_grid_offset(game, margin=0)
-    return _match_lines(_lines_from_game(game, dx, dy), letters, squares)
+    return _match_lines(_find_text_lines(game), letters, squares)
+
+
+def _looks_like_letter(tile):
+    """Letters leave their square's last row and column empty, which artwork almost never does."""
+    bright = tile > 0.5
+    return bright.sum() >= 3 and bright[-1, :].sum() + bright[:, -1].sum() <= MAX_EDGE_PIXELS
+
+
+def _find_text_lines(game):
+    """Finds rows of letters anywhere in an area, skipping borders and artwork.
+
+    Each row is lined up separately, because a title and a description may not share a grid.
+    """
+    height, width = game.shape
+    found = []
+    for top in range(height - TILE + 1):
+        for dx in range(TILE):
+            tiles = [game[top : top + TILE, left : left + TILE] for left in range(dx, width - TILE + 1, TILE)]
+            run = _longest_letter_run(tiles)
+            score = _run_score(run)
+            if score >= MIN_LETTERS_IN_ROW:
+                found.append((score, top, run))
+    found.sort(key=lambda item: (-item[0], item[1]))
+    chosen = []
+    for letters, top, run in found:
+        if all(abs(top - other) >= TILE for other, _ in chosen):
+            chosen.append((top, run))
+    return [run for _, run in sorted(chosen, key=lambda item: item[0])]
+
+
+def _run_score(run):
+    """Real letters count for it and odd squares against, so a lined-up row beats a shifted one."""
+    letters = sum(1 for tile in run if tile is not None and _looks_like_letter(tile))
+    odd = sum(1 for tile in run if tile is not None and not _looks_like_letter(tile))
+    return letters - ODD_SQUARE_PENALTY * odd
+
+
+def _longest_letter_run(tiles):
+    """The stretch of a row with the most letters, split wherever something isn't a letter.
+
+    Blank squares are kept as spaces. A letter can fail the check, so one odd square between
+    letters is kept. Two together, as borders and artwork tend to be, end a stretch.
+    """
+    best, current, odd = [], [], None
+
+    def finish():
+        nonlocal best, current, odd
+        if _run_score(current) > _run_score(best):
+            best = current
+        current, odd = [], None
+
+    for tile in tiles:
+        filled = (tile > 0.5).sum() >= 3
+        if filled and not _looks_like_letter(tile):
+            if odd is not None:
+                finish()
+            else:
+                odd = tile
+        elif filled:
+            if odd is not None:
+                current.append(odd)
+                odd = None
+            current.append(tile)
+        elif odd is not None:
+            finish()
+        elif current:
+            current.append(None)
+    finish()
+    while best and best[-1] is None:
+        best.pop()
+    return best
 
 
 def _lines_from_game(game, dx, dy, skip_icon=False):
