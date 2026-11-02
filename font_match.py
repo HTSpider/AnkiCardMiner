@@ -11,17 +11,24 @@ from capture import ICON_LEFT, ICON_TOP
 GAME_BOX_WIDTH = 152
 GAME_BOX_HEIGHT = 32
 TILE = 8
+COLOURFUL_ABOVE = 45  # how far red and green can differ before a pixel looks coloured
+PICTURE_SQUARE_PIXELS = 16  # this many coloured pixels means a square is a picture, not a letter
 
 
 def box_to_game_pixels(image, box):
-    """Undo the stretching: return text brightness (0-1) per original game pixel."""
+    """Undo the stretching: return text brightness (0-1) per original game pixel, and colourfulness."""
     pixels = np.asarray(image.convert("RGB").crop(box)).astype(float)
     brightness = (pixels[..., 0] + pixels[..., 1]) / 2  # the background is pure blue
+    colour_difference = np.abs(pixels[..., 0] - pixels[..., 1])  # text is white, so this is small
     height, width = brightness.shape
-    result = np.zeros((GAME_BOX_HEIGHT, GAME_BOX_WIDTH))
-    for row in range(GAME_BOX_HEIGHT):
-        top = row * height / GAME_BOX_HEIGHT
-        bottom = (row + 1) * height / GAME_BOX_HEIGHT
+    # Boxes come in different heights: battles have four lines of text, not three. They're
+    # built from whole squares, so snap to that in case the box measured a pixel off.
+    game_height = max(1, round(height * GAME_BOX_WIDTH / width / TILE)) * TILE
+    result = np.zeros((game_height, GAME_BOX_WIDTH))
+    colourful = np.zeros((game_height, GAME_BOX_WIDTH))
+    for row in range(game_height):
+        top = row * height / game_height
+        bottom = (row + 1) * height / game_height
         for column in range(GAME_BOX_WIDTH):
             left = column * width / GAME_BOX_WIDTH
             right = (column + 1) * width / GAME_BOX_WIDTH
@@ -29,8 +36,9 @@ def box_to_game_pixels(image, box):
             y0, y1 = int(top + (bottom - top) * 0.25), int(np.ceil(top + (bottom - top) * 0.75))
             x0, x1 = int(left + (right - left) * 0.25), int(np.ceil(left + (right - left) * 0.75))
             result[row, column] = brightness[y0:y1, x0:x1].mean()
+            colourful[row, column] = colour_difference[y0:y1, x0:x1].mean()
     low, high = np.percentile(result, 50), np.percentile(result, 99.5)
-    return np.clip((result - low) / max(high - low, 1), 0, 1)
+    return np.clip((result - low) / max(high - low, 1), 0, 1), colourful
 
 
 def find_grid_offset(game, margin=3):
@@ -48,8 +56,16 @@ def find_grid_offset(game, margin=3):
 
 def read_tiles(image, box):
     """Return the text as lines of 8x8 squares. Empty squares are spaces (None)."""
-    game = box_to_game_pixels(image, box)
-    dx, dy = find_grid_offset(game)
+    game, colourful = box_to_game_pixels(image, box)
+    is_colourful = colourful > COLOURFUL_ABOVE
+    # A portrait beside the text mustn't affect where the grid sits.
+    dx, dy = find_grid_offset(np.where(is_colourful, 0.0, game))
+    # Compression leaves a few coloured pixels on real letters, so only a square with
+    # many of them is treated as a picture rather than a letter.
+    for top in range(dy, game.shape[0] - TILE + 1, TILE):
+        for left in range(dx, game.shape[1] - TILE + 1, TILE):
+            if is_colourful[top : top + TILE, left : left + TILE].sum() >= PICTURE_SQUARE_PIXELS:
+                game[top : top + TILE, left : left + TILE] = 0.0
     return _lines_from_game(game, dx, dy, skip_icon=True), game, (dx, dy)
 
 
@@ -87,6 +103,9 @@ def _lines_from_game(game, dx, dy, skip_icon=False):
         for left in range(dx, width - TILE + 1, TILE):
             # The small "next" icon lives in the bottom-right corner.
             if skip_icon and left >= width * ICON_LEFT and top >= height * ICON_TOP:
+                continue
+            # Dialogue never starts in the box's first column. In battles, a portrait does.
+            if skip_icon and left < TILE:
                 continue
             tile = game[top : top + TILE, left : left + TILE]
             line.append(tile if tile.max() > 0.5 and (tile > 0.5).sum() >= 3 else None)

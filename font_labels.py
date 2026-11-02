@@ -33,3 +33,7 @@ SECOND_SET = {
 }
 
 ALL_LABELS = {**FIRST_SET, **SECOND_SET}
+
+# A battle's dialogue box: four lines of text, with a character's portrait on the left.
+BATTLE_IMAGE = "battle_four_lines.png"
+BATTLE_TEXT = "バトルでは『コトダマ』を/つかってたたかうのだ/では、おまえのコトダマを/みてみよう"

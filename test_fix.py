@@ -1,4 +1,6 @@
 """Tests fixing letters and multi-box captures, using temporary copies of app data."""
+import difflib
+import io
 import shutil
 import sys
 import tempfile
@@ -115,6 +117,59 @@ check("an earlier joined box changes text without learning", first_box["fixed"][
 
 # The rest uses a full copy of the real letters again.
 shutil.copy(HERE / "font.npz", app.FONT_FILE)
+
+# A battle's taller box, with a portrait beside the text.
+from font_labels import ALL_LABELS, BATTLE_IMAGE, BATTLE_TEXT
+
+battle_api = app.Api()
+battle = battle_api.read_file(str(images_folder / BATTLE_IMAGE))
+print("Battle:", battle["plain"].replace("\n", " / "), "| unsure:", battle["unsure"])
+check("a battle box is read correctly", battle["sentence"] == BATTLE_TEXT.replace("/", ""), battle["sentence"])
+check("the portrait isn't read as letters", battle["unsure"] == [] and len(battle["plain"].split("\n")) == 4)
+wrong = []
+for name, truth in ALL_LABELS.items():
+    normal = Image.open(images_folder / name).convert("RGB")
+    cells = app.read_text(normal, app.find_dialogue_box(normal), battle_api.letters, battle_api.squares)
+    read = "/".join("".join(cell[0] for cell in line if cell) for line in cells)
+    if read != truth:
+        wrong.append(f"{name}: {read}")
+check("normal dialogue boxes still read correctly", not wrong, str(wrong[:3]))
+
+
+def compressed(picture, quality):
+    """What a picture looks like after passing through the video stream's compression."""
+    buffer = io.BytesIO()
+    picture.resize((400, 240)).save(buffer, "JPEG", quality=quality)
+    return Image.open(io.BytesIO(buffer.getvalue())).convert("RGB")
+
+
+for quality in (90, 70):
+    wrong = []
+    letters_total = letters_right = 0
+    portrait_read = False
+    for name, truth in [*ALL_LABELS.items(), (BATTLE_IMAGE, BATTLE_TEXT)]:
+        original = Image.open(images_folder / name).convert("RGB")
+        if original.width > 500:
+            continue  # a full-window screenshot, not a picture of the console's screen
+        if original.width < 380:
+            # A saved capture is only the game's part of the screen, so put it back on one.
+            screen = Image.new("RGB", (400, 240))
+            screen.paste(original, ((400 - original.width) // 2, 0))
+            original = screen
+        picture = compressed(original, quality)
+        cells = app.read_text(picture, app.find_dialogue_box(picture), battle_api.letters, battle_api.squares)
+        read = "/".join("".join(cell[0] for cell in line if cell) for line in cells)
+        letters_total += len(truth)
+        # Compare properly, so one missing letter doesn't count everything after it as wrong.
+        letters_right += sum(block.size for block in difflib.SequenceMatcher(None, read, truth, autojunk=False).get_matching_blocks())
+        if name == BATTLE_IMAGE:
+            portrait_read = any(not line.startswith(start) for line, start in zip(read.split("/"), ("バ", "つ", "で", "み")))
+        if read != truth:
+            wrong.append(f"{name}: {read}")
+    print(f"   Compressed twice at {quality}: {letters_right}/{letters_total} letters right, differences: {wrong}")
+    check(f"nearly everything reads correctly compressed twice at {quality}", letters_right / letters_total >= 0.97)
+    check(f"the portrait stays out when compressed at {quality}", not portrait_read)
+battle_api.stream.stop()
 
 # Box splits.
 images = HERE / "test_images"
