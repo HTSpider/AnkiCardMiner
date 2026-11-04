@@ -14,7 +14,7 @@ OUT = HERE / "anki-card-miner.json"
 manifest = {
     "id": "anki-card-miner",
     "name": "Anki Card Miner",
-    "version": "1.0.0",
+    "version": "1.3.2",
     "manifestURI": "",
     "language": "javascript",
     "type": "plugin",

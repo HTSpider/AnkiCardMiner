@@ -32,6 +32,7 @@ class Bridge:
     def __init__(self, on_save, on_discord=None):
         self.on_save = on_save
         self.on_discord = on_discord  # YomiCord sends Discord messages here too
+        self.on_japanese = None  # the plugin asks here for Japanese subtitles to show on hover
         self.lock = threading.Lock()
         self.status = None
         self.received = 0
@@ -51,8 +52,10 @@ class Bridge:
                 if self.path == "/status":
                     bridge.update(body)
                     reply = {"messages": bridge.take_messages()}
-                elif self.path == "/discord" and bridge.on_discord:
-                    reply = bridge.on_discord(body)
+                elif self.path == "/japanese" and bridge.on_japanese:
+                    reply = bridge.on_japanese(body)
+                elif self.path.startswith("/discord") and bridge.on_discord:
+                    reply = bridge.on_discord(self.path, body)
                 elif self.path == "/save":
                     bridge.update(body)
                     threading.Thread(target=bridge.on_save, daemon=True).start()

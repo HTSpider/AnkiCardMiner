@@ -156,7 +156,8 @@ class Api:
         self.account = None
         self.picked_spellings = {}  # kana -> the kanji the AI chose for the line on screen
         self._window = None
-        self._bridge = seanime.Bridge(self.save_anime_line, self.save_discord_line)
+        self._bridge = seanime.Bridge(self.save_anime_line, self.discord_request)
+        self._bridge.on_japanese = self.japanese_subtitles
         self._bridge_working = False
         self._subtitles = {}  # episode path -> what subtitles.find returned
         self._subtitle_lock = threading.Lock()
@@ -200,6 +201,7 @@ class Api:
                 "cards": len(self.deck.index),
                 "letters": len(set(self.letters)),
                 "game": self.settings.get("currentGame", "Koto Battle"),
+                "deck": self.settings.get("deck"),
             }
 
     def _catch_up_with_anki(self):
@@ -1059,12 +1061,7 @@ class Api:
             english = self.current.get("english")
             line_audio, with_audio = self._card_audio(with_audio)
             picture = self._line_gif() or picture  # a moving picture of the line beats a still
-            if self.current.get("source") == "discord":
-                tag = ["yomicord", "discord"]
-            elif self.current.get("source") == "anime":
-                tag = [anki.show_tag(self.current.get("show"))] + ([f"anilist::{int(self.current['mediaId'])}"] if self.current.get("mediaId") else [])
-            else:
-                tag = self._game_tag(self._game_name(self.current))
+            tag = self._tags_for(self.current)
         audio = self._audio_for(option) if with_audio else None
         translation = english or self.translation(box_words)
         note = anki.build_note(deck, option["word"], option["reading"], option["senses"], sentence,
@@ -1101,9 +1098,17 @@ class Api:
     # ----- Anime from Seanime -----
 
     def start_seanime(self):
-        """Listens for the Seanime plugin while the app is open."""
+        """Listens for the Seanime plugin and YomiCord while the app is open."""
         self._bridge_working = self._bridge.start()
+        if not self._bridge_working:
+            threading.Thread(target=self._retry_bridge, daemon=True).start()
         threading.Thread(target=self._watch_episodes, daemon=True).start()
+
+    def _retry_bridge(self):
+        """Another copy of the app may still have the port; take it over as soon as that copy closes."""
+        while not self._bridge_working:
+            time.sleep(5)
+            self._bridge_working = self._bridge.start()
 
     def _watch_episodes(self):
         """Looks for an episode's subtitles as soon as it starts, so saving a line is quick."""
@@ -1154,6 +1159,21 @@ class Api:
                 self._subtitles = {path: found for path, found in self._subtitles.items() if found["japanese"]}
             write_json(SETTINGS_FILE, self.settings)
         return self.anime_status()
+
+    def japanese_subtitles(self, playing):
+        """The episode's Japanese subtitles as SRT, for the plugin to add to Seanime's player when the file has none inside.
+        Subtitle timing from Settings is applied, so they line up the same way saved lines do."""
+        path = playing.get("path")
+        if not path or not Path(path).exists():
+            return {"error": "Only episodes saved on this PC have subtitles the app can find."}
+        found = self._subtitles_for(playing)
+        if not found["japanese"]:
+            return {"error": "No Japanese subtitles found for this episode."}
+        offset = float(self.settings.get("subtitleOffset", 0))
+        clock = lambda t: f"{int(t // 3600):02}:{int(t % 3600 // 60):02}:{int(t % 60):02},{int(round(t % 1 * 1000)) % 1000:03}"
+        blocks = [f"{n}\n{clock(max(cue['start'] + offset, 0))} --> {clock(max(cue['end'] + offset, 0))}\n{cue['text']}\n"
+                  for n, cue in enumerate(found["japanese"], 1)]
+        return {"srt": "\n".join(blocks), "from": found["japaneseFrom"]}
 
     def find_subtitles_again(self):
         """For when a subtitle file was added after the episode started."""
@@ -1263,23 +1283,27 @@ class Api:
                 (CAPTURES / file).unlink(missing_ok=True)
         return self.open_capture(new["file"])
 
-    def save_discord_line(self, data):
+    def save_discord_line(self, data, reuse=False):
         """YomiCord sent a Discord message. It's saved like an anime line, with a picture made from the message."""
         try:
-            result = self._save_discord_line(data)
+            result = self._save_discord_line(data, reuse)
+            if result.get("reused"):
+                return result
         except Exception as problem:  # a bad message must never take the listener down
             result = {"error": f"Couldn't save the message: {problem}"}
         if self._window:
             self._window.evaluate_js(f"window.discordSaved && window.discordSaved({json.dumps(result)})")
         return result
 
-    def _save_discord_line(self, data):
+    def _save_discord_line(self, data, reuse=False):
         text = "\n".join(line.strip() for line in str(data.get("text") or "").strip().splitlines() if line.strip())
         if not re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", text):
             return {"error": "There's no Japanese in that message."}
         with self.lock:
             for item in self.history[:20]:
                 if item.get("source") == "discord" and item.get("messageId") == data.get("id") and item.get("plain") == text:
+                    if reuse:
+                        return {"sentence": item["sentence"], "file": item["file"], "reused": True}
                     return {"error": "That message is already saved."}
         author = str(data.get("author") or "")[:60]
         picture = discord.picture(text, author, str(data.get("channel") or ""), str(data.get("server") or ""), discord.avatar(data.get("avatar")))
@@ -1467,7 +1491,7 @@ class Api:
                 if self.dictionary._frequency(word) >= VERY_COMMON:
                     continue  # words like この and する that you already know
                 counts[word] = counts.get(word, 0) + 1
-                seen.setdefault(word, {"word": word, "reading": option["reading"] if option["reading"] != word else "",
+                seen.setdefault(word, {"file": item["file"], "option": option, "word": word, "reading": option["reading"] if option["reading"] != word else "",
                                        "meaning": "; ".join(option["senses"][0]["gloss"][:2]) if option["senses"] else ""})
         ranked = sorted(counts, key=lambda w: -counts[w])[:limit]
         return [{**seen[w], "count": counts[w]} for w in ranked]
@@ -1661,8 +1685,14 @@ class Api:
         while days.get(time.strftime("%Y-%m-%d", time.localtime(today - back * 86400)), 0):
             streak += 1
             back += 1
+        base = f'note:"{anki.NOTE_TYPE}"'
+        newest = sorted(self._notes(f"{base} added:14"), key=lambda n: -n["noteId"])[:8]
         return {"recent": recent, "streak": streak, "average": round(sum(d["count"] for d in recent) / 14),
-                "retention": self._retention()}
+                "retention": self._retention(),
+                "dueTomorrow": self._anki_count(f"{base} prop:due=1") or 0,
+                "dueWeek": self._anki_count(f"{base} prop:due>=1 prop:due<=7") or 0,
+                "soonMature": self._anki_count(f"{base} prop:ivl>=14 prop:ivl<21") or 0,
+                "newestWords": [self._note_word(n) for n in newest]}
 
     def _retention(self, days=30):
         """How often reviews of known cards were answered right, not Again, over the last month."""
@@ -1696,6 +1726,52 @@ class Api:
             ("Koto Battle" if anki.GAME_TAG in note["tags"] else next((t[6:].replace("_", " ") for t in note["tags"] if t.startswith("game::")), ""))
         return {**word, "picture": self._picture_url(data), "sentence": sentence, "source": source}
 
+    def _episode_example(self, word, reading):
+        """Searches the subtitles of watched episodes, and the other episodes in their folders, for a line with this word.
+        The line is cut like a saved one, with its GIF and voice."""
+        # A word with kanji is searched by its spelling; a kana word by its kana. Short kana would match inside other words.
+        form = word if re.search(KANJI, word) else (word if len(word) >= 3 else None)
+        if not form:
+            return None
+        with self.lock:
+            watched = [h for h in self.history if h.get("source") == "anime" and h.get("video")]
+        folders = {}
+        for item in watched:
+            folders.setdefault(str(Path(item["video"]).parent), item)
+        for folder, sample in folders.items():
+            try:
+                videos = sorted(p for p in Path(folder).iterdir() if p.suffix.lower() in (".mkv", ".mp4", ".webm", ".avi"))
+            except OSError:
+                continue
+            for video in videos:
+                number = re.search(r"S\d+E(\d+)|[ _-](\d{1,3})(?=\D*$)", video.stem, re.I)
+                episode = int(number[1] or number[2]) if number else None
+                found = self._subtitles_for({"path": str(video), "mediaId": sample.get("mediaId"), "episode": episode})
+                for cue in found["japanese"]:
+                    if form not in cue["text"].replace("\n", ""):
+                        continue
+                    offset = float(sample.get("offset", self.settings.get("subtitleOffset", 0)))
+                    episode_info = {"show": sample.get("show"), "episode": episode, "mediaId": sample.get("mediaId")}
+                    item = self._cut_line(str(video), found, cue, offset, episode_info)
+                    if "error" in item:
+                        continue
+                    item["example"] = True  # removed again if it isn't used
+                    with self.lock:
+                        self.history.insert(0, item)
+                        write_json(HISTORY_FILE, self.history)
+                    where = f"{sample.get('show') or 'an episode'}{f', episode {episode}' if episode else ''}"
+                    return {"file": item["file"], "sentence": item["sentence"], "picture": self._capture_url(item, prefer_gif=True),
+                            "source": where, "temporary": True}
+        return None
+
+    def discard_example(self, file):
+        """An episode line found for New example but not used is deleted again."""
+        with self.lock:
+            item = next((h for h in self.history if h["file"] == file), None)
+        if item and item.get("example"):
+            self.delete_capture(file)
+        return {"ok": True}
+
     def find_example(self, note_id):
         """A saved line that uses a leech's word, to give the card a fresh scene."""
         notes = self._notes(f"nid:{int(note_id)}")
@@ -1710,6 +1786,9 @@ class Api:
             if any(form in text for form in forms):
                 return {"file": item["file"], "sentence": item["sentence"], "picture": self._capture_url(item, prefer_gif=True),
                         "source": item.get("show") or self._game_name(item), "word": word["word"]}
+        episode = self._episode_example(word["word"], word["reading"])
+        if episode:
+            return {**episode, "word": word["word"]}
         return {"none": True, "word": word["word"]}
 
     def use_example(self, note_id, file):
@@ -1739,6 +1818,12 @@ class Api:
             anki.ask("updateNoteFields", note=update)
         except (OSError, RuntimeError) as problem:
             return {"error": f"Anki didn't take it: {problem}"}
+        with self.lock:
+            item.pop("example", None)  # it's kept now
+            for saved in self.history:
+                if saved["file"] == file:
+                    saved.pop("example", None)
+            write_json(HISTORY_FILE, self.history)
         return {"ok": True, "word": word["word"]}
 
     def translation_text(self, item):
@@ -1749,6 +1834,127 @@ class Api:
 
     def view_note(self, note_id):
         return self.view_card(note_id)
+
+    # ----- Adding cards from any saved line, without touching what's on screen -----
+
+    def _tags_for(self, item):
+        """A card's tags say where its line came from: the show and its AniList id, the game, or who said it on Discord."""
+        safe = lambda value: re.sub(r"[^\w]+", "_", str(value)).strip("_")
+        source = item.get("source", "game")
+        if source == "discord":
+            tags = ["yomicord", "discord"]
+            if item.get("author"):
+                tags.append(f"discord::from::{safe(item['author'])}")
+            if item.get("channel") and item["channel"] != "Direct message":
+                tags.append(f"discord::in::{safe(item['channel'])}")
+            return tags
+        if source == "anime":
+            return [anki.show_tag(item.get("show"))] + ([f"anilist::{int(item['mediaId'])}"] if item.get("mediaId") else [])
+        return [self._game_tag(self._game_name(item))]
+
+    def _deck(self):
+        return self.settings.get("deck") or anki.DECKS[0]
+
+    def set_deck(self, name):
+        with self.lock:
+            self.settings["deck"] = name
+            write_json(SETTINGS_FILE, self.settings)
+        return {"deck": name}
+
+    def _translation_of(self, text):
+        if text not in self.translations:
+            try:
+                result = translate(text)
+            except Exception:
+                result = None
+            if result is None:
+                return None
+            self.translations[text] = result
+        return self.translations[text]
+
+    def add_from_capture(self, file, option, deck=None, grammar=False):
+        """Makes a card for a word or grammar point from a saved line: its picture or GIF, sentence, audio and translation."""
+        with self.lock:
+            item = next((dict(h) for h in self.history if h["file"] == file), None)
+        if not item:
+            return {"error": "That line is gone."}
+        deck = anki.GRAMMAR_DECK if grammar else (deck or self._deck())
+        picture_path = CAPTURES / (item.get("gif") or item["file"])
+        if not picture_path.exists():
+            picture_path = CAPTURES / item["file"]
+        picture = picture_path.read_bytes()
+        choice = self.settings.get("cardAudio", "line")
+        line_audio = None
+        if item.get("source") == "anime" and item.get("audio") and choice in ("line", "both") and (CAPTURES / item["audio"]).exists():
+            line_audio = (CAPTURES / item["audio"]).read_bytes()
+        with_word = not grammar and (item.get("source") != "anime" or choice in ("word", "both"))
+        audio = self._audio_for(option) if with_word else None
+        sentence = item["sentence"]
+        translation = item.get("english") or self._translation_of(sentence) or ""
+        note = anki.build_note(deck, option["word"], option["reading"], option["senses"], sentence, option.get("surface", ""),
+                               picture, audio, translation, line_audio, self._tags_for(item))
+        try:
+            note_id = anki.ask("addNote", note=note)
+        except OSError:
+            return {"error": "Can't reach Anki. Please open it and try again."}
+        except RuntimeError as problem:
+            return {"error": f"{option['word']} is already in {deck}." if "duplicate" in str(problem) else str(problem)}
+        with self.lock:
+            self.deck.refresh()
+            self.deck_refreshed = time.time()
+            self._stats = None
+        return {"note": note_id, "word": option["word"], "deck": deck}
+
+    def add_grammar_from_capture(self, file, point):
+        senses = [{"gloss": [point["meaning"]]}, {"gloss": [f"In this line: {point['explanation']}"]},
+                  {"gloss": [f"Example: {point['example_japanese']} ({point['example_english']})"]}]
+        option = {"word": point["pattern"], "reading": point["pattern"], "kanji": [], "surface": point.get("in_line", ""), "senses": senses}
+        return self.add_from_capture(file, option, grammar=True)
+
+    def _rows_for_text(self, text):
+        """The words of a sentence with their dictionary options and Anki labels, without changing the line on screen."""
+        lines = [[letter if letter.strip() else None for letter in line] for line in text.split("\n")]
+        _, _, words = analyse(self.dictionary, lines)
+        return [self._row(word) for word in words if word["kind"] != "punctuation"]
+
+    def grammar_for_capture(self, file):
+        """Grammar points for a saved line, asked of Claude once and then remembered."""
+        with self.lock:
+            item = next((h for h in self.history if h["file"] == file), None)
+        if not item:
+            return {"error": "That line is gone."}
+        sentence = item["sentence"]
+        if sentence not in self.grammar:
+            try:
+                points = ai.find_grammar(sentence, self._strong_model())
+            except ai.AiError as problem:
+                return {"error": str(problem)}
+            with self.lock:
+                self.grammar[sentence] = points
+                write_json(GRAMMAR_FILE, self.grammar)
+        return {"points": self._grammar_points(sentence)}
+
+    # ----- YomiCord, from Discord -----
+
+    def discord_request(self, path, data):
+        """YomiCord's requests. Looking up and adding both save the message, so it shows in the Discord tab."""
+        if path == "/discord":
+            return self.save_discord_line(data)
+        if path == "/discord/lookup":
+            saved = self.save_discord_line(data, reuse=True)
+            if "error" in saved:
+                return saved
+            with self.lock:
+                item = next((h for h in self.history if h["file"] == saved["file"]), None)
+            return {"file": saved["file"], "sentence": item["sentence"], "rows": self._rows_for_text(item.get("plain") or item["sentence"]),
+                    "translation": self._translation_of(item["sentence"]), "deck": self._deck()}
+        if path == "/discord/add":
+            if data.get("point"):
+                return self.add_grammar_from_capture(data["file"], data["point"])
+            return self.add_from_capture(data.get("file"), data.get("option") or {})
+        if path == "/discord/grammar":
+            return self.grammar_for_capture(data.get("file"))
+        return {"error": "Unknown request."}
 
     # ----- History -----
 

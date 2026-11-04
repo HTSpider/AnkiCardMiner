@@ -86,6 +86,21 @@ opened = api.open_capture(saved[0]["file"])
 check("A message opens with its words", opened.get("source") == "discord" and any(w["text"] == "晩御飯" for w in opened["words"]),
       [w["text"] for w in opened.get("words", [])])
 check("It knows where it was said", opened["server"] == "Japanese study" and opened["channel"] == "雑談" and opened["author"] == "Kenta")
+looked = _json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8772/discord/lookup", body, {"Content-Type": "application/json"}), timeout=30))
+check("YomiCord's lookup reuses the saved message", looked.get("file") == saved[0]["file"] and len(api.get_history("", "discord")) == 1)
+check("The lookup sends back the words", any(r["text"] == "晩御飯" and r["options"] for r in looked.get("rows", [])), [r["text"] for r in looked.get("rows", [])])
+item = api.history[0]
+check("Discord cards say who sent them and where", api._tags_for(item) == ["yomicord", "discord", "discord::from::Kenta", "discord::in::雑談"], api._tags_for(item))
+check("DM cards only say who sent them", api._tags_for({**item, "channel": "Direct message"}) == ["yomicord", "discord", "discord::from::Kenta"])
+check("Anime cards keep their show tags", api._tags_for({"source": "anime", "show": "Cyberpunk: Edgerunners 2", "mediaId": 195539})
+      == ["anime::Cyberpunk_Edgerunners_2", "anilist::195539"])
+check("Game cards keep the game's tag", api._tags_for({"game": "Koto Battle"}) == ["koto-battle"])
+check("Unknown YomiCord requests are refused", "error" in api.discord_request("/discord/nope", {}))
+api.history[0]["example"] = True
+api.discard_example(item["file"])
+check("An unused example line is removed", not api.get_history("", "discord"))
+api.set_deck("Words ive found")
+check("The chosen deck is remembered for YomiCord", api._deck() == "Words ive found")
 api._bridge.server.shutdown()
 
 # ----- The console's newest picture -----

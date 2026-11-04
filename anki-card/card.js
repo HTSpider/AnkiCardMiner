@@ -9,12 +9,17 @@
   // Where the word came from, from the card's tags and deck.
   try {
     var tags = (card.dataset.tags || "").split(/\s+/);
-    var source = "";
+    var source = "", from = "", channel = "";
     tags.forEach(function (tag) {
       if (/^anime::/i.test(tag)) source = tag.slice(7).replace(/_/g, " ");
       if (tag === "koto-battle") source = "Koto Battle";
       if (/^game::/i.test(tag)) source = tag.slice(6).replace(/_/g, " ");
+      if (tag === "yomicord" && !source) source = "Discord";
+      if (/^discord::from::/i.test(tag)) from = tag.slice(15).replace(/_/g, " ");
+      if (/^discord::in::/i.test(tag)) channel = "#" + tag.slice(13).replace(/_/g, " ");
     });
+    // Discord cards say who sent the message, and the channel unless it was a DM.
+    if (from) source = channel ? from + " · " + channel : from;
     if (/gramm/i.test(card.dataset.deck || "")) source = source ? "Grammar · " + source : "Grammar";
     card.querySelectorAll(".acm-source").forEach(function (chip) { chip.textContent = source; });
     var word = card.querySelector(".acm-word");

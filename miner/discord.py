@@ -45,7 +45,8 @@ def picture(text, author="", channel="", server="", avatar_image=None):
     small = ImageFont.truetype(str(FONT), 24)
     name_font = ImageFont.truetype(str(FONT), 30)
     draw.rectangle((0, 0, WIDTH, 8), fill=BLURPLE)
-    where = " · ".join(part for part in (server, f"#{channel}" if channel and channel != "Direct message" else channel) if part)
+    # A DM shows only who sent it; a server message also says where.
+    where = " · ".join(part for part in (server, f"#{channel}") if part) if channel and channel != "Direct message" else ""
     draw.text((48, 34), where or "Discord", font=small, fill=MUTED)
 
     # The text gets smaller for long messages, so it always fits on the picture.

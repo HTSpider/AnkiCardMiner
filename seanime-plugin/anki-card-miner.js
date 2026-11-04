@@ -1,6 +1,7 @@
 /// Anki Card Miner bridge for Seanime.
 /// Tells the Anki Card Miner app what's playing in Seanime's built-in player and where it's up to,
-/// and adds a button to Seanime's top bar that saves the line being spoken.
+/// adds a button to Seanime's top bar that saves the line being spoken, and switches the subtitles to Japanese
+/// while the pointer is over them.
 /// Run `python seanime-plugin/build.py` after changing this file to rebuild the plugin's .json.
 
 function init() {
@@ -63,6 +64,118 @@ function init() {
                     else ctx.toast.warning(message)
                 }
             })
+        }, 1000)
+
+        // ----- Hover over the subtitles to see them in Japanese -----
+        // An invisible box over the subtitle area switches to the Japanese track while the pointer is on it,
+        // then back to the track you were watching with. Episodes without a Japanese track inside get the
+        // Japanese subtitles the app found, beside the file or on Jimaku.
+        const ADDED_LABEL = "Japanese (Anki Card Miner)"
+        let tracks = null  // { japanese, english } track numbers for the episode playing
+        let chosen = null  // the track picked in the player, put back when the pointer leaves
+        let hovering = false
+        let fetching = false
+
+        function isJapanese(track) {
+            return /^(jpn|ja|jp)$/i.test(track.language || "") || /japan|日本語/i.test(track.name || track.label || "")
+        }
+        function plain(track) {
+            return !/sdh|sign|song|forced|\bcc\b/i.test(track.name || track.label || "")
+        }
+
+        function findTracks() {
+            const info = ctx.videoCore.getCurrentPlaybackInfo()
+            if (!info) return null
+            const list = (info.mkvMetadata && info.mkvMetadata.subtitleTracks) || []
+            const japanese = list.filter(isJapanese).sort((a, b) => plain(b) - plain(a))[0]
+            const english = list.filter((t) => /^(eng|en)$/i.test(t.language || "") && plain(t))[0] || list.filter((t) => !isJapanese(t))[0]
+            return { japanese: japanese ? japanese.number : null, english: english ? english.number : null }
+        }
+
+        // Adds the app's Japanese subtitles to the player when the file has none, and remembers their track number.
+        function addJapaneseFromApp(then) {
+            const status = current()
+            if (!status || !status.path || fetching) return
+            fetching = true
+            ctx.fetch(APP + "/japanese", {
+                method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(status), timeout: 60,
+            }).then((response) => {
+                const reply = response.json()
+                if (!reply || !reply.srt) return
+                ctx.videoCore.addExternalSubtitleTrack({ content: reply.srt, label: ADDED_LABEL, language: "jpn", type: "srt" })
+                return ctx.videoCore.getTextTracks().then((list) => {
+                    const added = (list || []).filter((t) => t.label === ADDED_LABEL)[0]
+                    if (added && tracks) tracks.japanese = added.number
+                    if (added && hovering) ctx.videoCore.setSubtitleTrack(added.number)
+                    if (then) then()
+                })
+            }).catch(() => {}).then(() => { fetching = false })
+        }
+
+        function prepare() {
+            tracks = findTracks()
+            if (tracks && tracks.japanese === null) addJapaneseFromApp()
+            ctx.videoCore.sendGetSubtitleTrack()  // tells us which track is on, through video-subtitle-track
+        }
+
+        function showJapanese() {
+            hovering = true
+            console.log("Anki Card Miner: showing Japanese", tracks ? tracks.japanese : "no tracks yet")
+            if (!tracks) prepare()
+            if (tracks && tracks.japanese !== null) ctx.videoCore.setSubtitleTrack(tracks.japanese)
+        }
+
+        function showChosen() {
+            hovering = false
+            if (!tracks) return
+            const back = chosen !== null && chosen !== tracks.japanese ? chosen : tracks.english
+            if (back !== null) ctx.videoCore.setSubtitleTrack(back)
+        }
+
+        ctx.videoCore.addEventListener("video-subtitle-track", (event) => {
+            if (!hovering) chosen = event.trackNumber
+        })
+        ctx.videoCore.addEventListener("video-loaded-metadata", () => { tracks = null; chosen = null; prepare() })
+        ctx.videoCore.addEventListener("video-terminated", () => { tracks = null; chosen = null })
+
+        // The zone sits in the middle of the subtitle area while an episode plays, made for watching fullscreen.
+        // It's outside the player, so moving onto it doesn't bring up the control bar. A click on it still pauses and plays.
+        // Seanime only handles page changes once its window is connected, so the zone is made when the player
+        // appears, then placed outside it. It's made again if the page reloads.
+        let zone = null
+        let making = false
+        function makeZone() {
+            if (making) return
+            making = true
+            ctx.dom.queryOne('[data-acm="japanese-hover"]').then((existing) => {
+                if (existing) {
+                    zone = existing
+                    return
+                }
+                return ctx.dom.queryOne("body").then((body) => {
+                    if (!body) return
+                    return ctx.dom.createElement("div").then((element) => {
+                        element.setAttribute("data-acm", "japanese-hover")
+                        element.setCssText("position:fixed;left:25%;right:25%;bottom:10%;height:18%;z-index:2147483647;background:transparent;display:block;")
+                        element.addEventListener("mouseenter", showJapanese)
+                        element.addEventListener("mouseleave", showChosen)
+                        element.addEventListener("click", () => {
+                            const status = ctx.videoCore.getPlaybackStatus()
+                            if (status && status.paused) ctx.videoCore.resume()
+                            else ctx.videoCore.pause()
+                        })
+                        body.append(element)
+                        zone = element
+                        console.log("Anki Card Miner: Japanese hover is ready")
+                    })
+                })
+            }).catch((error) => console.log("Anki Card Miner: couldn't make the hover zone", error)).then(() => { making = false })
+        }
+        ctx.dom.observe('[data-vc-element="container"]', (elements) => { if (elements.length) makeZone() })
+        ctx.dom.onMainTabReady(() => { zone = null })
+
+        ctx.setInterval(() => {
+            if (zone) zone.setStyle("display", ctx.videoCore.getCurrentPlaybackInfo() ? "block" : "none")
         }, 1000)
 
         // One click saves the line, the same as the app's Save line button.

@@ -205,9 +205,9 @@ button.pill { cursor: pointer; }
 
 .miner { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 0; position: relative; overflow: hidden; }
 .slimlist { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
-.listhead { display: flex; align-items: center; gap: 8px; padding: 12px 14px 6px; }
+.listhead { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 14px 6px; }
 .listhead b { font-size: 15px; white-space: nowrap; }
-.listhead input { flex: 1; min-width: 0; font-size: 12px; padding: 4px 8px; }
+.listhead input { width: 100%; min-width: 0; font-size: 13px; padding: 6px 10px; }
 #history { overflow-y: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 8px; }
 .day { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); padding: 10px 14px 4px; }
 .cap { display: grid; grid-template-columns: 96px 1fr; gap: 10px; align-items: center; padding: 7px 14px; cursor: pointer; position: relative; border: 0; border-radius: 0; background: none; }
@@ -223,15 +223,7 @@ body.anime .cap img { image-rendering: auto; }
 .gamename { margin: 0 14px 4px; font-size: 12.5px; padding: 4px 10px; text-align: left; color: var(--muted); }
 .empty-list { margin: 10px 14px; border: 1px dashed var(--line); border-radius: 10px; padding: 14px; font-size: 12.5px; color: var(--muted); text-align: center; line-height: 1.5; }
 
-.console-mini { padding: 12px 14px; border-bottom: 1px solid var(--line); }
-.console-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-.console-head select { margin-left: auto; font-size: 12px; padding: 3px 6px; }
-.console-mini .scr { position: relative; border-radius: 8px; overflow: hidden; background: #000; border: 1px solid var(--line); height: 126px; display: grid; place-items: center; }
-.console-mini .scr img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
-.console-mini .scr img:not([src]) { display: none; }
 #liveNone { font-size: 12px; color: var(--muted); }
-.console-mini .gctl { display: flex; gap: 6px; margin-top: 8px; }
-.console-mini .gctl button { flex: 1; font-size: 13px; padding: 7px 8px; }
 
 .open { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
 .lineband { display: grid; grid-template-columns: minmax(280px, 40%) 1fr; gap: 24px; padding: 20px 26px; border-bottom: 1px solid var(--line); align-items: start; flex-shrink: 0; }
@@ -383,13 +375,6 @@ body.anime #game { aspect-ratio: 16/9; image-rendering: auto; object-fit: cover;
 .iconbtn { width: 32px; height: 32px; padding: 0; border-radius: 9px; font-size: 16px; display: grid; place-items: center; }
 
 /* Anime: Save line at the top of the list */
-.anime-live { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
-.anime-live #saveLineBtn { width: 100%; padding: 10px; font-size: 15px; }
-.seanime-state { background: none; border: 0; padding: 0; text-align: left; font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 7px; }
-.seanime-state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
-.seanime-state.ok { color: var(--text); } .seanime-state.ok::before { background: var(--green); }
-.seanime-state.warn::before { background: var(--amber); } .seanime-state.bad::before { background: var(--red); }
-.seanime-state:hover { border: 0; color: var(--text); }
 
 /* Settings */
 .settings-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
@@ -405,24 +390,50 @@ body.anime #game { aspect-ratio: 16/9; image-rendering: auto; object-fit: cover;
 .anki-grid { height: 100%; }
 .big-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 10px; }
 .big-nums div b { font-size: 30px; }
-.bars { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; height: 110px; align-items: end; }
+.bars { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; height: 90px; align-items: end; }
+.coming { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.coming b { display: block; font-size: 24px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.coming span { font-size: 12px; color: var(--muted); }
+.anki-left { gap: 12px; } .anki-left .panel { padding: 14px 16px; }
+#ankiNewest .chips { max-height: 72px; overflow: hidden; }
 .bars .bar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
 .bars .bar i { display: block; width: 100%; background: var(--accent); border-radius: 3px 3px 1px 1px; min-height: 1px; }
 .bars .bar:last-child i { background: var(--green); }
 .bars .bar span { font-size: 10px; color: var(--muted); line-height: 1; }
 .leech-panel { padding-bottom: 6px; }
-.leech { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 8px 0; align-items: center; }
+.leech { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; padding: 5px 0; align-items: center; }
+.leech .top b { font-size: 16px; } .leech .acts { flex-direction: row; } .leech .acts button { padding: 2px 9px; }
 .leech .top { grid-column: 1; min-width: 0; }
 .leech .mean { grid-column: 1; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .leech .acts { grid-column: 2; grid-row: 1 / span 2; flex-direction: column; gap: 4px; align-items: stretch; }
 .leech .acts button { padding: 3px 10px; font-size: 11.5px; }
 .leech .top .lp { margin-left: 8px; }
+.wchip.learn { display: inline-flex; align-items: center; gap: 2px; padding-right: 4px; }
+.learn-add { margin-left: 6px; width: 22px; height: 22px; padding: 0; border-radius: 6px; font-size: 14px; line-height: 1; color: var(--accent); }
+.wchip.added { border-color: #2c5c49; } .wchip.added .learn-add { color: var(--green); }
 .made { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
 .made-label { font-size: 12px; color: var(--muted); margin-right: 4px; }
 .clip .tx { max-height: calc(3em + 16px); }
 body.discord .anime-only, body.discord .game-only { display: none !important; }
 body.discord #game { aspect-ratio: 16/9; image-rendering: auto; object-fit: contain; }
 body.discord .cap img { image-rendering: auto; object-fit: cover; }
+
+/* The same top-left block in every miner */
+.source { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 9px; }
+.source-head { display: flex; align-items: center; gap: 8px; min-height: 26px; }
+.source-head select { margin-left: auto; font-size: 12px; padding: 3px 6px; }
+.source-state { background: none; border: 0; padding: 0; text-align: left; font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 7px; }
+.source-state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.source-state.ok { color: var(--text); } .source-state.ok::before { background: var(--green); }
+.source-state.warn::before { background: var(--amber); } .source-state.bad::before { background: var(--red); }
+button.source-state:hover { border: 0; color: var(--text); }
+.source .scr { position: relative; border-radius: 8px; overflow: hidden; background: #000; border: 1px solid var(--line); height: 126px; display: grid; place-items: center; }
+.source .scr img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.source .scr img:not([src]) { display: none; }
+.capture { width: 100%; padding: 10px; font-size: 15px; border-radius: 10px; }
+.capture-hint { border: 1px dashed var(--line); color: var(--muted); font-size: 12.5px; line-height: 1.45; text-align: center; padding: 9px 10px; }
+body.anime .discord-only, body.game .discord-only { display: none !important; }
+#translation { flex: 1 1 100%; text-align: left; }
 </style>
 </head>
 <body>
@@ -443,17 +454,21 @@ body.discord .cap img { image-rendering: auto; object-fit: cover; }
 </header>
 <main class="miner" id="minerView">
   <aside class="slimlist">
-    <div class="console-mini game-only">
-      <div class="console-head"><span class="pill" id="viewerPill">Console…</span>
+    <div class="source game-only">
+      <div class="source-head"><span class="source-state" id="viewerPill">Console…</span>
         <select id="screen" title="Which screen of the console to read"><option value="top">Top</option><option value="bottom">Bottom</option></select></div>
       <div class="scr"><img id="liveFrame" alt="The console's screen right now"><span id="liveNone">No picture from the console yet</span></div>
-      <div class="gctl"><button class="primary" id="readBtn">Read Screen</button><button id="joinBtn" title="Reads the next box and adds it to the current sentence">Join box</button></div>
+      <button class="primary capture" id="readBtn" title="Reads the text box on the console's screen">Save line</button>
     </div>
-    <div class="anime-live anime-only">
-      <button class="seanime-state" id="seanimePill" title="Anime settings">Seanime…</button>
-      <button class="primary" id="saveLineBtn" title="Saves the line being spoken in Seanime right now">Save line</button>
+    <div class="source anime-only">
+      <div class="source-head"><button class="source-state" id="seanimePill" title="Anime settings">Seanime…</button></div>
+      <button class="primary capture" id="saveLineBtn" title="Saves the line being spoken in Seanime right now">Save line</button>
     </div>
-    <div class="listhead"><b id="listTitle">Saved lines</b><input id="search" placeholder="Search"></div>
+    <div class="source discord-only">
+      <div class="source-head"><span class="source-state ok">YomiCord: ready</span></div>
+      <div class="capture capture-hint">In Discord, right-click a message and choose Look up with YomiCord</div>
+    </div>
+    <div class="listhead"><b id="listTitle">Lines</b><input id="search" placeholder="Search lines"></div>
     <button class="game-only gamename" id="gameName" title="Change the game being played">Koto Battle ✎</button>
     <div id="history"></div>
   </aside>
@@ -466,9 +481,10 @@ body.discord .cap img { image-rendering: auto; object-fit: cover; }
         <div id="speaker"></div>
         <div id="sentence" lang="ja"></div>
         <div class="ctl">
-          <button class="anime-only" id="lineBefore" title="Swap this for the line before, if Save line was pressed late">◀ Before</button>
+          <button class="anime-only" id="lineBefore" title="Swap this for the line before, if Save line was pressed late">◀ Previous line</button>
           <button class="anime-only primary" id="playLine" title="Play the line from the episode"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg> Play line</button>
-          <button class="anime-only" id="lineAfter" title="Swap this for the line after, if Save line was pressed early">After ▶</button>
+          <button class="anime-only" id="lineAfter" title="Swap this for the line after, if Save line was pressed early">Next line ▶</button>
+          <button class="game-only" id="joinBtn" title="Reads the next text box and adds it to this line, for sentences that run over several boxes">Add next line ▶</button>
           <button id="editBtn" aria-expanded="false">Edit text</button>
           <button id="translation">Hover to see the translation</button>
         </div>
@@ -523,6 +539,8 @@ body.discord .cap img { image-rendering: auto; object-fit: cover; }
       <div class="panel big-nums" id="ankiNums"></div>
       <div class="panel" id="ankiMaturity"></div>
       <div class="panel" id="ankiChart"></div>
+      <div class="panel" id="ankiComing"></div>
+      <div class="panel" id="ankiNewest"></div>
     </div>
     <div class="panel leech-panel"><div class="panel-h"><b>Leeches</b><small id="leechCount"></small></div><div id="leeches"></div></div>
     <div class="anki-right">
@@ -651,17 +669,18 @@ async function refreshStatus() {
   const fps = $("screen").value === "bottom" ? s.fpsBottom : s.fps;
   const labels = {
     checking: "Console: looking…",
-    connecting: "Connecting…",
-    streaming: `Console: ${Math.round(fps)} fps`,
-    no_console: "Console not found",
-    no_pictures: "No pictures yet",
-    port_busy: "Video port in use",
-    viewer: "Using 3DSnickerStream",
+    connecting: "Console: connecting…",
+    streaming: "Console: connected",
+    no_console: "Console: not found",
+    no_pictures: "Console: no picture yet",
+    port_busy: "Console: video port in use",
+    viewer: "Console: using 3DSnickerStream",
   };
-  $("viewerPill").textContent = labels[s.link];  $("viewerPill").className = "pill " + (s.link === "streaming" || s.link === "viewer" ? "ok" : s.link === "connecting" || s.link === "checking" ? "" : "bad");
+  $("viewerPill").textContent = labels[s.link];  $("viewerPill").className = "source-state " + (s.link === "streaming" || s.link === "viewer" ? "ok" : s.link === "connecting" || s.link === "checking" ? "" : "bad");
   if (!$("deck").options.length) {
     for (const name of s.decks) $("deck").add(new Option(name, name));
-    try { const saved = localStorage.getItem("deck"); if (saved) $("deck").value = saved; } catch (e) {}
+    try { const saved = s.deck || localStorage.getItem("deck"); if (saved) $("deck").value = saved; } catch (e) {}
+    if (!s.deck) pywebview.api.set_deck($("deck").value);
   }
 }
 
@@ -1608,7 +1627,8 @@ function capLabel(item) {
   return new Date(item.time * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
 function lineMeta(result) {
-  if (result.source === "discord") return [result.server, result.channel ? `#${result.channel}` : "", result.author].filter(Boolean).join(" · ");
+  if (result.source === "discord") return result.channel && result.channel !== "Direct message"
+    ? [result.author, `#${result.channel}`, result.server].filter(Boolean).join(" · ") : result.author || "Direct message";
   if (result.source === "anime") return [result.show, result.episode ? `episode ${result.episode}` : "", result.start != null ? clock(result.start) : ""].filter(Boolean).join(" · ");
   return "";
 }
@@ -1616,9 +1636,9 @@ function renderHistory() {
   const list = $("history");
   list.innerHTML = "";
   if (!historyItems.length) {
-    list.innerHTML = `<div class="empty-list">${{ anime: "Press Save line while you watch in Seanime, and lines collect here.",
-      game: "Press Read Screen while you play, and boxes collect here.",
-      discord: "In Discord, right-click a message with Japanese and choose Send to Anki Card Miner. Select part of it first to send just that part." }[mode]}</div>`;
+    list.innerHTML = `<div class="empty-list">${{ anime: "Press Save line while you watch in Seanime, and your lines collect here.",
+      game: "Press Save line while you play, and your lines collect here.",
+      discord: "Look up a message in Discord with YomiCord, and your lines collect here." }[mode]}</div>`;
     return;
   }
   let lastDay = null;
@@ -1654,7 +1674,7 @@ window.readScreen = async join => {
   if (reading) return;
   reading = true;
   $("readBtn").disabled = $("joinBtn").disabled = true;
-  say("Reading…");
+  say("Saving the line…");
   const result = await pywebview.api.read_screen($("screen").value, join);
   reading = false;
   $("readBtn").disabled = $("joinBtn").disabled = false;
@@ -1694,7 +1714,7 @@ $("search").oninput = () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(loadHistory, SEARCH_DELAY);
 };
-$("deck").onchange = () => { try { localStorage.setItem("deck", $("deck").value); } catch (e) {} };
+$("deck").onchange = () => { try { localStorage.setItem("deck", $("deck").value); } catch (e) {} pywebview.api.set_deck($("deck").value); };
 $("vWords").onclick = () => setListMode("words");
 $("vGrammar").onclick = () => setListMode("grammar");
 $("fNew").onclick = () => { filter = "new"; $("fNew").className = "on"; $("fAll").className = ""; renderRows(); };
@@ -1714,7 +1734,7 @@ document.addEventListener("click", () => {
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
   if ($("askPanel").classList.contains("open")) $("askPanel").classList.remove("open");
-  else if ($("exampleBox").classList.contains("open")) $("exampleBox").classList.remove("open");
+  else if ($("exampleBox").classList.contains("open")) closeExample();
   else closePopup();
 });
 
@@ -1735,7 +1755,7 @@ function setMode(next) {
   document.body.classList.toggle("anime", mode === "anime");
   document.body.classList.toggle("game", mode === "game");
   document.body.classList.toggle("discord", mode === "discord");
-  $("listTitle").textContent = { anime: "Saved lines", game: "Read boxes", discord: "Messages" }[mode];
+  $("listTitle").textContent = "Lines";
   clearLine();
   loadHistory();
   refreshAnime();
@@ -1770,15 +1790,15 @@ function seanimeLabel(a) {
   if (!a.bridge) return ["Seanime: port 8770 busy", "bad"];
   if (!a.connected) return ["Seanime: nothing playing", ""];
   if (!a.file) return ["Seanime: streaming, can't mine", "warn"];
-  if (a.finding) return ["Looking for subtitles…", ""];
-  if (!a.japaneseFrom) return ["No Japanese subtitles", "bad"];
+  if (a.finding) return ["Seanime: looking for subtitles…", ""];
+  if (!a.japaneseFrom) return ["Seanime: no Japanese subtitles", "bad"];
   return ["Seanime: ready", "ok"];
 }
 async function refreshAnime() {
   animeInfo = await pywebview.api.anime_status();
   const [label, kind] = seanimeLabel(animeInfo);
   $("seanimePill").textContent = label;
-  $("seanimePill").className = "seanime-state " + kind;
+  $("seanimePill").className = "source-state " + kind;
   if (tab === "settings") renderAnimeInfo();
 }
 function renderAnimeInfo() {
@@ -1842,7 +1862,7 @@ async function playClip() {
 }
 // Called by the app when YomiCord sends a Discord message.
 window.discordSaved = result => {
-  say(result.error || `From Discord: ${result.sentence}`);
+  say(result.error || `Saved: ${result.sentence}`);
   if (result.error) return;
   if (mode === "discord") loadHistory(true);
   delete tabCache.today;
@@ -1923,8 +1943,18 @@ async function loadToday() {
 function renderToday(data) {
   $("todayAnki").innerHTML = ankiTodayPanel(data.stats);
   $("learnNext").innerHTML = data.learnNext.length
-    ? data.learnNext.map(w => `<span class="wchip" lang="ja" title="${esc(w.reading ? w.reading + " · " : "")}${esc(w.meaning)}">${esc(w.word)}<small>×${w.count}</small></span>`).join("")
+    ? data.learnNext.map((w, i) => `<span class="wchip learn" lang="ja" title="${esc(w.reading ? w.reading + " · " : "")}${esc(w.meaning)}">${esc(w.word)}<small>×${w.count}</small><button class="learn-add" data-i="${i}" title="Add ${esc(w.word)} to Anki" aria-label="Add ${esc(w.word)} to Anki">+</button></span>`).join("")
     : `<span class="hub-empty">Save more lines and the words you keep meeting show up here.</span>`;
+  $("learnNext").querySelectorAll(".learn-add").forEach(b => { b.onclick = async () => {
+    const w = data.learnNext[b.dataset.i];
+    b.disabled = true;
+    const result = await pywebview.api.add_from_capture(w.file, w.option);
+    if (result.error) { say(result.error); b.disabled = false; return; }
+    b.closest(".wchip").classList.add("added");
+    b.textContent = "✓";
+    say(`Added ${result.word} to ${result.deck}.`);
+    delete tabCache.anki;
+  }; });
   const list = $("todaySessions");
   if (!data.sessions.length) {
     list.innerHTML = `<div class="hub-empty">Nothing mined in the last month. Save a line in the Anime tab, or read a box in the Game tab.</div>`;
@@ -2009,13 +2039,18 @@ function renderAnki(data) {
   $("ankiNums").innerHTML = `<div><b>${s.cards}</b><span>word cards</span></div><div><b>${s.reviewed}</b><span>reviewed today</span></div><div><b style="color:var(--green)">${s.due}</b><span>due now</span></div>
     <div><b>${s.streak ?? "–"}</b><span>day streak</span></div><div><b>${s.retention != null ? s.retention + "%" : "–"}</b><span>reviews right, 30 days</span></div><div><b>${s.addedWeek}</b><span>added this week</span></div>`;
   $("ankiChart").innerHTML = reviewChart(s);
+  $("ankiComing").innerHTML = `<div class="panel-h"><b>Coming up</b></div>
+    <div class="coming"><div><b>${s.dueTomorrow ?? "–"}</b><span>due tomorrow</span></div><div><b>${s.dueWeek ?? "–"}</b><span>due in the next 7 days</span></div>
+      <div><b style="color:var(--green)">${s.soonMature ?? "–"}</b><span>about to become mature</span></div></div>`;
+  $("ankiNewest").innerHTML = `<div class="panel-h"><b>Added lately</b></div><div class="chips" lang="ja">${(s.newestWords || []).map(w =>
+    `<span class="wchip" title="${esc(w.reading ? w.reading + " · " : "")}${esc(w.meaning)}">${esc(w.word)}</span>`).join("") || `<span class="hub-empty">No new cards in the last two weeks.</span>`}</div>`;
   $("ankiMaturity").innerHTML = `<div class="panel-h"><b>How well you know them</b></div>
     <div class="split" style="height:12px;margin-top:0"><i style="width:${s.mature / total * 100}%;background:var(--green)"></i><i style="width:${s.young / total * 100}%;background:var(--accent)"></i><i style="width:${s.new / total * 100}%;background:var(--muted)"></i></div>
     <div class="legend"><span><i style="background:var(--green)"></i>${s.mature} mature, 21+ days</span><span><i style="background:var(--accent)"></i>${s.young} young</span><span><i style="background:var(--muted)"></i>${s.new} new</span></div>`;
   const most = Math.max(...data.sources.map(x => x.count), 1);
   $("ankiSources").innerHTML = data.sources.map(x => `<div class="srcbar"><span>${esc(x.label)}</span><span class="b"><i style="width:${Math.max(x.count / most * 100, 1.5)}%;background:${x.color}"></i></span><span class="n">${x.count}</span></div>`).join("");
   $("leechCount").textContent = s.leeches;
-  $("leeches").innerHTML = data.leeches.slice(0, 9).map(l => `<div class="leech"><div class="top"><b lang="ja">${esc(l.word)}</b><span class="mu" lang="ja">${esc(l.reading)}</span><span class="lp">${l.lapses}×</span></div>
+  $("leeches").innerHTML = data.leeches.slice(0, 11).map(l => `<div class="leech"><div class="top"><b lang="ja">${esc(l.word)}</b><span class="mu" lang="ja">${esc(l.reading)}</span><span class="lp">${l.lapses}×</span></div>
       <div class="mean">${esc(l.meaning)}</div>
       <div class="acts"><button data-act="example" data-note="${l.note}">New example</button><button data-act="view" data-note="${l.note}">View in Anki</button></div></div>`).join("") || `<div class="hub-empty">No leeches. Nice.</div>`;
   $("leeches").querySelectorAll("button").forEach(b => { b.onclick = () => b.dataset.act === "view" ? viewCard(b.dataset.note) : findExample(b.dataset.note); });
@@ -2025,18 +2060,23 @@ function renderAnki(data) {
     : `<div class="hub-empty">No cards with a picture yet.</div>`;
 }
 
+let pendingExample = null;
 async function findExample(note) {
+  say("Looking through your saved lines and episodes…");
   const found = await pywebview.api.find_example(note);
+  say("");
+  pendingExample = found.temporary ? found.file : null;
   if (found.error) { say(found.error); return; }
   const body = $("exampleBody");
   $("exampleTitle").textContent = `New example for ${found.word}`;
   if (found.none) {
-    body.innerHTML = `<p class="hint">None of your saved lines use ${esc(found.word)} yet. When you save one that does, it can go on this card.</p>`;
+    body.innerHTML = `<p class="hint">None of your saved lines or episodes use ${esc(found.word)} yet. When one does, it can go on this card.</p>`;
   } else {
     body.innerHTML = `<div class="example-pick">${found.picture ? `<img src="${found.picture}" alt="">` : ""}<div class="tx" lang="ja">${esc(found.sentence)}</div>
       <p class="hint">From ${esc(found.source)}. This replaces the card's sentence, picture, audio and translation.</p>
       <div class="settings-actions"><button class="primary" id="exampleUse">Use this scene</button></div></div>`;
     $("exampleUse").onclick = async () => {
+      pendingExample = null;  // it's kept
       const result = await pywebview.api.use_example(note, found.file);
       $("exampleBox").classList.remove("open");
       say(result.error || `${result.word} has a new example.`);
@@ -2044,7 +2084,11 @@ async function findExample(note) {
   }
   $("exampleBox").classList.add("open");
 }
-$("exampleClose").onclick = () => $("exampleBox").classList.remove("open");
+function closeExample() {
+  $("exampleBox").classList.remove("open");
+  if (pendingExample) { pywebview.api.discard_example(pendingExample); pendingExample = null; }
+}
+$("exampleClose").onclick = closeExample;
 $("gameName").onclick = () => { setTab("settings"); $("gameInput").focus(); };
 async function saveGame() {
   const result = await pywebview.api.set_game($("gameInput").value);

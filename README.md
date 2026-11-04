@@ -6,14 +6,16 @@ words are already in Anki, and adds a card when you press Add.
 The tabs along the top switch between its parts:
 
 - **Recent** shows your last few sessions, even on days you don't mine, with the cards made in each, your Anki numbers,
-  and **Learn next**: words you keep meeting in your lines that have no card yet.
+  and **Learn next**: words you keep meeting in your lines that have no card yet. Press **+** on one to add it.
 - **Library** shows every show and game you've mined from, with covers from AniList and box art from IGDB.
   Click a show or game for its page: its saved lines by episode or by day, and its words in Anki.
-- **Anime** saves lines while you watch in Seanime. **Save line** is at the top of its list.
-- **Game** reads the text from your New 2DS XL. The name under Read boxes is the game new boxes are filed under.
+- **Anime** saves lines while you watch in Seanime. **Save line** is at the top left, in the same place as on the Game tab.
+- **Game** reads the text from your New 2DS XL. The name under Lines is the game new boxes are filed under.
 - **Discord** holds the messages you send from Discord with YomiCord.
 - **Anki** shows how your cards are doing, your reviews over the last two weeks, and your worst leeches.
-  **New example** on a leech finds one of your saved lines with that word and puts its scene on the card.
+  **New example** on a leech finds a line with that word, first in your saved lines, then in the subtitles of the
+  episodes you've watched and the other episodes in their folders, and puts its scene, GIF and voice on the card.
+  The first search through a folder takes a little while, as each episode's subtitles are read once.
 - **Settings** holds everything else: the deck for new cards, card audio, the glossary, Jimaku, the game's name,
   the IGDB key and the Claude models.
 
@@ -33,9 +35,15 @@ When Anki is closed, the tabs still open instantly and show what they last knew.
 
 ## Discord
 
-In Discord, right-click a message with Japanese and choose **Send to Anki Card Miner**. Select part of the message
-first to send just that part. It appears in the **Discord** tab with its words broken down, and a picture of the
-message for its card. Cards from Discord are tagged `yomicord` and `discord`.
+In Discord, right-click a message with Japanese:
+
+- **Look up with YomiCord** opens a pop-up with the app's breakdown: each word's reading, meaning and whether it's
+  already in Anki, with **Add** buttons, and a Grammar tab. Cards made there match the app's other cards.
+  If the app is closed, YomiCord's own lookup opens instead, and **Classic view** opens it any time.
+
+The message shows in the Discord tab, with a picture of it for its card. Select part of a message first to
+use just that part. Cards from Discord are tagged with who sent the message and the channel, like
+`discord::from::Kenta` and `discord::in::雑談`, and show "Kenta · #雑談" on the back. Messages from a DM show only the name.
 
 This needs the app open, and YomiCord built into Vencord. YomiCord's code lives in `Vencord\src\userplugins\yomiCord`.
 After changing it, run `pnpm build` in the Vencord folder and restart Discord.
@@ -45,7 +53,7 @@ After changing it, run `pnpm build` in the Vencord folder and restart Discord.
 1. Start NTR on the console with BootNTR Selector, then start the game.
 2. Open **Anki**.
 3. Double-click **Anki Card Miner** on your desktop, or **Start Anki Card Miner.bat** in `E:\AnkiCardMiner`, and open the **Game** tab. Keep 3DSnickerStream closed, because only one program can receive the video.
-4. The small screen at the top left shows the console live, with a label saying when it's connected. When someone is talking in the game, press **Read Screen** under it.
+4. The small screen at the top left shows the console live, with a label saying when it's connected. When someone is talking in the game, press **Save line** under it.
 
 If 3DSnickerStream is open, the app reads from its window instead. That only works for the top screen, with Layout on **Top only** and Filter on **Sharp**.
 
@@ -53,8 +61,8 @@ To keep it on your taskbar, open the app and right-click its taskbar button, the
 
 ## Using it
 
-- **Read Screen** reads the current box. It waits until the text has finished appearing.
-- **Join next box** adds the next box to the same sentence, for sentences that run over several boxes. Tabs then appear above the sentence. Each **Box** tab shows just that box's picture, sentence, words and translation, and **All** shows everything. A card gets the picture, sentence and translation from its word's own box.
+- **Save line** reads the current box. It waits until the text has finished appearing.
+- **Add next line** adds the next box to the same sentence, for sentences that run over several boxes. Tabs then appear above the sentence. Each **Box** tab shows just that box's picture, sentence, words and translation, and **All** shows everything. A card gets the picture, sentence and translation from its word's own box.
 - **The speaker button** in the pop-up plays the word.
 - **Glossary** lists names and game words. Add or remove them there and write your own notes, which show in the pop-up.
 - **Top / Bottom** chooses which screen to capture.
@@ -100,6 +108,14 @@ To keep it on your taskbar, open the app and right-click its taskbar button, the
 5. Cards made from an anime line get that GIF, the show's recording of the line, and the English subtitle as
    the translation. To hear the word's own audio instead, or both, change **Audio on cards** in Anime settings. They're tagged with the show's name, such as `anime::Frieren`.
    HDR episodes are converted to normal colours, so pictures look the way the show does on screen.
+
+### Japanese on hover in Seanime
+
+While an episode plays fullscreen in Seanime, move the pointer onto the middle of the subtitles and they switch to
+Japanese. Move it away and your usual track comes back. The control bar
+stays hidden while you do. Episodes without a Japanese track inside get the Japanese subtitles the app found,
+beside the file or on Jimaku. A click on the subtitles still pauses and plays. If Japanese shows as boxes, set
+Seanime's subtitle font as described under "If something's off".
 
 ### Where the Japanese comes from
 
@@ -155,7 +171,7 @@ Inside `user-data`:
 
 | File or folder | What it holds |
 |---|---|
-| `captures` | Game lines from Read Screen, and anime lines with their pictures, GIFs and audio |
+| `captures` | Game lines from Save line, and anime lines with their pictures, GIFs and audio |
 | `backups` | Your daily backups, and `backups\media` with a copy of every anime picture, GIF and audio clip |
 | `font.npz` | The game letters the app has learned |
 | `names.json` | Names and game words |
