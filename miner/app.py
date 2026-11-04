@@ -1,6 +1,10 @@
 """The app: a window showing a game or anime line, its words, and an Add button for Anki."""
 import base64
 import ctypes
+import hashlib
+import html
+import random
+import re
 from ctypes import wintypes
 import io
 import json
@@ -17,6 +21,7 @@ from PIL import Image
 import ai
 import anki
 import backup
+import library
 import seanime
 import subtitles
 from capture import crop_game, find_dialogue_box, find_viewer_window, grab_window
@@ -57,6 +62,8 @@ HIRAGANA = "あいうえおかがきぎくぐけげこごさざしじすずせ�
 KATAKANA = "アイウエオカガキギクグケゲコゴサザシジスズセゼソゾタダチヂツヅテデトドナニヌネノハバパヒビピフブプヘベペホボポマミムメモヤユヨラリルレロワヲンァィゥェォッャュョー"
 SYMBOLS = "0123456789…。、！？「」『』【】ー・：♥"
 MAX_SUGGESTIONS = 5
+VERY_COMMON = 6.0  # word frequency (zipf) above which Learn next leaves a word out
+KANJI = "[\u4e00-\u9fff]"
 HISTORY_SHOWN = 60  # pictures are sent to the screen, so don't send thousands at once
 WM_SETICON = 0x0080
 ICON_SMALL, ICON_BIG = 0, 1
@@ -90,6 +97,18 @@ def can_read_area(image):
     is_screen = image.height <= 260 and image.width >= 380
     is_game = abs(image.width / image.height - 160 / 144) < 0.03
     return is_screen or is_game
+
+
+def short_meaning(field):
+    """The first few meanings from a card's meaning field, without dictionary labels or example sentences."""
+    blocks = re.findall(r'<ul[^>]*data-sc-content="glossary"[^>]*>(.*?)</ul>', field, re.S)
+    items = [re.sub(r"<[^>]+>", "", li).strip() for block in blocks for li in re.findall(r"<li[^>]*>(.*?)</li>", block, re.S)]
+    if not items:
+        text = re.sub(r"<style.*?</style>", "", field, flags=re.S)
+        text = re.sub(r"</(li|div|p)>|<br\s*/?>", "; ", text)
+        items = [part.strip() for part in re.sub(r"<[^>]+>", "", text).split(";")]
+    items = [re.sub(r"\([^)]*(JMdict|Jitendex)[^)]*\)", "", html.unescape(item)).replace("\xa0", " ").strip(" ;") for item in items]
+    return "; ".join(list(dict.fromkeys(item for item in items if item))[:4])[:120]
 
 
 def lines_to_text(lines):
@@ -133,6 +152,9 @@ class Api:
         self._subtitles = {}  # episode path -> what subtitles.find returned
         self._subtitle_lock = threading.Lock()
         self._finding = None
+        self._library = library.Library(USER_DATA, self.settings)
+        self._stats = None  # (when, deck numbers), so the tabs don't ask Anki every time
+        self._line_words = {}  # capture file -> its words, for Learn next
 
     # ----- Backup -----
 
@@ -158,7 +180,13 @@ class Api:
                 "decks": anki.DECKS,
                 "cards": len(self.deck.index),
                 "letters": len(set(self.letters)),
+                "game": self.settings.get("currentGame", "Koto Battle"),
             }
+
+    def live_frame(self, screen=TOP):
+        """The console's screen right now, for the small live view on the Game tab."""
+        jpeg = self.stream.jpeg(screen)
+        return "data:image/jpeg;base64," + base64.b64encode(jpeg).decode("ascii") if jpeg else None
 
     def start_auto_connect(self):
         """Keeps the connection going in the background while the app is open."""
@@ -333,7 +361,7 @@ class Api:
         (CAPTURES / name).write_bytes(picture)
         box_files = [file for file in self.current.get("box_files", []) if file] + [name]
         self.current["box_files"] = box_files
-        self.history.insert(0, {"file": name, "sentence": result["sentence"], "speaker": result["speaker"],
+        self.history.insert(0, {"file": name, "sentence": result["sentence"], "speaker": result["speaker"], "game": self._game_name(),
                                 "plain": result["plain"], "time": time.time(),
                                 "box_starts": self.current.get("box_starts", [0]), "box_files": box_files})
         write_json(HISTORY_FILE, self.history)
@@ -992,7 +1020,10 @@ class Api:
             english = self.current.get("english")
             line_audio, with_audio = self._card_audio(with_audio)
             picture = self._line_gif() or picture  # a moving picture of the line beats a still
-            tag = anki.show_tag(self.current.get("show")) if self.current.get("source") == "anime" else anki.GAME_TAG
+            if self.current.get("source") == "anime":
+                tag = [anki.show_tag(self.current.get("show"))] + ([f"anilist::{int(self.current['mediaId'])}"] if self.current.get("mediaId") else [])
+            else:
+                tag = self._game_tag(self._game_name(self.current))
         audio = self._audio_for(option) if with_audio else None
         translation = english or self.translation(box_words)
         note = anki.build_note(deck, option["word"], option["reading"], option["senses"], sentence,
@@ -1121,6 +1152,7 @@ class Api:
                 if item.get("video") == path and abs(item.get("start", -1) - start) < 0.01:
                     return {"error": f"Already saved: {cue['text'].replace(chr(10), '')}"}
         episode = {"show": playing.get("title"), "episode": playing.get("episode"), "mediaId": playing.get("mediaId")}
+        self._library.link_title(playing.get("title"), playing.get("mediaId"))
         item = self._cut_line(path, found, cue, offset, episode)
         if "error" in item:
             return item
@@ -1194,6 +1226,7 @@ class Api:
         """Adds what only anime lines have: the English subtitle and the spoken line."""
         if self.current and self.current.get("source") == "anime":
             result.update({"source": "anime", "english": self.current.get("english", ""), "file": self.current.get("file"),
+                           "episode": self.current.get("episode"), "start": self.current.get("start"),
                            "hasLineAudio": bool(self.current.get("audio")), "show": self.current.get("show")})
             # The screen plays the GIF and the audio together once, then shows the still again.
             gif, audio = self._line_gif(), self._line_audio()
@@ -1228,6 +1261,346 @@ class Api:
         if not audio:
             return {"error": "This line has no audio clip."}
         return {"url": "data:audio/mpeg;base64," + base64.b64encode(audio).decode("ascii")}
+
+    # ----- Today, Library and Anki -----
+
+    def _anki_count(self, query, notes=False):
+        try:
+            return len(anki.ask("findNotes" if notes else "findCards", query=query))
+        except (OSError, RuntimeError):
+            return None
+
+    def deck_stats(self):
+        """How the word cards are doing. Asked again at most once a minute."""
+        if self._stats and time.time() - self._stats[0] < 60:
+            return self._stats[1]
+        base = f'note:"{anki.NOTE_TYPE}"'
+        total = self._anki_count(base)
+        if total is None:
+            return {"connected": False}
+        mature = self._anki_count(f"{base} prop:ivl>=21") or 0
+        new = self._anki_count(f"{base} is:new") or 0
+        stats = {"connected": True, "cards": total, "mature": mature, "new": new, "young": max(total - mature - new, 0),
+                 "reviewed": self._anki_count(f"{base} rated:1") or 0, "due": self._anki_count(f"{base} is:due") or 0,
+                 "addedWeek": self._anki_count(f"{base} added:7", notes=True) or 0,
+                 "leeches": self._anki_count(f"{base} tag:leech", notes=True) or 0}
+        self._stats = (time.time(), stats)
+        return stats
+
+    def _game_name(self, item=None):
+        return (item or {}).get("game") or self.settings.get("currentGame", "Koto Battle")
+
+    def set_game(self, name):
+        """The game being played on the console. New boxes and cards are filed under it."""
+        name = " ".join((name or "").split())
+        if not name:
+            return {"error": "Type the game's name."}
+        with self.lock:
+            self.settings["currentGame"] = name
+            write_json(SETTINGS_FILE, self.settings)
+        return {"game": name}
+
+    def _picture_url(self, data, name=""):
+        if not data:
+            return None
+        kind = "gif" if data[:4] == b"GIF8" else "jpeg" if data[:2] == b"\xff\xd8" else "png"
+        return f"data:image/{kind};base64," + base64.b64encode(data).decode("ascii")
+
+    def _capture_url(self, item, prefer_gif=False):
+        name = item.get("gif") if prefer_gif and item.get("gif") else item["file"]
+        path = CAPTURES / name
+        return self._picture_url(path.read_bytes()) if path.exists() else None
+
+    def _show_key(self, item):
+        """Lines are grouped by AniList id, so one show never splits in two because its name was written differently."""
+        if item.get("mediaId"):
+            return f"anime:{int(item['mediaId'])}"
+        found = self._library.anime_by_title(item.get("show") or "") if item.get("show") else None
+        return f"anime:{found['id']}" if found else f"anime-title:{item.get('show')}"
+
+    def _notes(self, query):
+        try:
+            return anki.ask("notesInfo", notes=anki.ask("findNotes", query=query))
+        except (OSError, RuntimeError):
+            return []
+
+    def _note_word(self, note):
+        fields = note["fields"]
+        clean = lambda name: re.sub(r"<[^>]+>", "", fields.get(name, {}).get("value", "")).strip()
+        reading = re.sub(r"<rt>([^<]*)</rt>", r"[\1]", fields.get("Reading", {}).get("value", ""))
+        reading = re.sub(r"[^\[\]]*?\[([^\]]*)\]", r"\1", re.sub(r"<[^>]+>", "", reading)).strip()
+        return {"note": note["noteId"], "word": clean("Vocab (Front)"), "reading": reading if reading != clean("Vocab (Front)") else "",
+                "meaning": short_meaning(fields.get("Meaning (Back)", {}).get("value", ""))}
+
+    def _tag_of(self, kind, key):
+        if kind == "anime":
+            return f'"tag:anilist::{key}"'
+        return f'"tag:{self._game_tag(key)}"'
+
+    def _game_tag(self, name):
+        return anki.GAME_TAG if name == "Koto Battle" else "game::" + re.sub(r"[^\w]+", "_", name).strip("_")
+
+    def _learn_next(self, items, limit=10):
+        """Words met most often in saved lines that have no card yet and aren't marked as known."""
+        counts, seen = {}, {}
+        for item in items[:400]:
+            if item["file"] not in self._line_words:
+                text = item.get("plain") or item["sentence"]
+                if item.get("source") == "anime":
+                    text = subtitles.tidy(text)
+                lines = [[c if c.strip() else None for c in line] for line in text.split("\n")]
+                try:
+                    _, _, words = analyse(self.dictionary, lines)
+                except Exception:
+                    words = []
+                self._line_words[item["file"]] = [(w["entries"][0], w["text"]) for w in words if w["kind"] == "word" and w["entries"]]
+            for entry, surface in self._line_words[item["file"]]:
+                option = self._option(entry, surface)
+                word = option["word"]
+                if option["deck"] or option["known"] or option["grammar"] or word in self.dictionary.names:
+                    continue
+                if len(word) < 2 and not re.search(r"[一-鿿]", word):
+                    continue  # one kana on its own is nearly always grammar
+                if len(surface) <= 2 and not re.search(KANJI, surface) and re.search(KANJI, word):
+                    continue  # a guess at kanji for one or two kana, often from a misread letter
+                if self.dictionary._frequency(word) >= VERY_COMMON:
+                    continue  # words like この and する that you already know
+                counts[word] = counts.get(word, 0) + 1
+                seen.setdefault(word, {"word": word, "reading": option["reading"] if option["reading"] != word else "",
+                                       "meaning": "; ".join(option["senses"][0]["gloss"][:2]) if option["senses"] else ""})
+        ranked = sorted(counts, key=lambda w: -counts[w])[:limit]
+        return [{**seen[w], "count": counts[w]} for w in ranked]
+
+    def today(self):
+        """Today's sessions, newest first: one per show episode or game, with their lines and the words added from them."""
+        start = time.mktime(time.localtime()[:3] + (0, 0, 0, 0, 0, -1))
+        with self.lock:
+            items = [dict(item) for item in self.history if item.get("time", 0) >= start]
+            all_items = list(self.history)
+        added = self._notes(f'note:"{anki.NOTE_TYPE}" added:1')
+        sessions = {}
+        for item in items:
+            if item.get("source") == "anime":
+                key = (self._show_key(item), item.get("episode"))
+                title, sub, kind = item.get("show") or "Anime", f"Episode {item['episode']}" if item.get("episode") else "", "anime"
+            else:
+                key = ("game:" + self._game_name(item), None)
+                title, sub, kind = self._game_name(item), "New 2DS XL", "game"
+            session = sessions.setdefault(key, {"title": title, "sub": sub, "kind": kind, "lines": [], "last": 0, "words": []})
+            session["lines"].append(item)
+            session["last"] = max(session["last"], item["time"])
+        for (show_key, _), session in sessions.items():
+            tag = show_key.split(":", 1)[1]
+            for note in added:
+                tags = note["tags"]
+                if session["kind"] == "anime" and (f"anilist::{tag}" in tags or anki.show_tag(session["title"]) in tags):
+                    session["words"].append(self._note_word(note)["word"])
+                elif session["kind"] == "game" and self._game_tag(session["title"]) in tags:
+                    session["words"].append(self._note_word(note)["word"])
+        out = []
+        for session in sorted(sessions.values(), key=lambda s: -s["last"]):
+            lines = session["lines"]
+            out.append({"title": session["title"], "sub": f"{session['sub']} · {len(lines)} line{'s' if len(lines) != 1 else ''}".strip(" ·"),
+                        "kind": session["kind"], "when": time.strftime("%H:%M", time.localtime(session["last"])),
+                        "clips": [{"picture": self._capture_url(i, prefer_gif=True), "sentence": i["sentence"], "file": i["file"]} for i in lines[:3]],
+                        "words": session["words"][:12]})
+        return {"date": time.strftime("%A %d %B").replace(" 0", " "), "sessions": out, "stats": self.deck_stats(),
+                "learnNext": self._learn_next(all_items), "addedToday": len(added)}
+
+    def library_items(self):
+        """The shelf: every show and game mined from, plus Discord and dictionary lookups."""
+        with self.lock:
+            items = list(self.history)
+        playing = self._bridge.now_playing() or {}
+        shows, games = {}, {}
+        for item in items:
+            if item.get("source") == "anime":
+                key = self._show_key(item)
+                show = shows.setdefault(key, {"lines": 0, "title": item.get("show"), "episode": 0})
+                show["lines"] += 1
+                show["episode"] = max(show["episode"], item.get("episode") or 0)
+            else:
+                games.setdefault(self._game_name(item), {"lines": 0})["lines"] += 1
+        games.setdefault(self.settings.get("currentGame", "Koto Battle"), {"lines": 0})
+        # Shows that only have cards, such as ones mined before this app, come from their Anki tags.
+        try:
+            tags = anki.ask("getTags")
+        except (OSError, RuntimeError):
+            tags = []
+        for tag in tags:
+            if tag.startswith("anime::"):
+                found = self._library.anime_by_title(tag[7:].replace("_", " "))
+                if found:
+                    shows.setdefault(f"anime:{found['id']}", {"lines": 0, "title": found["title"], "episode": 0}).setdefault("tags", []).append(tag)
+        tiles = []
+        for key, show in shows.items():
+            entry = self._library.anime(key.split(":")[1]) if key.startswith("anime:") else None
+            show_id = entry["id"] if entry else None
+            tag_query = " or ".join([f'"tag:anilist::{show_id}"'] * bool(show_id) + [f'"tag:{t}"' for t in show.get("tags", [])]
+                                    + [f'"tag:{anki.show_tag(show["title"])}"'] * bool(show.get("title")))
+            cards = self._anki_count(f'note:"{anki.NOTE_TYPE}" ({tag_query})', notes=True) if tag_query else 0
+            tiles.append({"kind": "anime", "key": str(show_id or show.get("title")), "title": (entry or {}).get("title") or show.get("title"),
+                          "cover": self._picture_url(self._library.picture((entry or {}).get("cover"))), "color": (entry or {}).get("color"),
+                          "lines": show["lines"], "cards": cards or 0, "episode": show["episode"], "episodes": (entry or {}).get("episodes"),
+                          "playing": bool(show_id and playing.get("mediaId") and int(playing["mediaId"]) == show_id)})
+        for name, game in games.items():
+            entry = self._library.game(name)
+            tiles.append({"kind": "game", "key": name, "title": name, "cover": self._picture_url(self._library.picture(entry.get("cover"))),
+                          "lines": game["lines"], "cards": self._anki_count(f'note:"{anki.NOTE_TYPE}" "tag:{self._game_tag(name)}"', notes=True) or 0,
+                          "platform": "New 2DS XL"})
+        tiles.sort(key=lambda t: (not t.get("playing"), -(t["cards"] + t["lines"])))
+        tiles.append({"kind": "discord", "key": "discord", "title": "Discord", "cards": self._anki_count('"tag:yomicord"', notes=True) or 0})
+        tiles.append({"kind": "yomitan", "key": "yomitan", "title": "Yomitan and Yomichan",
+                      "cards": self._anki_count("tag:yomitan or tag:yomichan", notes=True) or 0})
+        return {"tiles": tiles, "igdb": bool(self.settings.get("igdbClientId"))}
+
+    def library_page(self, kind, key):
+        """One show's or game's page: its details, its lines grouped by episode or day, and its words in Anki."""
+        with self.lock:
+            items = list(self.history)
+        if kind == "anime":
+            entry = self._library.anime(key) if str(key).isdigit() else self._library.anime_by_title(key)
+            if not entry:
+                return {"error": "Couldn't reach AniList for this show. Check the internet and try again."}
+            mine = [i for i in items if i.get("source") == "anime" and self._show_key(i) == f"anime:{entry['id']}"]
+            groups = {}
+            for item in mine:
+                groups.setdefault(item.get("episode") or 0, []).append(item)
+            ordered = [(f"Episode {ep}" if ep else "Episode unknown", groups[ep]) for ep in sorted(groups, reverse=True)]
+            tag_query = f'("tag:anilist::{entry["id"]}" or "tag:{anki.show_tag(entry["title"])}"' + \
+                        "".join(f' or "tag:{t}"' for t, i in self._library.data["titles"].items() if i == entry["id"] and t) + ")"
+            page = {"kind": "anime", "title": entry["title"], "native": entry.get("native"),
+                    "meta": " · ".join(str(x) for x in [entry.get("year"), entry.get("studio"), f"{entry['episodes']} episodes" if entry.get("episodes") else None,
+                                                        ", ".join(entry.get("genres", [])[:3]), f"★ {entry['score']}" if entry.get("score") else None] if x),
+                    "color": entry.get("color"), "cover": self._picture_url(self._library.picture(entry.get("cover"))),
+                    "banner": self._picture_url(self._library.picture(entry.get("banner")))}
+        else:
+            entry = self._library.game(key)
+            mine = [i for i in items if i.get("source", "game") == "game" and self._game_name(i) == key]
+            groups = {}
+            for item in mine:
+                groups.setdefault(time.strftime("%Y-%m-%d", time.localtime(item["time"])), []).append(item)
+            ordered = [(time.strftime("%d %B %Y", time.strptime(day, "%Y-%m-%d")).lstrip("0"), groups[day]) for day in sorted(groups, reverse=True)]
+            tag_query = f'"tag:{self._game_tag(key)}"'
+            page = {"kind": "game", "title": entry.get("title") or key, "native": None,
+                    "meta": " · ".join(str(x) for x in [entry.get("year"), entry.get("developer"), ", ".join(entry.get("platforms", [])[:3])] if x),
+                    "color": "#f0b64a", "cover": self._picture_url(self._library.picture(entry.get("cover"))),
+                    "banner": self._capture_url(mine[0]) if mine else None}
+        notes = self._notes(f'note:"{anki.NOTE_TYPE}" {tag_query}')
+        cards = {}
+        if notes:
+            try:
+                for card in anki.ask("cardsInfo", cards=[c for n in notes for c in n["cards"]]):
+                    cards[card["note"]] = card
+            except (OSError, RuntimeError):
+                pass
+        words = []
+        for note in notes[:80]:
+            word = self._note_word(note)
+            card = cards.get(note["noteId"], {})
+            word["state"] = "new card" if card.get("type") == 0 else f"{card.get('interval', 0)}d" if card else ""
+            words.append(word)
+        page.update({"groups": [{"label": label, "lines": [{"file": i["file"], "sentence": i["sentence"], "picture": self._capture_url(i, prefer_gif=True),
+                                                            "label": f"{int((i.get('start') or 0) // 60)}:{int((i.get('start') or 0) % 60):02}" if kind == "anime"
+                                                            else time.strftime("%H:%M", time.localtime(i["time"]))} for i in lines]} for label, lines in ordered],
+                     "words": words, "lineCount": len(mine), "cardCount": len(notes)})
+        return page
+
+    def anki_page(self):
+        """The Anki tab: numbers, leeches, where cards come from, and one random card to look at."""
+        stats = self.deck_stats()
+        if not stats.get("connected"):
+            return {"stats": stats}
+        leeches = []
+        try:
+            infos = anki.ask("cardsInfo", cards=anki.ask("findCards", query=f'note:"{anki.NOTE_TYPE}" tag:leech'))
+            for card in sorted(infos, key=lambda c: -c["lapses"])[:40]:
+                word = self._note_word({"noteId": card["note"], "fields": card["fields"]})
+                leeches.append({**word, "lapses": card["lapses"]})
+        except (OSError, RuntimeError):
+            pass
+        sources = []
+        for label, query, color in [("Yomitan, Yomichan", "tag:yomitan or tag:yomichan", "#3ecf8e"), ("Discord", '"tag:yomicord"', "#8a94ff")]:
+            sources.append({"label": label, "count": self._anki_count(f'note:"{anki.NOTE_TYPE}" ({query})', notes=True) or 0, "color": color})
+        for tile in self.library_items()["tiles"]:
+            if tile["kind"] in ("anime", "game") and tile["cards"]:
+                sources.append({"label": tile["title"], "count": tile["cards"], "color": tile.get("color") or ("#f0b64a" if tile["kind"] == "game" else "#fe286b")})
+        sources.sort(key=lambda s: -s["count"])
+        return {"stats": stats, "leeches": leeches, "sources": sources, "preview": self._random_card()}
+
+    def _random_card(self):
+        """A different card with a picture or GIF each time the Anki tab opens."""
+        try:
+            ids = anki.ask("findNotes", query=f'note:"{anki.NOTE_TYPE}" "Image:*<img*"')
+        except (OSError, RuntimeError):
+            return None
+        if not ids:
+            return None
+        note = anki.ask("notesInfo", notes=[random.choice(ids)])[0]
+        word = self._note_word(note)
+        name = re.search(r'src="([^"]+)"', note["fields"]["Image"]["value"])
+        try:
+            data = base64.b64decode(anki.ask("retrieveMediaFile", filename=name[1])) if name else None
+        except (OSError, RuntimeError, ValueError):
+            data = None
+        sentence = note["fields"].get("Source Sentence", {}).get("value", "")
+        source = next((t[7:].replace("_", " ") for t in note["tags"] if t.startswith("anime::")), None) or \
+            ("Koto Battle" if anki.GAME_TAG in note["tags"] else next((t[6:].replace("_", " ") for t in note["tags"] if t.startswith("game::")), ""))
+        return {**word, "picture": self._picture_url(data), "sentence": sentence, "source": source}
+
+    def find_example(self, note_id):
+        """A saved line that uses a leech's word, to give the card a fresh scene."""
+        notes = self._notes(f"nid:{int(note_id)}")
+        if not notes:
+            return {"error": "That card is gone from Anki."}
+        word = self._note_word(notes[0])
+        forms = [f for f in (word["word"], word["reading"]) if f]
+        with self.lock:
+            items = list(self.history)
+        for item in items:
+            text = (item.get("plain") or item["sentence"]).replace("\n", "")
+            if any(form in text for form in forms):
+                return {"file": item["file"], "sentence": item["sentence"], "picture": self._capture_url(item, prefer_gif=True),
+                        "source": item.get("show") or self._game_name(item), "word": word["word"]}
+        return {"none": True, "word": word["word"]}
+
+    def use_example(self, note_id, file):
+        """Puts a saved line's sentence, picture or GIF, audio and translation on the card."""
+        with self.lock:
+            item = next((h for h in self.history if h["file"] == file), None)
+        notes = self._notes(f"nid:{int(note_id)}")
+        if not item or not notes:
+            return {"error": "That line or card is gone."}
+        word = self._note_word(notes[0])
+        sentence = item["sentence"]
+        for form in (word["word"], word["reading"]):
+            if form and form in sentence:
+                sentence = sentence.replace(form, f"<b>{form}</b>", 1)
+                break
+        picture_name = item.get("gif") or item["file"]
+        media = (CAPTURES / picture_name).read_bytes()
+        stamp = hashlib.md5(media).hexdigest()[:12]
+        update = {"id": int(note_id), "fields": {"Source Sentence": sentence, "Image": "",
+                                                 "Translation": item.get("english") or self.translation_text(item) or ""},
+                  "picture": [{"data": base64.b64encode(media).decode("ascii"), "filename": f"example_{stamp}{Path(picture_name).suffix}", "fields": ["Image"]}]}
+        if item.get("audio") and (CAPTURES / item["audio"]).exists():
+            audio = (CAPTURES / item["audio"]).read_bytes()
+            update["fields"]["Audio"] = ""
+            update["audio"] = [{"data": base64.b64encode(audio).decode("ascii"), "filename": f"example_{hashlib.md5(audio).hexdigest()[:12]}.mp3", "fields": ["Audio"]}]
+        try:
+            anki.ask("updateNoteFields", note=update)
+        except (OSError, RuntimeError) as problem:
+            return {"error": f"Anki didn't take it: {problem}"}
+        return {"ok": True, "word": word["word"]}
+
+    def translation_text(self, item):
+        try:
+            return translate(item["sentence"])
+        except Exception:
+            return None
+
+    def view_note(self, note_id):
+        return self.view_card(note_id)
 
     # ----- History -----
 
@@ -1335,7 +1708,8 @@ class Api:
                 self.current = {"picture": picture, "file": name, "tiles": [], "lines": lines, "image": None,
                                 "box_starts": [0], "box_pictures": [picture], "box_files": [name], "source": "anime",
                                 "english": item.get("english", ""), "audio": item.get("audio"), "show": item.get("show"),
-                                "gif": item.get("gif")}
+                                "gif": item.get("gif"), "episode": item.get("episode"), "start": item.get("start"),
+                                "mediaId": item.get("mediaId")}
                 self.pending = []
                 result = self._analyse(lines, [])
                 if item["sentence"] != result["sentence"]:
@@ -1350,7 +1724,7 @@ class Api:
             box_files = [file for file in item.get("box_files", [name]) if (CAPTURES / file).exists()]
             pictures = [(CAPTURES / file).read_bytes() for file in box_files] or [picture]
             earlier = [Image.open(io.BytesIO(data)).convert("RGB") for data in pictures[:-1]]
-            self.current = {"picture": picture, "file": name, "tiles": self._tiles_for_capture(image, lines, earlier),
+            self.current = {"picture": picture, "file": name, "tiles": self._tiles_for_capture(image, lines, earlier), "game": item.get("game"),
                             "lines": lines, "image": image, "box_starts": item["box_starts"],
                             "box_pictures": pictures, "box_files": box_files or [name]}
             self.pending = []
@@ -1398,7 +1772,7 @@ def run_demo(window, path, shot):
     time.sleep(3)
     if len(sys.argv) >= 5:
         window.evaluate_js(sys.argv[4])
-        time.sleep(1)
+        time.sleep(4)  # long enough for a tab that asks Anki or AniList to fill in
     hwnd = find_viewer_window(DEMO_TITLE)
     grab_window(hwnd).save(shot)
     window.destroy()
@@ -1408,8 +1782,10 @@ def main():
     global CAPTURES, HISTORY_FILE
     demo = len(sys.argv) >= 4 and sys.argv[1] == "--demo"
     if demo:
-        # A demo must never add to the player's real history.
-        CAPTURES = Path(tempfile.mkdtemp())
+        # A demo must never add to the player's real history, so it works on a copy.
+        real = CAPTURES
+        CAPTURES = Path(tempfile.mkdtemp()) / "captures"
+        shutil.copytree(real, CAPTURES) if real.exists() else CAPTURES.mkdir()
         HISTORY_FILE = CAPTURES / "history.json"
     use_own_taskbar_identity()
     api = Api()
@@ -1418,7 +1794,7 @@ def main():
     api._window = window
     if demo:
         webview.start(run_demo, (window, sys.argv[2], sys.argv[3]))
-        shutil.rmtree(CAPTURES, ignore_errors=True)
+        shutil.rmtree(CAPTURES.parent, ignore_errors=True)
     else:
         threading.Thread(target=api.backup_today, daemon=True).start()
         api.start_auto_connect()

@@ -142,6 +142,14 @@ class Stream:
         with self.lock:
             return sum(now - t < 2 for t in self.times[screen]) / 2
 
+    def jpeg(self, screen=TOP):
+        """The newest picture of a screen as the console sent it, or None if there isn't a recent one."""
+        with self.lock:
+            item = self.latest[screen]
+        if not item or time.time() - item[0] > RECENT:
+            return None
+        return item[1]
+
     def picture(self, screen=TOP):
         """The newest picture of a screen if it's recent, otherwise None."""
         with self.lock:

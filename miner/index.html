@@ -19,22 +19,9 @@ button:hover { border-color: var(--accent); }
 button.primary { background: var(--accent); color: #0b1020; border-color: var(--accent); font-weight: 600; }
 button:disabled { opacity: .5; cursor: default; }
 select, textarea, input { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
-header { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-/* Smaller than the buttons below, so the whole top bar fits on one line. */
-header button, header select { font-size: 14px; padding: 5px 11px; }
-header .hint { display: inline-flex; align-items: center; gap: 6px; }
-h1 { font-size: 17px; margin: 0 6px 0 0; white-space: nowrap; }
 .pill { font-size: 12px; padding: 3px 10px; border-radius: 99px; background: var(--panel-2); color: var(--muted); }
 .pill.ok { color: var(--green); } .pill.bad { color: var(--red); } .pill.warn { color: var(--amber); }
 .spacer { flex: 1; }
-main { display: grid; grid-template-columns: minmax(280px, 34%) 1fr 300px; gap: 14px; padding: 14px 18px; min-height: 0; }
-section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; min-height: 0; display: flex; flex-direction: column; }
-/* The left side fits the window: only a long chat scrolls, and only inside itself. */
-main > section:first-child { overflow: hidden; }
-.left-tools { display: flex; gap: 8px; }
-.left-tools button { flex: 1; font-size: 14px; padding: 6px 8px; white-space: nowrap; }
-.editing #game { max-height: 26vh; }
-#game { flex-shrink: 0; width: 100%; max-height: 44vh; image-rendering: pixelated; border-radius: 8px; background: #000; aspect-ratio: 160/144; object-fit: contain; }
 .fix { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
 .fix > * { flex-shrink: 0; }
 #editBody { display: none; flex-direction: column; gap: 8px; }
@@ -194,107 +181,326 @@ textarea { width: 100%; height: 112px; resize: none; font-size: 16px; flex-shrin
 body.game .anime-only, body.anime .game-only { display: none !important; }
 body.anime #game { aspect-ratio: 16/9; image-rendering: auto; }
 body.anime .cap img { image-rendering: auto; }
-#homeBtn { padding: 6px 10px; }
-#home { position: fixed; inset: 0; z-index: 30; display: none; background: var(--bg); align-items: center; justify-content: center; padding: 24px 16px; overflow-y: auto; }
-#home.open { display: flex; }
-.home-inner { width: min(760px, 100%); }
-.home-inner h2 { margin: 0 0 4px; font-size: 26px; }
-.home-inner > p { margin: 0 0 22px; color: var(--muted); font-size: 14px; }
-.modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
-.mode { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; text-align: left; padding: 22px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); }
-.mode:hover { border-color: var(--accent); background: var(--panel-2); }
-.mode .big { font-size: 34px; line-height: 1; }
-.mode b { font-size: 18px; }
-.mode span { font-size: 13px; color: var(--muted); line-height: 1.5; }
-.mode .mode-status { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .anime-info { font-size: 13px; line-height: 1.7; }
 .anime-info .ok { color: var(--green); } .anime-info .bad { color: var(--red); } .anime-info .warn { color: var(--amber); }
 #playLine { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
 #playLine svg { width: 15px; height: 15px; }
-@media (max-width: 1000px) { main { grid-template-columns: 1fr 1fr; } #side { display: none; } }
+
+/* ----- The redesign: a top bar of tabs, a slim list, the open line, and its words full width ----- */
+body { grid-template-rows: auto 1fr; }
+.topbar { display: flex; align-items: center; gap: 10px; padding: 0 20px; height: 56px; border-bottom: 1px solid var(--line); }
+.topbar .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 16px; margin-right: 14px; white-space: nowrap; }
+.topbar .brand i { width: 26px; height: 26px; border-radius: 8px; background: var(--accent); color: #0b1020; display: grid; place-items: center; font-style: normal; font-size: 14px; }
+.tabs { display: flex; gap: 20px; height: 100%; }
+.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 0 1px; color: var(--muted); font-size: 14px; height: 100%; }
+.tabs button:hover { color: var(--text); border-color: transparent; }
+.tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.topbar .pill { border: 0; }
+button.pill { cursor: pointer; }
+.topbar #saveLineBtn { padding: 7px 16px; }
+.soon { display: grid; place-items: center; text-align: center; color: var(--muted); padding: 40px 20px; }
+.soon h2 { color: var(--text); margin: 0 0 6px; font-size: 22px; }
+.soon p { max-width: 52ch; margin: 0 auto; line-height: 1.6; }
+
+.miner { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 0; position: relative; overflow: hidden; }
+.slimlist { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.listhead { display: flex; align-items: center; gap: 8px; padding: 12px 14px 6px; }
+.listhead b { font-size: 15px; white-space: nowrap; }
+.listhead input { flex: 1; min-width: 0; font-size: 12px; padding: 4px 8px; }
+#history { overflow-y: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 8px; }
+.day { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); padding: 10px 14px 4px; }
+.cap { display: grid; grid-template-columns: 96px 1fr; gap: 10px; align-items: center; padding: 7px 14px; cursor: pointer; position: relative; border: 0; border-radius: 0; background: none; }
+.cap:hover { background: var(--panel); }
+.cap.on { background: var(--panel-2); box-shadow: inset 3px 0 0 var(--accent); }
+.cap img { width: 96px; height: 54px; border-radius: 7px; object-fit: cover; image-rendering: pixelated; background: #000; }
+body.anime .cap img { image-rendering: auto; }
+.cap .cap-text { min-width: 0; }
+.cap b { display: block; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.cap span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cap .remove { top: 50%; transform: translateY(-50%); right: 8px; }
+.listfoot { margin: 8px 14px 12px; font-size: 13px; }
+.gamename { margin: 0 14px 4px; font-size: 12.5px; padding: 4px 10px; text-align: left; color: var(--muted); }
+.empty-list { margin: 10px 14px; border: 1px dashed var(--line); border-radius: 10px; padding: 14px; font-size: 12.5px; color: var(--muted); text-align: center; line-height: 1.5; }
+
+.console-mini { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.console-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.console-head select { margin-left: auto; font-size: 12px; padding: 3px 6px; }
+.console-mini .scr { position: relative; border-radius: 8px; overflow: hidden; background: #000; border: 1px solid var(--line); height: 126px; display: grid; place-items: center; }
+.console-mini .scr img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.console-mini .scr img:not([src]) { display: none; }
+#liveNone { font-size: 12px; color: var(--muted); }
+.console-mini .gctl { display: flex; gap: 6px; margin-top: 8px; }
+.console-mini .gctl button { flex: 1; font-size: 13px; padding: 7px 8px; }
+
+.open { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.lineband { display: grid; grid-template-columns: minmax(280px, 40%) 1fr; gap: 24px; padding: 20px 26px; border-bottom: 1px solid var(--line); align-items: start; flex-shrink: 0; }
+#gameWrap { border-radius: 12px; overflow: hidden; background: #000; }
+#game { width: 100%; max-height: 34vh; aspect-ratio: 160/144; object-fit: contain; image-rendering: pixelated; border-radius: 0; display: block; }
+body.anime #game { aspect-ratio: 16/9; image-rendering: auto; object-fit: cover; }
+.said { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+#lineMeta { font-size: 12px; color: var(--muted); }
+#lineMeta:empty { display: none; }
+#sentence { font-size: 27px; line-height: 1.65; border-bottom: 0; padding-bottom: 0; }
+.said .ctl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+.said .ctl button { font-size: 14px; }
+#translation { width: auto; flex: 1; min-width: 180px; font-size: 13px; color: var(--muted); border-style: dashed; padding: 7px 12px; }
+#translation.shown { color: var(--text); border-style: solid; }
+#editBody textarea { height: 90px; }
+.wordsarea { padding: 12px 26px 0; min-height: 0; flex: 1; display: flex; flex-direction: column; }
+.wordsarea .tools { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; flex-wrap: wrap; }
+.wordsarea .tools .count { font-size: 13px; color: var(--muted); }
+.wordsarea .tools button, .wordsarea .tools select { font-size: 13px; padding: 5px 11px; }
+.askbtn { color: var(--accent); }
+#rows { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 16px; }
+.row { grid-template-columns: 150px 140px 1fr auto; gap: 14px; padding: 9px 4px; }
+.row .w { font-size: 19px; } .row .m { font-size: 14px; }
+
+.ask { position: absolute; top: 0; right: 0; bottom: 0; width: min(420px, 90%); background: var(--panel); border-left: 1px solid var(--line);
+  box-shadow: -12px 0 40px rgba(0,0,0,.45); padding: 16px; display: flex; flex-direction: column; gap: 10px; transform: translateX(105%); transition: transform .18s ease; z-index: 8; }
+.ask.open { transform: none; }
+.ask .ask-head #askClose { width: 28px; height: 28px; padding: 0; font-size: 16px; }
+@media (prefers-reduced-motion: reduce) { .ask { transition: none; } }
+@media (max-width: 1000px) { .lineband { grid-template-columns: 1fr; } .miner { grid-template-columns: 200px minmax(0, 1fr); } }
+[hidden] { display: none !important; }
+
+/* ----- Today, Library and Anki ----- */
+.hub { min-height: 0; overflow-y: auto; padding: 22px 28px 40px; }
+.hub-title { font-size: 26px; margin: 0 0 16px; line-height: 1.2; }
+.hub-date { font-size: 13px; color: var(--muted); }
+.hub-loading, .hub-empty { color: var(--muted); font-size: 14px; padding: 20px 0; }
+.hub-cols { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; }
+.hub-side { display: flex; flex-direction: column; gap: 14px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.panel-h { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.panel-h b { font-size: 16px; }
+.panel-h small { color: var(--muted); font-size: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.wchip { background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; padding: 5px 10px; font-size: 14px; white-space: nowrap; }
+.wchip small { color: var(--muted); margin-left: 6px; font-size: 11.5px; }
+.kv { display: grid; grid-template-columns: 1fr auto; row-gap: 7px; font-size: 13px; }
+.kv span:nth-child(odd) { color: var(--muted); }
+.kv span:nth-child(even) { text-align: right; font-variant-numeric: tabular-nums; }
+.split { display: flex; height: 9px; border-radius: 6px; overflow: hidden; margin: 12px 0 7px; gap: 2px; }
+.split i { display: block; height: 100%; }
+.legend { display: flex; gap: 12px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+.legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+.ringrow { display: flex; gap: 18px; align-items: center; }
+.ring { width: 100px; height: 100px; border-radius: 50%; display: grid; place-items: center; position: relative; flex-shrink: 0; }
+.ring::after { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: var(--panel); }
+.ring span { position: relative; z-index: 1; text-align: center; line-height: 1.15; font-size: 11px; color: var(--muted); }
+.ring b { display: block; font-size: 24px; color: var(--text); font-variant-numeric: tabular-nums; }
+
+.sess { position: relative; padding: 0 0 20px 26px; }
+.sess::before { content: ""; position: absolute; left: 6px; top: 12px; bottom: 0; width: 2px; background: var(--line); }
+.sess:last-child::before { display: none; }
+.sess .node { position: absolute; left: 0; top: 5px; width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--bg); }
+.sess .hd { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.sess .hd b { font-size: 15px; }
+.sess .hd .when { margin-left: auto; font-size: 12px; color: var(--muted); }
+.strip { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+.clip { width: 230px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; cursor: pointer; text-align: left; padding: 0; }
+.clip:hover { border-color: var(--accent); }
+.clip img { display: block; width: 100%; height: 118px; object-fit: cover; background: #000; }
+.clip.game img { object-fit: contain; image-rendering: pixelated; }
+.clip .tx { padding: 8px 10px; font-size: 13px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+.shelf-filters { display: flex; gap: 6px; margin-bottom: 18px; flex-wrap: wrap; }
+.shelf-filters button { font-size: 13px; padding: 5px 13px; border-radius: 99px; }
+.shelf-filters button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 18px; }
+.tile { text-align: left; background: none; border: 0; padding: 0; cursor: pointer; }
+.tile.static { cursor: default; }
+.tile .art { width: 100%; aspect-ratio: 3 / 4.2; border-radius: 12px; overflow: hidden; position: relative; background: var(--panel-2); display: grid; place-items: center; }
+.tile:not(.static):hover .art { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tile .art img { width: 100%; height: 100%; object-fit: cover; }
+.tile .art svg { width: 46%; height: auto; }
+.tile .art .logo-img { width: 46%; height: auto; border-radius: 18%; }
+.tile .badge { position: absolute; left: 8px; top: 8px; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; padding: 2px 8px; border-radius: 99px; color: #0b1020; }
+.tile .live { position: absolute; left: 8px; bottom: 8px; display: flex; align-items: center; gap: 6px; font-size: 11px; background: rgba(0,0,0,.65); color: #fff; padding: 3px 8px; border-radius: 99px; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); flex-shrink: 0; display: inline-block; }
+.tile .t { font-size: 14px; font-weight: 700; margin-top: 8px; line-height: 1.3; color: var(--text); }
+.tile .s { font-size: 12px; color: var(--muted); }
+
+.page-head { position: relative; height: 220px; margin: -22px -28px 0; overflow: hidden; background: var(--panel); }
+.page-head .bn { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.page-head .bn.game { object-fit: contain; image-rendering: pixelated; opacity: .5; }
+.page-head::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(13,15,20,.96) 0%, rgba(13,15,20,.75) 45%, rgba(13,15,20,.2) 100%), linear-gradient(0deg, var(--bg) 0%, transparent 40%); }
+.page-head .back { position: absolute; left: 28px; top: 14px; z-index: 2; font-size: 13px; padding: 4px 12px; }
+.page-head .in { position: absolute; left: 28px; right: 28px; bottom: 18px; display: flex; gap: 20px; align-items: flex-end; z-index: 1; }
+.page-head .cv { width: 112px; height: 160px; object-fit: cover; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.5); background: var(--panel-2); }
+.page-head .kind { font-size: 12px; font-weight: 700; letter-spacing: .14em; }
+.page-head h3 { font-size: 30px; margin: 0; line-height: 1.15; }
+.page-head .jp { font-size: 14px; color: #c9cdd6; }
+.page-head .meta { font-size: 13px; color: #b7bcc7; margin-top: 4px; }
+.page-body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; margin-top: 18px; }
+.group-h { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 6px 0 8px; }
+.group { margin-bottom: 14px; }
+.wl .r { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.wl .r:last-child { border-bottom: 0; }
+.wl .r b { font-size: 16px; margin-right: 6px; }
+.wl .r .st { font-size: 12px; color: var(--green); white-space: nowrap; }
+.wl .r .mean { color: var(--muted); }
+
+.anki-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 360px; gap: 18px; align-items: start; }
+.anki-left, .anki-right { display: flex; flex-direction: column; gap: 14px; }
+.big-nums { display: flex; gap: 28px; flex-wrap: wrap; }
+.big-nums div b { display: block; font-size: 38px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.big-nums div span { font-size: 12px; color: var(--muted); }
+.srcbar { display: grid; grid-template-columns: 150px 1fr 44px; gap: 10px; align-items: center; font-size: 13px; margin-bottom: 9px; }
+.srcbar .b { height: 8px; border-radius: 4px; background: var(--panel-2); overflow: hidden; }
+.srcbar .b i { display: block; height: 100%; border-radius: 4px; }
+.srcbar .n { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.leech { padding: 9px 0; border-bottom: 1px solid var(--line); }
+.leech:last-child { border-bottom: 0; }
+.leech .top { display: flex; align-items: baseline; gap: 8px; }
+.leech .top b { font-size: 18px; }
+.leech .top .lp { margin-left: auto; color: var(--red); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.leech .mean { font-size: 12.5px; color: var(--muted); margin: 2px 0 6px; }
+.leech .acts { display: flex; gap: 6px; }
+.leech .acts button { font-size: 12px; padding: 3px 10px; }
+.minicard { border-radius: 14px; overflow: hidden; background: #1b1e25; border: 1px solid var(--line); }
+.minicard .pic { position: relative; background: #000; }
+.minicard img { display: block; width: 100%; max-height: 220px; object-fit: cover; }
+.minicard .pchip { position: absolute; left: 8px; top: 8px; font-size: 11px; padding: 2px 9px; border-radius: 99px; background: rgba(0,0,0,.6); color: #fff; }
+.minicard .sent { background: #232733; padding: 10px 14px; font-size: 15px; line-height: 1.7; }
+.minicard .sent b { font-weight: inherit; background: #2c3a5c; color: #cfdcff; border-radius: 5px; padding: 0 4px; }
+.minicard .bd { padding: 12px 14px 14px; }
+.minicard .w { font-size: 26px; font-weight: 700; }
+.minicard .rd { font-size: 13px; color: var(--muted); }
+.minicard .mn { font-size: 14px; margin-top: 4px; }
+.example-pick img { display: block; width: 100%; border-radius: 10px; max-height: 260px; object-fit: cover; background: #000; }
+.example-pick .tx { font-size: 18px; line-height: 1.6; margin: 10px 0 4px; }
+@media (max-width: 1100px) { .hub-cols, .page-body { grid-template-columns: 1fr; } .anki-grid { grid-template-columns: 1fr 1fr; } .anki-right { grid-column: 1 / -1; } }
 </style>
 </head>
 <body>
-<header>
-  <button id="homeBtn" title="Back to the home screen" aria-label="Home">⌂ Home</button>
-  <h1 id="modeTitle">New 2DS XL Game Miner</h1>
-  <button class="primary game-only" id="readBtn">Read Screen</button>
-  <button class="game-only" id="joinBtn" title="Reads the next box and adds it to the current sentence">Join next box</button>
+<header class="topbar">
+  <span class="brand"><i>語</i>Anki Card Miner</span>
+  <nav class="tabs" id="tabs">
+    <button type="button" data-tab="today">Today</button>
+    <button type="button" data-tab="library">Library</button>
+    <button type="button" data-tab="anime">Anime</button>
+    <button type="button" data-tab="game">Game</button>
+    <button type="button" data-tab="anki">Anki</button>
+  </nav>
+  <span class="spacer"></span>
   <span class="pill" id="animePill">Anki…</span>
   <span class="pill" id="usagePill" style="display: none"></span>
-  <select class="game-only" id="screen" title="Which screen of the console to read"><option value="top">Top screen</option><option value="bottom">Bottom screen</option></select>
-  <span class="pill game-only" id="viewerPill">Console…</span>
-  <span class="pill anime-only" id="seanimePill">Seanime…</span>
-  <button class="primary anime-only" id="saveLineBtn" title="Saves the line being spoken in Seanime right now">Save line</button>
-  <button class="anime-only" id="animeSettingsBtn">Anime settings</button>
-  <span class="spacer"></span>
-  <select id="deck" title="The deck new word cards go to"></select>
-  <button id="glossaryBtn">Glossary</button>
-  <button id="reload" title="Check Anki again for which words are already in your decks">↻ Decks</button>
+  <button class="pill" id="seanimePill" title="Anime settings">Seanime…</button>
+  <button class="primary" id="saveLineBtn" title="Saves the line being spoken in Seanime right now">Save line</button>
 </header>
-<main>
-  <section>
-    <div id="gameWrap"><img id="game" alt=""><div id="drag"></div><div id="noBoxPicture">No picture saved for this box. It was joined before pictures were kept for every box.</div></div>
-    <div class="fix">
-      <button id="translation">Show translation</button>
-      <div class="left-tools">
-        <button class="anime-only" id="lineBefore" title="Swap this for the line before, if Save line was pressed late">◀ Before</button>
-        <button class="anime-only" id="playLine" title="Play the line from the episode"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg> Play line</button>
-        <button class="anime-only" id="lineAfter" title="Swap this for the line after, if Save line was pressed early">After ▶</button>
-        <button id="editBtn" aria-expanded="false">Edit text</button>
-      </div>
-      <div id="editBody">
-        <textarea id="text" lang="ja" placeholder="Type or paste Japanese to fix a misread. The picture stays on the card."></textarea>
-        <button id="readText">Read this text</button>
-      </div>
-      <div class="ask">
-        <div class="ask-head"><span>Ask about this line</span><button id="aiSettingsBtn">AI settings</button></div>
-        <div id="chatLog" lang="ja" aria-live="polite"></div>
-        <div class="ask-row"><input id="chatInput" lang="ja" placeholder="What is もつ doing here?" aria-label="Your question"><button id="chatSend">Ask</button></div>
-      </div>
+<main class="miner" id="minerView">
+  <aside class="slimlist">
+    <div class="console-mini game-only">
+      <div class="console-head"><span class="pill" id="viewerPill">Console…</span>
+        <select id="screen" title="Which screen of the console to read"><option value="top">Top</option><option value="bottom">Bottom</option></select></div>
+      <div class="scr"><img id="liveFrame" alt="The console's screen right now"><span id="liveNone">No picture from the console yet</span></div>
+      <div class="gctl"><button class="primary" id="readBtn">Read Screen</button><button id="joinBtn" title="Reads the next box and adds it to the current sentence">Join box</button></div>
     </div>
-  </section>
-  <section>
-    <div id="boxPicker"></div>
-    <div id="speaker"></div>
-    <div id="sentence" lang="ja"></div>
-    <div class="tools">
-      <span><span id="count">No line read yet</span><span id="toCheck"></span><span id="aiNote"></span></span>
-      <span class="spacer" style="flex:1"></span>
-      <span class="seg" id="filterTabs"><button id="fNew">new</button><button id="fAll" class="on">all</button></span>
-      <span class="seg"><button id="vWords" class="on">Words</button><button id="vGrammar">Grammar</button></span>
-    </div>
-    <div id="rows" lang="ja"></div>
-  </section>
-  <section id="side">
-    <input id="search" placeholder="Search captures">
+    <div class="listhead"><b id="listTitle">Saved lines</b><input id="search" placeholder="Search"></div>
+    <button class="game-only gamename" id="gameName" title="Change the game being played">Koto Battle ✎</button>
     <div id="history"></div>
+    <button class="anime-only listfoot" id="animeSettingsBtn">Anime settings</button>
+  </aside>
+  <section class="open">
+    <div class="lineband">
+      <div id="gameWrap"><img id="game" alt=""><div id="drag"></div><div id="noBoxPicture">No picture saved for this box. It was joined before pictures were kept for every box.</div></div>
+      <div class="said">
+        <div id="lineMeta"></div>
+        <div id="boxPicker"></div>
+        <div id="speaker"></div>
+        <div id="sentence" lang="ja"></div>
+        <div class="ctl">
+          <button class="anime-only" id="lineBefore" title="Swap this for the line before, if Save line was pressed late">◀ Before</button>
+          <button class="anime-only primary" id="playLine" title="Play the line from the episode"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg> Play line</button>
+          <button class="anime-only" id="lineAfter" title="Swap this for the line after, if Save line was pressed early">After ▶</button>
+          <button id="editBtn" aria-expanded="false">Edit text</button>
+          <button id="translation">Hover to see the translation</button>
+        </div>
+        <div id="editBody">
+          <textarea id="text" lang="ja" placeholder="Type or paste Japanese to fix a misread. The picture stays on the card."></textarea>
+          <button id="readText">Read this text</button>
+        </div>
+      </div>
+    </div>
+    <div class="wordsarea">
+      <div class="tools">
+        <span class="seg"><button id="vWords" class="on">Words</button><button id="vGrammar">Grammar</button></span>
+        <span class="seg" id="filterTabs"><button id="fNew">New only</button><button id="fAll" class="on">All</button></span>
+        <span class="count"><span id="count">No line open</span><span id="toCheck"></span><span id="aiNote"></span></span>
+        <span class="spacer"></span>
+        <select id="deck" title="The deck new word cards go to"></select>
+        <button id="glossaryBtn">Glossary</button>
+        <button id="reload" title="Check Anki again for which words are already in your decks">↻ Decks</button>
+        <button class="askbtn" id="askBtn">Ask Claude about this line</button>
+      </div>
+      <div id="rows" lang="ja"></div>
+    </div>
   </section>
+  <aside class="ask" id="askPanel">
+    <div class="ask-head"><span>Ask about this line</span><button id="aiSettingsBtn">AI settings</button><button id="askClose" aria-label="Close">×</button></div>
+    <div id="chatLog" lang="ja" aria-live="polite"></div>
+    <div class="ask-row"><input id="chatInput" lang="ja" placeholder="What is もつ doing here?" aria-label="Your question"><button id="chatSend">Ask</button></div>
+  </aside>
 </main>
+<main class="hub" id="todayView" hidden>
+  <div class="hub-cols">
+    <div>
+      <div class="hub-date" id="todayDate"></div>
+      <h2 class="hub-title">What you mined today</h2>
+      <div id="todaySessions"></div>
+    </div>
+    <div class="hub-side">
+      <div class="panel" id="todayAnki"></div>
+      <div class="panel"><div class="panel-h"><b>Learn next</b><small>seen most in your lines, no card yet</small></div><div class="chips" id="learnNext"></div></div>
+    </div>
+  </div>
+</main>
+<main class="hub" id="libraryView" hidden>
+  <div id="libraryShelf">
+    <h2 class="hub-title">Library</h2>
+    <div class="shelf-filters" id="shelfFilters">
+      <button data-f="all" class="on">All</button><button data-f="anime">Anime</button><button data-f="game">Games</button><button data-f="other">Other sources</button>
+    </div>
+    <div class="shelf" id="shelf"><div class="hub-loading">Loading your library…</div></div>
+  </div>
+  <div id="libraryPage" hidden></div>
+</main>
+<main class="hub" id="ankiView" hidden>
+  <div class="anki-grid">
+    <div class="anki-left">
+      <h2 class="hub-title">Anki</h2>
+      <div class="panel big-nums" id="ankiNums"></div>
+      <div class="panel" id="ankiMaturity"></div>
+      <div class="panel"><div class="panel-h"><b>Where your words come from</b></div><div id="ankiSources"></div></div>
+    </div>
+    <div class="panel leech-panel"><div class="panel-h"><b>Leeches</b><small id="leechCount"></small></div><div id="leeches"></div></div>
+    <div class="anki-right">
+      <div class="panel-h"><b>Card preview</b><small>a different card each time you open this tab</small></div>
+      <div id="cardPreview"></div>
+    </div>
+  </div>
+</main>
+<div id="gameBox" class="overlay">
+  <div class="gloss-panel" style="width: min(460px, 100%); height: fit-content;">
+    <div class="gloss-head"><h2>Which game are you playing?</h2><button id="gameClose">Close</button></div>
+    <div class="settings-form">
+      <label>Game name, as it's known in English or Japanese <input id="gameInput" placeholder="Koto Battle"></label>
+      <div class="hint">New boxes and cards are filed under this game, and its box art is found automatically.</div>
+      <div class="settings-actions"><button class="primary" id="gameSave">Save</button></div>
+    </div>
+  </div>
+</div>
+<div id="exampleBox" class="overlay">
+  <div class="gloss-panel" style="width: min(520px, 100%); height: fit-content;">
+    <div class="gloss-head"><h2 id="exampleTitle">New example</h2><button id="exampleClose">Close</button></div>
+    <div id="exampleBody"></div>
+  </div>
+</div>
 <div id="popup" lang="ja"></div>
 <div id="toasts" role="status">
   <div id="message"></div>
   <div id="teachBar"><span id="teachText"></span><button class="primary" id="teachYes">Teach it</button><button id="teachNo">Not now</button><button id="teachUndo">Undo</button></div>
-</div>
-<div id="home">
-  <div class="home-inner">
-    <h2>Anki Card Miner</h2>
-    <p>Pick what you're mining from. You can come back here with the Home button.</p>
-    <div class="modes">
-      <button class="mode" id="pickGame">
-        <span class="big">🎮</span>
-        <b>New 2DS XL Game Miner</b>
-        <span>Reads the text box from your New 2DS XL and breaks it into words and grammar.</span>
-        <span class="mode-status" id="gameModeStatus"></span>
-      </button>
-      <button class="mode" id="pickAnime">
-        <span class="big">📺</span>
-        <b>Anime Miner</b>
-        <span>Press Save line while watching in Seanime. Each saved line keeps the picture, the voice and the English.</span>
-        <span class="mode-status" id="animeModeStatus"></span>
-      </button>
-    </div>
-  </div>
 </div>
 <div id="animeSettings" class="overlay">
   <div class="gloss-panel" style="width: min(560px, 100%); height: fit-content;">
@@ -381,8 +587,10 @@ function offerUndo(text) {
   undoTimer = setTimeout(() => { $("teachBar").style.display = "none"; }, UNDO_TIME);
 }
 
+let currentGame = "Koto Battle";
 async function refreshStatus() {
   const s = await pywebview.api.status();
+  if (s.game && s.game !== currentGame) { currentGame = s.game; $("gameName").textContent = `${currentGame} ✎`; }
   $("animePill").textContent = s.anki ? `Anki: ${s.cards} words` : "Anki closed";
   $("animePill").className = "pill " + (s.anki ? "ok" : "bad");
   const fps = $("screen").value === "bottom" ? s.fpsBottom : s.fps;
@@ -395,7 +603,7 @@ async function refreshStatus() {
     port_busy: "Video port in use",
     viewer: "Using 3DSnickerStream",
   };
-  $("viewerPill").textContent = labels[s.link];  $("viewerPill").className = "pill game-only " + (s.link === "streaming" || s.link === "viewer" ? "ok" : s.link === "connecting" || s.link === "checking" ? "" : "bad");
+  $("viewerPill").textContent = labels[s.link];  $("viewerPill").className = "pill " + (s.link === "streaming" || s.link === "viewer" ? "ok" : s.link === "connecting" || s.link === "checking" ? "" : "bad");
   if (!$("deck").options.length) {
     for (const name of s.decks) $("deck").add(new Option(name, name));
     try { const saved = localStorage.getItem("deck"); if (saved) $("deck").value = saved; } catch (e) {}
@@ -416,6 +624,8 @@ function show(result) {
     setEditOpen(true);
   }
   if (result.picture) $("game").src = result.picture;
+  $("lineMeta").textContent = lineMeta(result);
+  document.querySelectorAll("#history .cap").forEach(c => c.classList.toggle("on", c.dataset.file === result.file));
   canArea = !!result.canArea;
   showTeach(result.teach || []);
   $("speaker").textContent = result.speaker ? `Speaker: ${result.speaker}` : "";
@@ -576,7 +786,8 @@ async function undoTeach() {
 
 function resetTranslation() {
   translationOpen = false;
-  $("translation").textContent = state && state.english ? "Hover to see the English" : "Show translation";
+  $("translation").textContent = "Hover to see the translation";
+  $("translation").classList.remove("shown");
 }
 async function toggleTranslation() {
   const button = $("translation");
@@ -587,8 +798,9 @@ async function toggleTranslation() {
   const singleBox = (state.boxPictures || []).length && viewBox !== "all" ? viewBox : null;
   const text = await pywebview.api.translation_for(singleBox);
   if (!translationOpen) return;
-  if (!text) { translationOpen = false; button.textContent = "Couldn't translate. Click to try again."; return; }
+  if (!text) { translationOpen = false; button.textContent = "Couldn't translate. Hover to try again."; return; }
   button.textContent = text;
+  button.classList.add("shown");
 }
 
 function boxLabel(number) {
@@ -1317,18 +1529,51 @@ async function loadHistory() {
   renderHistory();
   if (state) renderChat();
 }
+function dayLabel(seconds) {
+  const day = new Date(seconds * 1000), today = new Date();
+  if (day.toDateString() === today.toDateString()) return "Today";
+  const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
+  if (day.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return day.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+}
+function clock(seconds) {
+  const m = Math.floor(seconds / 60), s = Math.floor(seconds % 60);
+  return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+}
+// Anime lines are labelled by their place in the episode, game boxes by the time they were read.
+function capLabel(item) {
+  if (item.source === "anime") return `${item.episode ? `ep ${item.episode} · ` : ""}${clock(item.start || 0)}`;
+  return new Date(item.time * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+}
+function lineMeta(result) {
+  if (result.source === "anime") return [result.show, result.episode ? `episode ${result.episode}` : "", result.start != null ? clock(result.start) : ""].filter(Boolean).join(" · ");
+  return "";
+}
 function renderHistory() {
   const list = $("history");
   list.innerHTML = "";
+  if (!historyItems.length) {
+    list.innerHTML = `<div class="empty-list">${mode === "anime" ? "Press Save line while you watch in Seanime, and lines collect here." : "Press Read Screen while you play, and boxes collect here."}</div>`;
+    return;
+  }
+  let lastDay = null;
   for (const item of historyItems) {
+    const day = dayLabel(item.time);
+    if (day !== lastDay) {
+      const heading = document.createElement("div");
+      heading.className = "day";
+      heading.textContent = lastDay = day;
+      list.append(heading);
+    }
     const row = document.createElement("div");
-    row.className = "cap";
-    row.innerHTML = `<img src="${item.picture}" alt=""><div lang="ja">${esc(item.sentence)}</div>
-      <button class="remove" title="Delete this capture" aria-label="Delete this capture">×</button>`;
+    row.className = "cap" + (state && state.file === item.file ? " on" : "");
+    row.dataset.file = item.file;
+    row.innerHTML = `<img src="${item.picture}" alt=""><div class="cap-text"><b>${esc(capLabel(item))}</b><span lang="ja">${esc(item.sentence)}</span></div>
+      <button class="remove" title="Delete this line" aria-label="Delete this line">×</button>`;
     row.onclick = async () => {
       const result = await pywebview.api.open_capture(item.file);
       freshRead = true;
-      show(result);
+      show({ ...result, file: result.file || item.file });
     };
     row.querySelector(".remove").onclick = async event => {
       event.stopPropagation();
@@ -1396,7 +1641,6 @@ $("chatInput").addEventListener("keydown", event => { if (event.key === "Enter")
 $("aiSettingsBtn").onclick = openAiSettings;
 $("aiClose").onclick = () => $("aiSettings").classList.remove("open");
 $("aiSave").onclick = saveAiSettings;
-$("translation").onclick = toggleTranslation;
 $("editBtn").onclick = () => setEditOpen(!$("editBody").classList.contains("open"));
 $("popup").addEventListener("mouseenter", () => { clearTimeout(hideTimer); clearTimeout(openTimer); });
 $("popup").addEventListener("mouseleave", () => { if (!pinned) scheduleHide(); });
@@ -1407,7 +1651,10 @@ document.addEventListener("click", () => {
 });
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
-  if ($("glossary").classList.contains("open")) closeGlossary(); else closePopup();
+  if ($("glossary").classList.contains("open")) closeGlossary();
+  else if ($("askPanel").classList.contains("open")) $("askPanel").classList.remove("open");
+  else if ($("exampleBox").classList.contains("open")) $("exampleBox").classList.remove("open");
+  else closePopup();
 });
 
 // ----- Modes and anime -----
@@ -1426,16 +1673,34 @@ function setMode(next) {
   try { localStorage.setItem("mode", mode); } catch (e) {}
   document.body.classList.toggle("anime", mode === "anime");
   document.body.classList.toggle("game", mode === "game");
-  $("modeTitle").textContent = mode === "anime" ? "Anime Miner" : "New 2DS XL Game Miner";
-  $("search").placeholder = mode === "anime" ? "Search saved lines" : "Search captures";
-  $("home").classList.remove("open");
+  $("listTitle").textContent = mode === "anime" ? "Saved lines" : "Read boxes";
   clearLine();
   loadHistory();
   refreshAnime();
 }
-function openHome() {
-  $("home").classList.add("open");
-  refreshAnime();
+let tab = "anime";
+function setTab(next) {
+  tab = next;
+  try { localStorage.setItem("tab", tab); } catch (e) {}
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  const mining = tab === "anime" || tab === "game";
+  $("minerView").hidden = !mining;
+  $("todayView").hidden = tab !== "today";
+  $("libraryView").hidden = tab !== "library";
+  $("ankiView").hidden = tab !== "anki";
+  if (mining) {
+    if (mode !== tab || !historyItems.length) setMode(tab);
+  } else {
+    ({ today: loadToday, library: loadLibrary, anki: loadAnki })[tab]();
+  }
+}
+// The 2DS's screen, about once a second while the Game tab is open.
+async function refreshLive() {
+  if (tab !== "game" || document.hidden) return;
+  const url = await pywebview.api.live_frame($("screen").value);
+  $("liveFrame").hidden = !url;
+  if (url) $("liveFrame").src = url; else $("liveFrame").removeAttribute("src");
+  $("liveNone").hidden = !!url;
 }
 function seanimeLabel(a) {
   if (!a.bridge) return ["Seanime: port 8770 busy", "bad"];
@@ -1449,8 +1714,7 @@ async function refreshAnime() {
   animeInfo = await pywebview.api.anime_status();
   const [label, kind] = seanimeLabel(animeInfo);
   $("seanimePill").textContent = label;
-  $("seanimePill").className = "pill anime-only " + kind;
-  $("animeModeStatus").textContent = animeInfo.connected ? `Seanime is playing ${animeInfo.show || "an episode"}` : "";
+  $("seanimePill").className = "pill " + kind;
   if ($("animeSettings").classList.contains("open")) renderAnimeInfo();
 }
 function renderAnimeInfo() {
@@ -1517,11 +1781,12 @@ async function playClip() {
 window.lineSaved = result => {
   say(result.error || `Saved: ${result.sentence}${result.audio ? "" : " (no audio)"}`);
   if (mode === "anime" && !result.error) loadHistory();
+  if (tab === "today" && !result.error) loadToday();
 };
 
-$("homeBtn").onclick = openHome;
-$("pickGame").onclick = () => setMode("game");
-$("pickAnime").onclick = () => setMode("anime");
+document.querySelectorAll("#tabs button").forEach(b => { b.onclick = () => setTab(b.dataset.tab); });
+$("askBtn").onclick = () => $("askPanel").classList.toggle("open");
+$("askClose").onclick = () => $("askPanel").classList.remove("open");
 $("saveLineBtn").onclick = async () => {
   $("saveLineBtn").disabled = true;
   say("Saving…");
@@ -1547,8 +1812,173 @@ async function shiftLine(step) {
 }
 $("lineBefore").onclick = () => shiftLine(-1);
 $("lineAfter").onclick = () => shiftLine(1);
-$("translation").addEventListener("mouseenter", () => { if (state && state.english) $("translation").textContent = state.english; });
-$("translation").addEventListener("mouseleave", () => { if (state && state.english) resetTranslation(); });
+// Both miners show the translation while the pointer is over it: the show's English, or a machine translation.
+$("translation").addEventListener("mouseenter", () => {
+  if (!state || !state.sentence) return;
+  if (state.english) { $("translation").textContent = state.english; $("translation").classList.add("shown"); }
+  else if (!translationOpen) toggleTranslation();
+});
+$("translation").addEventListener("mouseleave", resetTranslation);
+
+
+// ----- Today, Library and Anki -----
+
+const DISCORD_LOGO = '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>';
+const SOURCE_COLOR = { anime: "#fe286b", game: "#f0b64a" };
+
+// Opens a saved line in its miner, from Today or a show's page.
+async function openLine(kind, file) {
+  setTab(kind);
+  const result = await pywebview.api.open_capture(file);
+  freshRead = true;
+  show({ ...result, file: result.file || file });
+}
+
+function ankiTodayPanel(stats) {
+  if (!stats || !stats.connected) return `<div class="panel-h"><b>Anki today</b></div><div class="hub-empty">Open Anki to see your numbers.</div>`;
+  const total = Math.max(stats.cards, 1);
+  return `<div class="panel-h"><b>Anki today</b></div>
+    <div class="ringrow"><div class="ring" style="background:var(--accent)"><span><b>${stats.reviewed}</b>reviewed</span></div>
+      <div class="kv" style="flex:1"><span>Due now</span><span>${stats.due}</span><span>Added this week</span><span>${stats.addedWeek}</span><span>Leeches</span><span style="color:var(--red)">${stats.leeches}</span></div></div>
+    <div class="split"><i style="width:${stats.mature / total * 100}%;background:var(--green)"></i><i style="width:${stats.young / total * 100}%;background:var(--accent)"></i><i style="width:${stats.new / total * 100}%;background:var(--muted)"></i></div>
+    <div class="legend"><span><i style="background:var(--green)"></i>${stats.mature} mature</span><span><i style="background:var(--accent)"></i>${stats.young} young</span><span><i style="background:var(--muted)"></i>${stats.new} new</span></div>`;
+}
+
+async function loadToday() {
+  const data = await pywebview.api.today();
+  $("todayDate").textContent = data.date;
+  $("todayAnki").innerHTML = ankiTodayPanel(data.stats);
+  $("learnNext").innerHTML = data.learnNext.length
+    ? data.learnNext.map(w => `<span class="wchip" lang="ja" title="${esc(w.reading ? w.reading + " · " : "")}${esc(w.meaning)}">${esc(w.word)}<small>×${w.count}</small></span>`).join("")
+    : `<span class="hub-empty">Save more lines and the words you keep meeting show up here.</span>`;
+  const list = $("todaySessions");
+  if (!data.sessions.length) {
+    list.innerHTML = `<div class="hub-empty">Nothing mined yet today. Save a line in the Anime tab, or read a box in the Game tab.</div>`;
+    return;
+  }
+  list.innerHTML = data.sessions.map((s, i) => `<div class="sess"><span class="node" style="background:${SOURCE_COLOR[s.kind]}"></span>
+    <div class="hd"><b>${esc(s.title)}</b><span class="pill">${esc(s.sub)}</span><span class="when">${s.when}</span></div>
+    <div class="strip">${s.clips.map(c => `<button class="clip ${s.kind}" data-kind="${s.kind}" data-file="${esc(c.file)}"><img src="${c.picture || ""}" alt=""><div class="tx" lang="ja">${esc(c.sentence)}</div></button>`).join("")}
+      ${s.words.length ? `<div class="chips" style="max-width:260px">${s.words.map(w => `<span class="wchip" lang="ja">${esc(w)}<small>card added</small></span>`).join("")}</div>` : ""}</div></div>`).join("");
+  list.querySelectorAll(".clip").forEach(b => { b.onclick = () => openLine(b.dataset.kind, b.dataset.file); });
+}
+
+let shelfTiles = [], shelfFilter = "all";
+function tileArt(t) {
+  if (t.kind === "discord") return `<div class="art" style="background:#5865f2">${DISCORD_LOGO}</div>`;
+  if (t.kind === "yomitan") return `<div class="art" style="background:linear-gradient(135deg,#0d1b2a,#2a1240)"><img class="logo-img" src="logos/yomitan.png" alt=""></div>`;
+  const badge = t.kind === "anime" ? `<span class="badge" style="background:${t.color || SOURCE_COLOR.anime}">ANIME</span>` : `<span class="badge" style="background:${SOURCE_COLOR.game}">GAME</span>`;
+  const art = t.cover ? `<img src="${t.cover}" alt="">` : `<span style="font-size:42px;color:var(--muted)">${t.kind === "game" ? "◆" : "▶"}</span>`;
+  return `<div class="art">${art}${badge}${t.playing ? `<span class="live"><span class="dot"></span>Playing</span>` : ""}</div>`;
+}
+function tileText(t) {
+  const cards = `${t.cards} card${t.cards === 1 ? "" : "s"}`;
+  if (t.kind === "anime") return [t.episode ? `Episode ${t.episode}${t.episodes ? ` of ${t.episodes}` : ""}` : "", cards].filter(Boolean).join(" · ");
+  if (t.kind === "game") return `${t.platform} · ${cards}`;
+  if (t.kind === "discord") return `YomiCord · ${cards}`;
+  return cards;
+}
+function renderShelf() {
+  const shown = shelfTiles.filter(t => shelfFilter === "all" || t.kind === shelfFilter || (shelfFilter === "other" && (t.kind === "discord" || t.kind === "yomitan")));
+  $("shelf").innerHTML = shown.map((t, i) => `<button class="tile ${t.kind === "anime" || t.kind === "game" ? "" : "static"}" data-i="${shelfTiles.indexOf(t)}">
+    ${tileArt(t)}<div class="t">${esc(t.title)}</div><div class="s">${esc(tileText(t))}</div></button>`).join("") || `<div class="hub-empty">Nothing here yet.</div>`;
+  $("shelf").querySelectorAll(".tile:not(.static)").forEach(b => { b.onclick = () => openPage(shelfTiles[b.dataset.i]); });
+}
+async function loadLibrary() {
+  $("libraryPage").hidden = true;
+  $("libraryShelf").hidden = false;
+  const data = await pywebview.api.library_items();
+  shelfTiles = data.tiles;
+  renderShelf();
+}
+async function openPage(tile) {
+  $("libraryShelf").hidden = true;
+  const box = $("libraryPage");
+  box.hidden = false;
+  box.innerHTML = `<div class="hub-loading">Loading ${esc(tile.title)}…</div>`;
+  const page = await pywebview.api.library_page(tile.kind, tile.key);
+  if (page.error) { box.innerHTML = `<button class="back" id="pageBack">← Library</button><div class="hub-empty">${esc(page.error)}</div>`; $("pageBack").onclick = loadLibrary; return; }
+  const color = page.color || SOURCE_COLOR[page.kind];
+  box.innerHTML = `<div class="page-head">${page.banner ? `<img class="bn ${page.kind === "game" ? "game" : ""}" src="${page.banner}" alt="">` : ""}
+      <button class="back" id="pageBack">← Library</button>
+      <div class="in">${page.cover ? `<img class="cv" src="${page.cover}" alt="">` : ""}<div>
+        <div class="kind" style="color:${color}">${page.kind === "anime" ? "ANIME" : "GAME"}</div>
+        <h3>${esc(page.title)}</h3>${page.native ? `<div class="jp" lang="ja">${esc(page.native)}</div>` : ""}<div class="meta">${esc(page.meta)}</div></div></div></div>
+    <div class="page-body"><div>
+      ${page.groups.length ? page.groups.map(g => `<div class="group"><div class="group-h">${esc(g.label)} · ${g.lines.length} line${g.lines.length === 1 ? "" : "s"}</div>
+        <div class="strip">${g.lines.map(l => `<button class="clip ${page.kind}" data-file="${esc(l.file)}"><img src="${l.picture || ""}" alt=""><div class="tx" lang="ja"><b style="font-weight:600;color:var(--muted);font-size:12px">${esc(l.label)}</b> ${esc(l.sentence)}</div></button>`).join("")}</div></div>`).join("")
+        : `<div class="hub-empty">No saved lines from ${esc(page.title)} yet. Its ${page.cardCount} cards were made before, or in another app.</div>`}
+    </div><div class="panel"><div class="panel-h"><b>Words from ${page.kind === "anime" ? "this show" : "this game"}</b><small>${page.cardCount} cards</small></div>
+      <div class="wl">${page.words.map(w => `<div class="r"><span><b lang="ja">${esc(w.word)}</b><span class="mean">${esc(w.reading ? w.reading + " · " : "")}${esc(w.meaning)}</span></span><span class="st">${esc(w.state)}</span></div>`).join("") || `<div class="hub-empty">No cards yet.</div>`}</div></div></div>`;
+  box.style.setProperty("--show", color);
+  $("pageBack").onclick = loadLibrary;
+  box.querySelectorAll(".clip").forEach(b => { b.onclick = () => openLine(page.kind, b.dataset.file); });
+}
+
+async function loadAnki() {
+  $("cardPreview").innerHTML = $("leeches").innerHTML = `<div class="hub-loading">Asking Anki…</div>`;
+  const data = await pywebview.api.anki_page();
+  const s = data.stats;
+  if (!s || !s.connected) {
+    $("ankiNums").innerHTML = `<div class="hub-empty">Open Anki, then come back to this tab.</div>`;
+    $("ankiMaturity").innerHTML = $("ankiSources").innerHTML = $("leeches").innerHTML = $("cardPreview").innerHTML = "";
+    return;
+  }
+  const total = Math.max(s.cards, 1);
+  $("ankiNums").innerHTML = `<div><b>${s.cards}</b><span>word cards</span></div><div><b>${s.reviewed}</b><span>reviewed today</span></div><div><b style="color:var(--green)">${s.due}</b><span>due now</span></div>`;
+  $("ankiMaturity").innerHTML = `<div class="panel-h"><b>How well you know them</b></div>
+    <div class="split" style="height:12px;margin-top:0"><i style="width:${s.mature / total * 100}%;background:var(--green)"></i><i style="width:${s.young / total * 100}%;background:var(--accent)"></i><i style="width:${s.new / total * 100}%;background:var(--muted)"></i></div>
+    <div class="legend"><span><i style="background:var(--green)"></i>${s.mature} mature, 21+ days</span><span><i style="background:var(--accent)"></i>${s.young} young</span><span><i style="background:var(--muted)"></i>${s.new} new</span></div>`;
+  const most = Math.max(...data.sources.map(x => x.count), 1);
+  $("ankiSources").innerHTML = data.sources.map(x => `<div class="srcbar"><span>${esc(x.label)}</span><span class="b"><i style="width:${Math.max(x.count / most * 100, 1.5)}%;background:${x.color}"></i></span><span class="n">${x.count}</span></div>`).join("");
+  $("leechCount").textContent = `${s.leeches} cards you keep forgetting`;
+  $("leeches").innerHTML = data.leeches.map(l => `<div class="leech"><div class="top"><b lang="ja">${esc(l.word)}</b><span class="mu" lang="ja">${esc(l.reading)}</span><span class="lp">missed ${l.lapses}×</span></div>
+      <div class="mean">${esc(l.meaning)}</div>
+      <div class="acts"><button data-act="example" data-note="${l.note}">New example</button><button data-act="view" data-note="${l.note}">View in Anki</button></div></div>`).join("") || `<div class="hub-empty">No leeches. Nice.</div>`;
+  $("leeches").querySelectorAll("button").forEach(b => { b.onclick = () => b.dataset.act === "view" ? viewCard(b.dataset.note) : findExample(b.dataset.note); });
+  const p = data.preview;
+  $("cardPreview").innerHTML = p ? `<div class="minicard"><div class="pic">${p.picture ? `<img src="${p.picture}" alt="">` : ""}${p.source ? `<span class="pchip">${esc(p.source)}</span>` : ""}</div>
+      ${p.sentence ? `<div class="sent" lang="ja">${p.sentence}</div>` : ""}<div class="bd"><div class="w" lang="ja">${esc(p.word)}</div>${p.reading ? `<div class="rd" lang="ja">${esc(p.reading)}</div>` : ""}<div class="mn">${esc(p.meaning)}</div></div></div>`
+    : `<div class="hub-empty">No cards with a picture yet.</div>`;
+}
+
+async function findExample(note) {
+  const found = await pywebview.api.find_example(note);
+  if (found.error) { say(found.error); return; }
+  const body = $("exampleBody");
+  $("exampleTitle").textContent = `New example for ${found.word}`;
+  if (found.none) {
+    body.innerHTML = `<p class="hint">None of your saved lines use ${esc(found.word)} yet. When you save one that does, it can go on this card.</p>`;
+  } else {
+    body.innerHTML = `<div class="example-pick">${found.picture ? `<img src="${found.picture}" alt="">` : ""}<div class="tx" lang="ja">${esc(found.sentence)}</div>
+      <p class="hint">From ${esc(found.source)}. This replaces the card's sentence, picture, audio and translation.</p>
+      <div class="settings-actions"><button class="primary" id="exampleUse">Use this scene</button></div></div>`;
+    $("exampleUse").onclick = async () => {
+      const result = await pywebview.api.use_example(note, found.file);
+      $("exampleBox").classList.remove("open");
+      say(result.error || `${result.word} has a new example.`);
+    };
+  }
+  $("exampleBox").classList.add("open");
+}
+$("exampleClose").onclick = () => $("exampleBox").classList.remove("open");
+$("gameName").onclick = () => { $("gameInput").value = currentGame; $("gameBox").classList.add("open"); $("gameInput").focus(); };
+$("gameClose").onclick = () => $("gameBox").classList.remove("open");
+async function saveGame() {
+  const result = await pywebview.api.set_game($("gameInput").value);
+  if (result.error) { say(result.error); return; }
+  currentGame = result.game;
+  $("gameName").textContent = `${currentGame} ✎`;
+  $("gameBox").classList.remove("open");
+  say(`New boxes go under ${currentGame}.`);
+}
+$("gameSave").onclick = saveGame;
+$("gameInput").addEventListener("keydown", event => { if (event.key === "Enter") saveGame(); });
+$("shelfFilters").querySelectorAll("button").forEach(b => { b.onclick = () => {
+  shelfFilter = b.dataset.f;
+  $("shelfFilters").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  renderShelf();
+}; });
 
 window.demoRead = async path => show(await pywebview.api.read_file(path));
 window.demoPopup = () => {
@@ -1560,10 +1990,10 @@ window.addEventListener("pywebviewready", async () => {
   aiInfo = await pywebview.api.ai_status();
   await refreshStatus();
   let saved = null;
-  try { saved = localStorage.getItem("mode"); } catch (e) {}
-  setMode(saved === "anime" ? "anime" : "game");
-  openHome();
+  try { saved = localStorage.getItem("tab"); } catch (e) {}
+  setTab(["today", "library", "anime", "game", "anki"].includes(saved) ? saved : "anime");
   setInterval(refreshStatus, 2000);
+  setInterval(refreshLive, 1000);
   setInterval(refreshAnime, 2000);
   refreshUsage();
   setInterval(refreshUsage, USAGE_CHECK_EVERY);

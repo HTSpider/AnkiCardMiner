@@ -1,0 +1,18 @@
+<div class="acm acm-back" data-tags="{{Tags}}" data-deck="{{Deck}}" lang="ja">
+  {{#Image}}<div class="acm-shot">{{Image}}<span class="acm-chip acm-source"></span></div>{{/Image}}
+  {{#Source Sentence}}<div class="acm-sentence">{{^Image}}<span class="acm-chip acm-source"></span>{{/Image}}<div class="acm-sentence-text">{{Source Sentence}}</div></div>{{/Source Sentence}}
+  <div class="acm-body">
+    <div class="acm-head">
+      <div>
+        <div class="acm-word">{{Vocab (Front)}}</div>
+        <div class="acm-reading">{{Reading}}</div>
+      </div>
+      {{#Audio}}<div class="acm-plays">{{Audio}}</div>{{/Audio}}
+    </div>
+    <div class="acm-meaning" lang="en">{{Meaning (Back)}}</div>
+    {{#Translation}}<details class="acm-translation" lang="en"><summary>Tap to show the translation</summary><div>{{Translation}}</div></details>{{/Translation}}
+  </div>
+</div>
+<script>
+/* CARD_SCRIPT */
+</script>

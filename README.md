@@ -3,19 +3,26 @@
 Finds Japanese in what you play and watch, shows every word with its reading and meaning, tells you which
 words are already in Anki, and adds a card when you press Add.
 
-When it opens, pick a mode on the home screen. The **Home** button at the top left brings you back.
+The tabs along the top switch between its parts:
 
-- **New 2DS XL Game Miner** reads the text from Koto Battle on your console.
-- **Anime Miner** saves lines while you watch in Seanime, each with its picture, the voice saying it and the English subtitle.
+- **Today** shows what you mined today, your Anki numbers, and **Learn next**: words you keep meeting in your lines that have no card yet.
+- **Library** shows every show and game you've mined from, with covers from AniList and box art from IGDB, plus Discord and Yomitan.
+  Click a show or game for its page: its saved lines by episode or by day, and its words in Anki.
+- **Anime** saves lines while you watch in Seanime, each with its GIF, the voice saying it and the English subtitle.
+- **Game** reads the text from your New 2DS XL. The name under Read boxes is the game new boxes are filed under. Click it to change games.
+- **Anki** shows how your cards are doing, where they came from, and your leeches: cards you keep forgetting.
+  **New example** on a leech finds one of your saved lines with that word and puts its scene on the card.
+  The card preview shows a different card with a picture each time you open the tab.
 
-Each mode keeps its own list of saved lines.
+Each miner keeps its own list of lines on the left. Click one to open it on the right, with its words underneath.
+**Save line**, at the top right, works from any tab.
 
 ## How to run the New 2DS XL Game Miner
 
 1. Start NTR on the console with BootNTR Selector, then start the game.
 2. Open **Anki**.
-3. Double-click **Anki Card Miner** on your desktop, or **Start Anki Card Miner.bat** in `E:\AnkiCardMiner`, and pick **New 2DS XL Game Miner**. Keep 3DSnickerStream closed, because only one program can receive the video.
-4. The label next to **Screen** shows when the console is connected. When someone is talking in the game, press **Read Screen**.
+3. Double-click **Anki Card Miner** on your desktop, or **Start Anki Card Miner.bat** in `E:\AnkiCardMiner`, and open the **Game** tab. Keep 3DSnickerStream closed, because only one program can receive the video.
+4. The small screen at the top left shows the console live, with a label saying when it's connected. When someone is talking in the game, press **Read Screen** under it.
 
 If 3DSnickerStream is open, the app reads from its window instead. That only works for the top screen, with Layout on **Top only** and Filter on **Sharp**.
 
@@ -36,7 +43,7 @@ To keep it on your taskbar, open the app and right-click its taskbar button, the
 - **Not in the dictionary:** type your own reading and meaning in the pop-up to make a card anyway.
 - **Know** marks a word as known in this app only. It changes nothing in Anki.
 - **Mark as name** stops a character or place name being looked up as a dictionary word.
-- **Show translation** reveals an English translation of the sentence. Machine translation is often wrong on game text.
+- **Hover to see the translation** shows an English translation of the sentence while the pointer is over it. Machine translation is often wrong on game text.
 - **Ask about this line** sends your question to Claude, along with the line and the app's word guesses. Each box has its own conversation.
 - **Meanings in the word list** are chosen by Claude to fit this line. When that differs from the usual meaning, **Most common** appears below it. The chosen meaning goes on the card first. AI can be wrong, so check anything that looks odd. Turn this off in **AI settings**, where you can also choose a model.
 - **Grammar** (next to **Words** in the middle panel) lists a line's grammar points when you press **Find grammar**. Each shows whether it's in your decks, and **Add to Grammer** makes a card with the box's picture, sentence and translation. **Know** marks a point as known in this app only, and **new** hides anything known or in a deck. Each line is only asked about once.
@@ -47,7 +54,8 @@ To keep it on your taskbar, open the app and right-click its taskbar button, the
 - Letters with an **orange outline** are ones the app isn't sure about. **Click one to fix it:** you'll see the game's pixels, suggestions that make real words, and a kana chart. The app learns your choice straight away, and you can undo it.
 - **Wrong letter?** in a word's pop-up does the same for mistakes that weren't outlined.
 - **Typing a correction:** you can also press **Edit text**, change the text and press **Read this text**. If the number of letters stays the same, the app offers to learn them.
-- **Captures:** hover over one in the list on the right and press **×** to delete it.
+- **Deleting a line:** hover over it in the list on the left and press **×**.
+- **Ask Claude about this line** opens a panel on the right. Press Esc or × to close it.
 
 ## Anime Miner
 
@@ -59,13 +67,13 @@ To keep it on your taskbar, open the app and right-click its taskbar button, the
 
 ### Watching
 
-1. Open the app and pick **Anime Miner**. Put it beside Seanime so you can reach its **Save line** button.
+1. Open the app and the **Anime** tab. Put it beside Seanime so you can reach its **Save line** button.
 2. Play an episode saved on your PC in Seanime's own player.
 3. When you hear a line you want, click **Save line** in this app, or the 💾 button in Seanime's top bar. The video keeps playing.
    A message in Seanime and in the app says what was saved.
-4. Afterwards, click a saved line in the list on the right. It opens with a GIF of the line, from just before it's
+4. Afterwards, click a saved line in the list on the left. It opens with a GIF of the line, from just before it's
    said to just after, with the Japanese written on it. Its words and grammar show the same as a game line.
-   **Hover over the translation box** to see the English subtitle, and press **Play line** to hear it again.
+   **Hover to see the translation** shows the English subtitle, and press **Play line** to hear it again.
 5. Cards made from an anime line get that GIF, the show's recording of the line, and the English subtitle as
    the translation. To hear the word's own audio instead, or both, change **Audio on cards** in Anime settings. They're tagged with the show's name, such as `anime::Frieren`.
    HDR episodes are converted to normal colours, so pictures look the way the show does on screen.
@@ -91,6 +99,14 @@ If you add a file after the episode started, press **Look for subtitles again**.
 - **Japanese subtitles show as boxes in Seanime:** Seanime's player font has no Japanese letters. A Japanese font,
   `Noto Sans JP.otf`, is in Seanime's `assets` folder. In the player, open the settings gear, then **Subtitle Styles**,
   turn it on, and set **Font** to `Noto Sans JP.otf`. This only changes how Seanime shows subtitles. Saving lines works either way.
+
+## Covers for games
+
+Game box art comes from IGDB, which needs a free key from Twitch. It's already set up on this PC, stored in
+`user-data\settings.json` as `igdbClientId` and `igdbClientSecret`. To use a new secret, open that file in Notepad,
+replace the value after `igdbClientSecret`, and restart the app. Without a key, games show a plain tile.
+
+Anime covers come from AniList and need no key. Each cover is downloaded once, into `user-data\covers`.
 
 ## What it needs
 
@@ -128,6 +144,8 @@ Inside `user-data`:
 | `known.json` | Words you marked as known |
 | `settings.json` | Your settings, including your Jimaku key |
 | `subtitles` | Subtitles copied out of episodes or downloaded from Jimaku, so they're only fetched once |
+| `library.json`, `covers` | Show and game details and covers, so AniList and IGDB are only asked once |
+| `anki-layout-backup-*.json` | Earlier card layouts, saved each time a new one is applied |
 
 ## Backups
 
@@ -151,7 +169,7 @@ environment there and install `requirements.txt`. To restore personal data, use 
 The code is in `miner`. `app.py` is the program and `index.html` is its screen. `paths.py` says where
 everything lives. `capture.py` finds the dialogue box, `font_match.py` reads the letters, `words.py` splits
 the words using `data\jmdict.sqlite`, `anki.py` talks to AnkiConnect, `translate.py` translates sentences,
-`subtitles.py` finds and reads anime subtitles, `seanime.py` talks to the Seanime plugin and cuts pictures,
+`subtitles.py` finds and reads anime subtitles, `library.py` looks up shows on AniList and games on IGDB, `seanime.py` talks to the Seanime plugin and cuts pictures,
 GIFs and audio with ffmpeg, and `ntr.py` receives the console's video, following the protocol in the
 open-source Snickerstream viewer. `fonts` holds Noto Sans JP, under the SIL Open Font License, for the
 Japanese written on anime pictures.

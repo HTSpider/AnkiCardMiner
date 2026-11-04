@@ -9,3 +9,6 @@ user-data/
 
 # Built from seanime-plugin/anki-card-miner.js by seanime-plugin/build.py
 seanime-plugin/anki-card-miner.json
+
+# Made by miner/tools/apply_card_layout.py --preview, with your cards inside
+anki-card/preview.html

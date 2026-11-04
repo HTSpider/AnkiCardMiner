@@ -144,9 +144,10 @@ def build_note(deck, word, reading, senses, sentence, surface, picture_png, audi
             "Translation": translation,
         },
         "options": {"allowDuplicate": False, "duplicateScope": "deck"},
-        "tags": [tag],
+        "tags": tag if isinstance(tag, list) else [tag],
     }
-    prefix = "koto_battle" if tag == GAME_TAG else "anime"
+    first = tag[0] if isinstance(tag, list) else tag
+    prefix = "koto_battle" if first == GAME_TAG else "anime" if first.startswith("anime") else "game"
     stamp = hashlib.md5(picture_png).hexdigest()[:12]
     kind = "gif" if picture_png.startswith(b"GIF8") else "png"  # anime lines can bring a GIF instead
     note["picture"] = [{
