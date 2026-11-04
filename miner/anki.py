@@ -9,6 +9,7 @@ import urllib.request
 ANKI_URL = "http://127.0.0.1:8765"
 DECKS = ["Words ive found", "Grammer"]
 GRAMMAR_DECK = "Grammer"
+GAME_TAG = "koto-battle"
 NOTE_TYPE = "Japaneese"
 WORD_FIELD = "Vocab (Front)"
 AUDIO_URL = "https://assets.languagepod101.com/dictionary/japanese/audiomp3.php?kanji={kanji}&kana={kana}"
@@ -122,7 +123,15 @@ def meaning_html(senses):
     return f'<div style="text-align: left;"><ol>{items}</ol></div>'
 
 
-def build_note(deck, word, reading, senses, sentence, surface, picture_png, audio, translation=""):
+def show_tag(title):
+    """Anki tags can't hold spaces, so "Frieren: Beyond Journey's End" becomes anime::Frieren_Beyond_Journeys_End."""
+    name = re.sub(r"[^\w]+", "_", re.sub(r"['’]", "", title or "")).strip("_")
+    return f"anime::{name}" if name else "anime"
+
+
+def build_note(deck, word, reading, senses, sentence, surface, picture_png, audio, translation="", line_audio=None,
+               tag=GAME_TAG):
+    """line_audio is the show's own recording of the sentence. It plays before the word's audio."""
     highlighted = sentence.replace(surface, f"<b>{surface}</b>", 1) if surface else sentence
     note = {
         "deckName": deck,
@@ -135,19 +144,21 @@ def build_note(deck, word, reading, senses, sentence, surface, picture_png, audi
             "Translation": translation,
         },
         "options": {"allowDuplicate": False, "duplicateScope": "deck"},
-        "tags": ["koto-battle"],
+        "tags": [tag],
     }
+    prefix = "koto_battle" if tag == GAME_TAG else "anime"
     stamp = hashlib.md5(picture_png).hexdigest()[:12]
+    kind = "gif" if picture_png.startswith(b"GIF8") else "png"  # anime lines can bring a GIF instead
     note["picture"] = [{
         "data": base64.b64encode(picture_png).decode("ascii"),
-        "filename": f"koto_battle_{stamp}.png",
+        "filename": f"{prefix}_{stamp}.{kind}",
         "fields": ["Image"],
     }]
-    if audio:
-        audio_stamp = hashlib.md5(audio).hexdigest()[:12]
+    sounds = [sound for sound in (line_audio, audio) if sound]
+    if sounds:
         note["audio"] = [{
-            "data": base64.b64encode(audio).decode("ascii"),
-            "filename": f"koto_battle_{audio_stamp}.mp3",
+            "data": base64.b64encode(sound).decode("ascii"),
+            "filename": f"{prefix}_{hashlib.md5(sound).hexdigest()[:12]}.mp3",
             "fields": ["Audio"],
-        }]
+        } for sound in sounds]
     return note

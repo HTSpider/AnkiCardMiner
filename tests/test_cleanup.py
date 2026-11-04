@@ -1,4 +1,8 @@
 """Tests the cleanup features using copies of app data. Creates no Anki cards."""
+import sys
+from pathlib import Path as _Path
+sys.path.insert(0, str(_Path(__file__).resolve().parent.parent / "miner"))  # the program lives in miner
+import paths
 import shutil
 import tempfile
 import time
@@ -32,7 +36,7 @@ app.MEANINGS_FILE = temp / "meanings.json"
 app.CHOICES_FILE = temp / "choices.json"
 app.NAMES_FILE = temp / "names.json"
 app.FONT_FILE = temp / "font.npz"
-shutil.copy(HERE / "font.npz", app.FONT_FILE)
+shutil.copy(paths.USER_DATA / "font.npz", app.FONT_FILE)
 app.translate = lambda text: f"EN[{text}]"
 app.STABLE_WAIT = 0.01
 api = app.Api()

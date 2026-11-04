@@ -1,4 +1,7 @@
 """Runs step 1 on the test screenshots and on the live viewer window."""
+import sys
+from pathlib import Path as _Path
+sys.path.insert(0, str(_Path(__file__).resolve().parent.parent / "miner"))  # the program lives in miner
 from pathlib import Path
 
 from PIL import Image, ImageDraw

@@ -1,4 +1,4 @@
-"""The app: a window showing the game line, its words, and an Add button for Anki."""
+"""The app: a window showing a game or anime line, its words, and an Add button for Anki."""
 import base64
 import ctypes
 from ctypes import wintypes
@@ -17,28 +17,33 @@ from PIL import Image
 import ai
 import anki
 import backup
+import seanime
+import subtitles
 from capture import crop_game, find_dialogue_box, find_viewer_window, grab_window
 from font_match import closest_letters, load_font, match_one, read_area, read_text, save_font, tile_picture
 from ntr import BOTTOM, TOP, Stream, console_answers, send_start
 from translate import translate
+from paths import CODE, USER_DATA
 from windows_shell import APP_ID, ICON_FILE, set_window_identity
 from words import PUNCTUATION, Dictionary, analyse, split_sentence, with_kanji
 
-HERE = Path(__file__).parent
-APP_TITLE = "Japanese Game Miner"
-DEMO_TITLE = "Japanese Game Miner Demo"
-CAPTURES = HERE / "captures"
+HERE = CODE
+APP_TITLE = "Anki Card Miner"
+DEMO_TITLE = "Anki Card Miner Demo"
+CAPTURES = USER_DATA / "captures"
 HISTORY_FILE = CAPTURES / "history.json"
-KNOWN_FILE = HERE / "known.json"
-NAMES_FILE = HERE / "names.json"
-CHOICES_FILE = HERE / "choices.json"
-NOTES_FILE = HERE / "notes.json"
-SETTINGS_FILE = HERE / "settings.json"
-MEANINGS_FILE = HERE / "meanings.json"
-CHATS_FILE = HERE / "chats.json"
-GRAMMAR_FILE = HERE / "grammar.json"
-BACKUPS = HERE / "backups"
-FONT_FILE = HERE / "font.npz"
+KNOWN_FILE = USER_DATA / "known.json"
+NAMES_FILE = USER_DATA / "names.json"
+CHOICES_FILE = USER_DATA / "choices.json"
+NOTES_FILE = USER_DATA / "notes.json"
+SETTINGS_FILE = USER_DATA / "settings.json"
+MEANINGS_FILE = USER_DATA / "meanings.json"
+CHATS_FILE = USER_DATA / "chats.json"
+GRAMMAR_FILE = USER_DATA / "grammar.json"
+BACKUPS = USER_DATA / "backups"
+SUBTITLE_CACHE = USER_DATA / "subtitles"
+CARD_AUDIO = ("line", "word", "both")  # what an anime card plays: the show's line, the word, or both
+FONT_FILE = USER_DATA / "font.npz"
 UNSURE_ABOVE = 0.02  # letters scoring worse than this are highlighted for checking
 AREA_CHECK_FROM = 25  # a dragged area with at least this many letters...
 AREA_CHECK_ROWS = 4  # ...or this many rows...
@@ -95,7 +100,7 @@ class Api:
     """Everything the screen can ask for. Each method is called from index.html."""
 
     def __init__(self):
-        CAPTURES.mkdir(exist_ok=True)
+        CAPTURES.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
         self.dictionary = Dictionary()
         self.deck = anki.Deck()
@@ -122,14 +127,23 @@ class Api:
         self.grammar = read_json(GRAMMAR_FILE, {})
         self.account = None
         self.picked_spellings = {}  # kana -> the kanji the AI chose for the line on screen
+        self._window = None
+        self._bridge = seanime.Bridge(self.save_anime_line)
+        self._bridge_working = False
+        self._subtitles = {}  # episode path -> what subtitles.find returned
+        self._subtitle_lock = threading.Lock()
+        self._finding = None
 
     # ----- Backup -----
 
     def backup_today(self):
         """Makes today's backup if there isn't one yet."""
-        files = [FONT_FILE, NAMES_FILE, CHOICES_FILE, NOTES_FILE, KNOWN_FILE, MEANINGS_FILE, CHATS_FILE, GRAMMAR_FILE]
+        files = [FONT_FILE, NAMES_FILE, CHOICES_FILE, NOTES_FILE, KNOWN_FILE, MEANINGS_FILE, CHATS_FILE, GRAMMAR_FILE,
+                 SETTINGS_FILE]
         with self.lock:
-            return backup.make_backup(HERE, BACKUPS, files, CAPTURES)
+            media = {name for item in self.history if item.get("source") == "anime"
+                     for name in (item["file"], item.get("gif"), item.get("audio")) if name}
+            return backup.make_backup(USER_DATA, BACKUPS, files, CAPTURES, media=media)
 
     # ----- Connection -----
 
@@ -375,6 +389,7 @@ class Api:
             result["picture"] = data_url(self.current["picture"])
             image = self.current.get("image")
             result["canArea"] = image is not None and can_read_area(image)
+            self._anime_parts(result)
         return result
 
     def _unsure_letters(self):
@@ -622,6 +637,8 @@ class Api:
     def translation_for(self, box=None):
         """Translates the box on screen, or everything if no single box is showing."""
         with self.lock:
+            if self.current and self.current.get("english"):
+                return self.current["english"]  # the show's own subtitle beats a machine translation
             _, words = self._box_part(box)
         return self.translation(words)
 
@@ -972,10 +989,14 @@ class Api:
             picture = own_picture or picture
             # A card only shows the box its word came from, not the whole joined sentence.
             sentence, box_words = self._box_part(box)
+            english = self.current.get("english")
+            line_audio, with_audio = self._card_audio(with_audio)
+            picture = self._line_gif() or picture  # a moving picture of the line beats a still
+            tag = anki.show_tag(self.current.get("show")) if self.current.get("source") == "anime" else anki.GAME_TAG
         audio = self._audio_for(option) if with_audio else None
-        translation = self.translation(box_words)
+        translation = english or self.translation(box_words)
         note = anki.build_note(deck, option["word"], option["reading"], option["senses"], sentence,
-                               option["surface"], picture, audio, translation or "")
+                               option["surface"], picture, audio, translation or "", line_audio, tag)
         try:
             note_id = anki.ask("addNote", note=note)
         except OSError:
@@ -1005,15 +1026,220 @@ class Api:
             self.deck_refreshed = time.time()
             return {**self.status(), "refreshed": refreshed}
 
+    # ----- Anime from Seanime -----
+
+    def start_seanime(self):
+        """Listens for the Seanime plugin while the app is open."""
+        self._bridge_working = self._bridge.start()
+        threading.Thread(target=self._watch_episodes, daemon=True).start()
+
+    def _watch_episodes(self):
+        """Looks for an episode's subtitles as soon as it starts, so saving a line is quick."""
+        while True:
+            playing = self._bridge.now_playing()
+            if playing and playing.get("path") and playing["path"] not in self._subtitles:
+                self._subtitles_for(playing)
+            time.sleep(1)
+
+    def _subtitles_for(self, playing):
+        path = playing["path"]
+        with self._subtitle_lock:
+            if path not in self._subtitles:
+                self._finding = path
+                try:
+                    self._subtitles[path] = subtitles.find(path, SUBTITLE_CACHE, playing.get("mediaId"),
+                                                           playing.get("episode"), self.settings.get("jimakuKey", ""))
+                finally:
+                    self._finding = None
+            return self._subtitles[path]
+
+    def anime_status(self):
+        playing = self._bridge.now_playing()
+        found = self._subtitles.get(playing.get("path")) if playing else None
+        return {
+            "bridge": self._bridge_working,
+            "connected": playing is not None,
+            "show": playing.get("title") if playing else None,
+            "episode": playing.get("episode") if playing else None,
+            "file": bool(playing and playing.get("path")),
+            "finding": bool(playing and self._finding == playing.get("path")),
+            "japaneseFrom": found and found["japaneseFrom"],
+            "englishFrom": found and found["englishFrom"],
+            "jimakuProblem": bool(found and found.get("jimakuProblem")),
+            "jimakuKey": bool(self.settings.get("jimakuKey")),
+            "offset": self.settings.get("subtitleOffset", 0),
+            "cardAudio": self.settings.get("cardAudio", "line"),
+        }
+
+    def save_anime_settings(self, jimaku_key, offset, card_audio="line"):
+        """jimaku_key is None to keep the saved one."""
+        with self.lock:
+            self.settings["subtitleOffset"] = float(offset or 0)
+            self.settings["cardAudio"] = card_audio if card_audio in CARD_AUDIO else "line"
+            if jimaku_key is not None and jimaku_key.strip() != self.settings.get("jimakuKey", ""):
+                self.settings["jimakuKey"] = jimaku_key.strip()
+                # Look again for episodes that had no Japanese before there was a key.
+                self._subtitles = {path: found for path, found in self._subtitles.items() if found["japanese"]}
+            write_json(SETTINGS_FILE, self.settings)
+        return self.anime_status()
+
+    def find_subtitles_again(self):
+        """For when a subtitle file was added after the episode started."""
+        playing = self._bridge.now_playing()
+        if playing and playing.get("path"):
+            self._subtitles.pop(playing["path"], None)
+        return self.anime_status()
+
+    def save_anime_line(self):
+        """A Save line button was pressed, here or in Seanime. Saves the line without pausing anything."""
+        try:
+            result = self._save_anime_line()
+        except Exception as problem:  # a failed save must never take the listener down with it
+            result = {"error": f"Couldn't save the line: {problem}"}
+        self._bridge.tell(result.get("error") or f"Saved: {result['sentence']}")
+        if self._window:
+            self._window.evaluate_js(f"window.lineSaved && window.lineSaved({json.dumps(result)})")
+        return result
+
+    def _save_anime_line(self):
+        playing = self._bridge.now_playing()
+        if not playing:
+            return {"error": "Seanime isn't playing anything, or its Anki Card Miner plugin is off."}
+        path = playing.get("path")
+        if not path or not Path(path).exists():
+            return {"error": "Only episodes saved on this PC can be mined. This one is streaming."}
+        found = self._subtitles_for(playing)
+        if not found["japanese"]:
+            return {"error": "No Japanese subtitles found for this episode. See Anime settings."}
+        offset = float(self.settings.get("subtitleOffset", 0))
+        cue = subtitles.line_at(found["japanese"], playing["currentTime"] - offset)
+        if not cue:
+            return {"error": "Nobody is talking right now, so there's no line to save."}
+        start = cue["start"] + offset
+        with self.lock:
+            for item in self.history[:5]:
+                if item.get("video") == path and abs(item.get("start", -1) - start) < 0.01:
+                    return {"error": f"Already saved: {cue['text'].replace(chr(10), '')}"}
+        episode = {"show": playing.get("title"), "episode": playing.get("episode"), "mediaId": playing.get("mediaId")}
+        item = self._cut_line(path, found, cue, offset, episode)
+        if "error" in item:
+            return item
+        with self.lock:
+            self.history.insert(0, item)
+            write_json(HISTORY_FILE, self.history)
+        return {"sentence": item["sentence"], "audio": item["audio"] is not None, "english": bool(item["english"])}
+
+    def _cut_line(self, path, found, cue, offset, episode):
+        """Cuts the picture, GIF and audio for one subtitle line, and returns its history entry."""
+        start, end = cue["start"] + offset, cue["end"] + offset
+        lines = found["japanese"]
+        at = lines.index(cue)
+        previous_end = lines[at - 1]["end"] + offset if at > 0 else None
+        next_start = lines[at + 1]["start"] + offset if at + 1 < len(lines) else None
+        clip_start, clip_end = seanime.clip_span(start, end, previous_end, next_start)
+        sentence = cue["text"].replace("\n", "")
+        name = time.strftime("%Y%m%d_%H%M%S") + f"_{int(time.time() * 1000) % 1000:03}"
+        picture, gif, audio = CAPTURES / f"{name}.png", CAPTURES / f"{name}.gif", CAPTURES / f"{name}.mp3"
+        # All three read the same file, so run them side by side.
+        cuts = [threading.Thread(target=seanime.cut_audio, args=(path, clip_start, clip_end, audio)),
+                threading.Thread(target=seanime.cut_gif, args=(path, clip_start, clip_end, gif, cue["text"]))]
+        for cut in cuts:
+            cut.start()
+        has_picture = seanime.cut_picture(path, (start + end) / 2, picture, cue["text"])
+        for cut in cuts:
+            cut.join()
+        if not has_picture:
+            audio.unlink(missing_ok=True)
+            gif.unlink(missing_ok=True)
+            return {"error": "Couldn't take a picture from the episode. Is ffmpeg installed?"}
+        return {"file": picture.name, "sentence": sentence, "speaker": None, "plain": cue["text"], "time": time.time(),
+                "box_starts": [0], "box_files": [picture.name], "source": "anime",
+                "english": subtitles.lines_between(found["english"], start, end),
+                "audio": audio.name if audio.exists() else None, "gif": gif.name if gif.exists() else None,
+                **episode, "video": path, "start": start, "offset": offset}
+
+    def shift_anime_line(self, name, step):
+        """Swaps a saved line for the one before (step -1) or after (step 1), for when Save line was pressed a moment off."""
+        with self.lock:
+            item = next((h for h in self.history if h["file"] == name), None)
+        if not item or item.get("source") != "anime":
+            return {"error": "That line is gone."}
+        path = item.get("video")
+        if not path or not Path(path).exists():
+            return {"error": "The episode file has moved or been deleted, so its other lines can't be cut."}
+        found = self._subtitles_for({"path": path, "mediaId": item.get("mediaId"), "episode": item.get("episode")})
+        lines = found["japanese"]
+        if not lines:
+            return {"error": "No Japanese subtitles found for this episode any more."}
+        # Lines saved before the timing was kept with them use today's setting.
+        offset = item.get("offset", float(self.settings.get("subtitleOffset", 0)))
+        at = min(range(len(lines)), key=lambda n: abs(lines[n]["start"] + offset - item.get("start", 0)))
+        if not 0 <= at + step < len(lines):
+            return {"error": "That's the first line of the episode." if step < 0 else "That's the last line of the episode."}
+        episode = {"show": item.get("show"), "episode": item.get("episode"), "mediaId": item.get("mediaId")}
+        new = self._cut_line(path, found, lines[at + step], offset, episode)
+        if "error" in new:
+            return new
+        with self.lock:
+            if item in self.history:
+                self.history[self.history.index(item)] = new
+            else:
+                self.history.insert(0, new)
+            write_json(HISTORY_FILE, self.history)
+            for file in filter(None, {item["file"], item.get("gif"), item.get("audio")}):
+                (CAPTURES / file).unlink(missing_ok=True)
+        return self.open_capture(new["file"])
+
+    def _anime_parts(self, result):
+        """Adds what only anime lines have: the English subtitle and the spoken line."""
+        if self.current and self.current.get("source") == "anime":
+            result.update({"source": "anime", "english": self.current.get("english", ""), "file": self.current.get("file"),
+                           "hasLineAudio": bool(self.current.get("audio")), "show": self.current.get("show")})
+            # The screen plays the GIF and the audio together once, then shows the still again.
+            gif, audio = self._line_gif(), self._line_audio()
+            result["gif"] = "data:image/gif;base64," + base64.b64encode(gif).decode("ascii") if gif else None
+            result["lineAudio"] = "data:audio/mpeg;base64," + base64.b64encode(audio).decode("ascii") if audio else None
+        return result
+
+    def _card_audio(self, with_word):
+        """Which recordings a card gets: (the show's line or None, whether to fetch the word's audio).
+
+        Game cards always get just the word. Anime cards follow the choice in Anime settings.
+        """
+        if not self.current or self.current.get("source") != "anime":
+            return None, with_word
+        choice = self.settings.get("cardAudio", "line")
+        line = self._line_audio() if choice in ("line", "both") else None
+        return line, with_word and choice in ("word", "both")
+
+    def _line_gif(self):
+        name = self.current.get("gif") if self.current else None
+        path = CAPTURES / name if name else None
+        return path.read_bytes() if path and path.exists() else None
+
+    def _line_audio(self):
+        name = self.current.get("audio") if self.current else None
+        path = CAPTURES / name if name else None
+        return path.read_bytes() if path and path.exists() else None
+
+    def play_line(self):
+        with self.lock:
+            audio = self._line_audio()
+        if not audio:
+            return {"error": "This line has no audio clip."}
+        return {"url": "data:audio/mpeg;base64," + base64.b64encode(audio).decode("ascii")}
+
     # ----- History -----
 
-    def get_history(self, query=""):
-        """The newest captures, or those matching a search. All of them are searched."""
+    def get_history(self, query="", source="game"):
+        """The newest captures from the game or from anime, or those matching a search. All of them are searched."""
         with self.lock:
             query = "".join(query.split())
             items = []
             for item in self.history:
-                if query and query not in item["sentence"]:
+                if item.get("source", "game") != source:
+                    continue
+                if query and query not in item["sentence"] and query not in item.get("english", ""):
                     continue
                 path = CAPTURES / item["file"]
                 if path.exists():
@@ -1028,7 +1254,7 @@ class Api:
             if item is None:
                 return False
             self.history.remove(item)
-            for file in {item["file"], *item.get("box_files", [])}:
+            for file in {item["file"], *item.get("box_files", []), *filter(None, [item.get("audio"), item.get("gif")])}:
                 (CAPTURES / file).unlink(missing_ok=True)
             write_json(HISTORY_FILE, self.history)
             # A chat goes with its capture, unless another capture has that same text.
@@ -1101,6 +1327,23 @@ class Api:
                 lines = [[letter for letter in item["sentence"]]]
                 if item.get("speaker"):
                     lines.insert(0, [letter for letter in item["speaker"]])
+            if item.get("source") == "anime":
+                # Lines saved before readings like 復讐(ふくしゅう) were removed get tidied here.
+                lines = [[letter if letter.strip() else None for letter in line]
+                         for line in subtitles.tidy(item.get("plain") or item["sentence"]).split("\n")]
+                # Subtitle text is exact, so there are no letters to check against the picture.
+                self.current = {"picture": picture, "file": name, "tiles": [], "lines": lines, "image": None,
+                                "box_starts": [0], "box_pictures": [picture], "box_files": [name], "source": "anime",
+                                "english": item.get("english", ""), "audio": item.get("audio"), "show": item.get("show"),
+                                "gif": item.get("gif")}
+                self.pending = []
+                result = self._analyse(lines, [])
+                if item["sentence"] != result["sentence"]:
+                    item.update({"sentence": result["sentence"], "plain": result["plain"]})
+                    write_json(HISTORY_FILE, self.history)
+                result["picture"] = data_url(picture)
+                result["canArea"] = False
+                return self._anime_parts(result)
             if "box_starts" not in item:
                 item["box_starts"] = self._guess_box_starts(image, lines)
                 write_json(HISTORY_FILE, self.history)
@@ -1171,13 +1414,15 @@ def main():
     use_own_taskbar_identity()
     api = Api()
     title = DEMO_TITLE if demo else APP_TITLE
-    window = webview.create_window(title, str(HERE / "index.html"), js_api=api, width=1280, height=860, background_color="#0d0f14")
+    window = webview.create_window(title, str(HERE / "index.html"), js_api=api, width=1440, height=880, background_color="#0d0f14")
+    api._window = window
     if demo:
         webview.start(run_demo, (window, sys.argv[2], sys.argv[3]))
         shutil.rmtree(CAPTURES, ignore_errors=True)
     else:
         threading.Thread(target=api.backup_today, daemon=True).start()
         api.start_auto_connect()
+        api.start_seanime()
         webview.start(set_window_icon, (APP_TITLE,))
 
 

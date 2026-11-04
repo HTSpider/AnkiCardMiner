@@ -5,8 +5,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-HERE = Path(__file__).parent
-DATABASE = HERE / "data" / "jmdict.sqlite"
+DATABASE = Path(__file__).resolve().parents[2] / "data" / "jmdict.sqlite"
 
 
 def main(zip_path):

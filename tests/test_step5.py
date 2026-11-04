@@ -1,4 +1,7 @@
 """Step 5 test against a simulated console on this PC. Never touches the real console."""
+import sys
+from pathlib import Path as _Path
+sys.path.insert(0, str(_Path(__file__).resolve().parent.parent / "miner"))  # the program lives in miner
 import io
 import socket
 import threading
@@ -88,7 +91,7 @@ stream = Stream(TEST_PORT)
 check("can listen", stream.listen())
 second = Stream(TEST_PORT)
 check("second listener is refused, as when the viewer is open", not second.listen())
-letters, squares = load_font(HERE / "font.npz")
+letters, squares = load_font(_Path(__file__).resolve().parent.parent / "user-data" / "font.npz")
 sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 bottom = Image.new("RGB", (320, 240), (40, 40, 40))
 for frame in range(5):

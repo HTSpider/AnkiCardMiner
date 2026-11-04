@@ -1,4 +1,7 @@
 """Tests the automatic connection logic with a pretend console. Sends nothing to the real one."""
+import sys
+from pathlib import Path as _Path
+sys.path.insert(0, str(_Path(__file__).resolve().parent.parent / "miner"))  # the program lives in miner
 import time
 
 import app

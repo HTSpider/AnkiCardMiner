@@ -1,13 +1,20 @@
-# Japanese Game Miner
+# Anki Card Miner
 
-Reads the Japanese text from Koto Battle on your console, shows every word with its reading
-and meaning, tells you which words are already in Anki, and adds a card when you press Add.
+Finds Japanese in what you play and watch, shows every word with its reading and meaning, tells you which
+words are already in Anki, and adds a card when you press Add.
 
-## How to run it
+When it opens, pick a mode on the home screen. The **Home** button at the top left brings you back.
+
+- **New 2DS XL Game Miner** reads the text from Koto Battle on your console.
+- **Anime Miner** saves lines while you watch in Seanime, each with its picture, the voice saying it and the English subtitle.
+
+Each mode keeps its own list of saved lines.
+
+## How to run the New 2DS XL Game Miner
 
 1. Start NTR on the console with BootNTR Selector, then start the game.
 2. Open **Anki**.
-3. Double-click **Japanese Game Miner** on your desktop, or **Start Japanese Game Miner.bat** in this folder. Keep 3DSnickerStream closed, because only one program can receive the video.
+3. Double-click **Anki Card Miner** on your desktop, or **Start Anki Card Miner.bat** in `E:\AnkiCardMiner`, and pick **New 2DS XL Game Miner**. Keep 3DSnickerStream closed, because only one program can receive the video.
 4. The label next to **Screen** shows when the console is connected. When someone is talking in the game, press **Read Screen**.
 
 If 3DSnickerStream is open, the app reads from its window instead. That only works for the top screen, with Layout on **Top only** and Filter on **Sharp**.
@@ -42,18 +49,75 @@ To keep it on your taskbar, open the app and right-click its taskbar button, the
 - **Typing a correction:** you can also press **Edit text**, change the text and press **Read this text**. If the number of letters stays the same, the app offers to learn them.
 - **Captures:** hover over one in the list on the right and press **×** to delete it.
 
+## Anime Miner
+
+### Setting it up once
+
+1. In `E:\AnkiCardMiner`, run `.venv\Scripts\python.exe seanime-plugin\build.py --install`. This puts the **Anki Card Miner** plugin into Seanime. It is already installed on this PC, so you only need this after changing the plugin.
+2. Restart Seanime. Open **Extensions**, find **Anki Card Miner**, and allow what it asks for. It only reads what's playing and talks to this app on your PC.
+3. Optional: for automatic Japanese subtitles, make a free account on jimaku.cc, copy your API key from its Account page, and paste it into **Anime settings** in this app.
+
+### Watching
+
+1. Open the app and pick **Anime Miner**. Put it beside Seanime so you can reach its **Save line** button.
+2. Play an episode saved on your PC in Seanime's own player.
+3. When you hear a line you want, click **Save line** in this app, or the 💾 button in Seanime's top bar. The video keeps playing.
+   A message in Seanime and in the app says what was saved.
+4. Afterwards, click a saved line in the list on the right. It opens with a GIF of the line, from just before it's
+   said to just after, with the Japanese written on it. Its words and grammar show the same as a game line.
+   **Hover over the translation box** to see the English subtitle, and press **Play line** to hear it again.
+5. Cards made from an anime line get that GIF, the show's recording of the line, and the English subtitle as
+   the translation. To hear the word's own audio instead, or both, change **Audio on cards** in Anime settings. They're tagged with the show's name, such as `anime::Frieren`.
+   HDR episodes are converted to normal colours, so pictures look the way the show does on screen.
+
+### Where the Japanese comes from
+
+The app looks in this order, as soon as an episode starts:
+
+1. A subtitle file beside the episode whose name starts the same, such as `Episode 01.ja.srt` beside `Episode 01.mkv`.
+   A `subs` folder beside the episode works too.
+2. A Japanese subtitle track inside the video file.
+3. Jimaku, if you've added a key. It uses the anime and episode number Seanime reports.
+
+English comes from a file beside the episode or a track inside it. **Anime settings** shows what was found.
+If you add a file after the episode started, press **Look for subtitles again**.
+
+### If something's off
+
+- **Saved lines are a line early or late:** downloaded subtitles are sometimes timed for a different release. Change
+  **Subtitle timing** in Anime settings. A positive number means the subtitles show later.
+- **"This one is streaming":** only episodes saved on your PC can be mined, because the picture and audio are cut from the file.
+- **"Seanime isn't playing anything":** check the plugin is on in Seanime's Extensions page.
+- **Japanese subtitles show as boxes in Seanime:** Seanime's player font has no Japanese letters. A Japanese font,
+  `Noto Sans JP.otf`, is in Seanime's `assets` folder. In the player, open the settings gear, then **Subtitle Styles**,
+  turn it on, and set **Font** to `Noto Sans JP.otf`. This only changes how Seanime shows subtitles. Saving lines works either way.
+
 ## What it needs
 
-- The console at 192.168.x.x with NTR running. To change the address, edit `CONSOLE_IP` in `ntr.py`.
+- The console at 192.168.x.x with NTR running. To change the address, edit `CONSOLE_IP` in `miner\ntr.py`.
+- The Anime Miner needs ffmpeg, which is already installed, and Seanime 3.2 or newer.
+- Jimaku is only asked for subtitles when an episode has none on your PC and you've added a key.
 - Anki has to be open with the AnkiConnect add-on, or the app can't check decks or add cards.
 - The AI features need Claude Code installed and signed in to your Claude plan, and they share that plan's usage limit. Questions, and each line whose meanings are checked, are sent to Anthropic. Claude gets no tools, so game text can't make it touch your files.
 - Adding a card sends that word and its reading to JapanesePod101 to fetch audio.
 - Showing a translation or adding a card sends that sentence to Google Translate's free, unofficial address, or MyMemory if Google doesn't answer. Nothing else leaves the PC.
 
-## Files you might want
+## How the folder is laid out
+
+| Folder | What it holds |
+|---|---|
+| `user-data` | **Everything that's yours.** This is the folder to keep safe. |
+| `miner` | The program itself |
+| `seanime-plugin` | The plugin that lets Seanime talk to the app |
+| `data` | The dictionary, which can be rebuilt |
+| `tests` | Checks that the app still works, with screenshots to test on |
+
+Inside `user-data`:
 
 | File or folder | What it holds |
 |---|---|
+| `captures` | Game lines from Read Screen, and anime lines with their pictures, GIFs and audio |
+| `backups` | Your daily backups, and `backups\media` with a copy of every anime picture, GIF and audio clip |
 | `font.npz` | The game letters the app has learned |
 | `names.json` | Names and game words |
 | `choices.json` | Words you picked over the first suggestion |
@@ -62,32 +126,42 @@ To keep it on your taskbar, open the app and right-click its taskbar button, the
 | `grammar.json` | Grammar points Claude has already found |
 | `meanings.json` | Meanings Claude has already chosen |
 | `known.json` | Words you marked as known |
-| `backups` | Your daily backups |
-| `captures` | Pictures and sentences from Read Screen |
-| `test_images` | Your screenshots for testing |
+| `settings.json` | Your settings, including your Jimaku key |
+| `subtitles` | Subtitles copied out of episodes or downloaded from Jimaku, so they're only fetched once |
 
 ## Backups
 
-Each day you open the app, it saves a zip in the `backups` folder holding your learned letters, names,
-notes, word choices, known words and captures. It keeps the last 7. These are on the same drive as the
-app, so copy one elsewhere to protect against a failed drive.
+Each day you open the app, it saves a zip in `user-data\backups` holding your learned letters, names,
+notes, word choices, known words, settings and game captures. It keeps the last 7.
 
-To restore: close the app, unzip a backup, and copy its files back into this folder. Put the contents of
-its `captures` folder into `captures`.
+Anime pictures, GIFs and audio clips are too big to zip every day, so each one is copied once into
+`user-data\backups\media` instead. When you delete a line, its copy goes too.
+
+These are on the same drive as the app, so copy the `user-data` folder elsewhere now and then to protect
+against a failed drive.
+
+To restore: close the app, unzip a backup, and copy its files back into `user-data`. Put the contents of its
+`captures` folder, and of `backups\media`, into `user-data\captures`.
 
 ## For developers
 
 The code has a local Git history, with personal data left out. To rebuild `.venv`, make a Python 3.13 virtual
-environment there and install `requirements.txt`. To restore personal data, use a zip from `backups`.
+environment there and install `requirements.txt`. To restore personal data, use a zip from `user-data\backups`.
 
-Python 3.13, with its packages listed in `requirements.txt` and installed in `.venv`. `app.py` is the
-program and `index.html` is its screen. `capture.py` finds the dialogue box, `font_match.py` reads the
-letters, `words.py` splits the words using `data/jmdict.sqlite`, `anki.py` talks to AnkiConnect,
-`translate.py` translates sentences, and `ntr.py` receives the console's video, following the protocol
-in the open-source Snickerstream viewer. The `test_*.py` files are the tests.
+The code is in `miner`. `app.py` is the program and `index.html` is its screen. `paths.py` says where
+everything lives. `capture.py` finds the dialogue box, `font_match.py` reads the letters, `words.py` splits
+the words using `data\jmdict.sqlite`, `anki.py` talks to AnkiConnect, `translate.py` translates sentences,
+`subtitles.py` finds and reads anime subtitles, `seanime.py` talks to the Seanime plugin and cuts pictures,
+GIFs and audio with ffmpeg, and `ntr.py` receives the console's video, following the protocol in the
+open-source Snickerstream viewer. `fonts` holds Noto Sans JP, under the SIL Open Font License, for the
+Japanese written on anime pictures.
+
+The tests are `tests\test_*.py`. Run one with `.venv\Scripts\python.exe tests\test_anime.py`. Set
+`PYTHONIOENCODING=utf-8` first, or the Japanese they print can stop them. The `test_step*.py` files are the
+early experiments the app grew from.
 
 To rebuild the dictionary, download a `jmdict-eng` zip from the jmdict-simplified project and run
-`build_dictionary.py <zip>`, then `build_frequency.py`, which needs the `wordfreq` package.
+`miner\tools\build_dictionary.py <zip>`, then `miner\tools\build_frequency.py`, which needs the `wordfreq` package.
 
 JMdict is by the Electronic Dictionary Research and Development Group, used under its CC BY-SA licence.
 Word frequencies come from wordfreq.

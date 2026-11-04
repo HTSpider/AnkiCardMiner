@@ -5,7 +5,7 @@ from pathlib import Path
 
 from wordfreq import get_frequency_dict
 
-db = sqlite3.connect(Path(__file__).parent / "data" / "jmdict.sqlite")
+db = sqlite3.connect(Path(__file__).resolve().parents[2] / "data" / "jmdict.sqlite")
 db.execute("DROP TABLE IF EXISTS frequency")
 db.execute("CREATE TABLE frequency (form TEXT PRIMARY KEY, zipf REAL)")
 words = get_frequency_dict("ja", wordlist="best")

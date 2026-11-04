@@ -1,4 +1,7 @@
 """Step 2b test: blind and hold-out accuracy of font matching, then saves the font."""
+import sys
+from pathlib import Path as _Path
+sys.path.insert(0, str(_Path(__file__).resolve().parent.parent / "miner"))  # the program lives in miner
 from collections import Counter
 from pathlib import Path
 

@@ -1,4 +1,8 @@
 """Tests audio, the glossary and backups on temporary copies. Creates no Anki cards."""
+import sys
+from pathlib import Path as _Path
+sys.path.insert(0, str(_Path(__file__).resolve().parent.parent / "miner"))  # the program lives in miner
+import paths
 import json
 import shutil
 import tempfile
@@ -35,8 +39,8 @@ app.NAMES_FILE = temp / "names.json"
 app.NOTES_FILE = temp / "notes.json"
 app.FONT_FILE = temp / "font.npz"
 app.BACKUPS = temp / "backups"
-shutil.copy(HERE / "font.npz", app.FONT_FILE)
-shutil.copy(HERE / "names.json", app.NAMES_FILE)
+shutil.copy(paths.USER_DATA / "font.npz", app.FONT_FILE)
+shutil.copy(paths.USER_DATA / "names.json", app.NAMES_FILE)
 # A capture from before counting existed, with no word list.
 (app.CAPTURES / "old.png").write_bytes(b"not really a picture")
 app.write_json(app.HISTORY_FILE, [{"file": "old.png", "sentence": "モリビトのしけん", "speaker": None,

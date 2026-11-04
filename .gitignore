@@ -2,17 +2,10 @@
 .venv/
 __pycache__/
 data/
-output/
+tests/output/
 
-# Personal data, which the daily backups cover
-backups/
-captures/
-font.npz
-names.json
-notes.json
-known.json
-choices.json
-meanings.json
-chats.json
-grammar.json
-settings.json
+# Everything that's yours, which the daily backups cover
+user-data/
+
+# Built from seanime-plugin/anki-card-miner.js by seanime-plugin/build.py
+seanime-plugin/anki-card-miner.json

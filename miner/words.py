@@ -3,9 +3,9 @@ import json
 import sqlite3
 from pathlib import Path
 
-HERE = Path(__file__).parent
+from paths import DATA, USER_DATA
 MAX_WORD_LENGTH = 14
-PUNCTUATION = set("「」『』【】、。！？♥ー…・：")
+PUNCTUATION = set("「」『』【】、。！？♥ー…・：～〜♪♫（）()＜＞≪≫")
 # One-letter words are only trusted if they are common grammar words.
 ONE_LETTER_WORDS = set("はがをにでとのもやへかねよなぞわさ")
 
@@ -89,7 +89,7 @@ VERB_ENDINGS = _verb_endings()
 
 
 class Dictionary:
-    def __init__(self, path=HERE / "data" / "jmdict.sqlite", names_path=HERE / "names.json"):
+    def __init__(self, path=DATA / "jmdict.sqlite", names_path=USER_DATA / "names.json"):
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.names = set(json.loads(Path(names_path).read_text(encoding="utf-8")))
         self._cache = {}

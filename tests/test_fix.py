@@ -1,4 +1,8 @@
 """Tests fixing letters and multi-box captures, using temporary copies of app data."""
+import sys
+from pathlib import Path as _Path
+sys.path.insert(0, str(_Path(__file__).resolve().parent.parent / "miner"))  # the program lives in miner
+import paths
 import difflib
 import io
 import shutil
@@ -34,8 +38,8 @@ app.CHOICES_FILE = temp / "choices.json"
 app.NAMES_FILE = temp / "names.json"
 app.NOTES_FILE = temp / "notes.json"
 app.FONT_FILE = temp / "font.npz"
-shutil.copy(HERE / "font.npz", app.FONT_FILE)
-shutil.copy(HERE / "names.json", app.NAMES_FILE)
+shutil.copy(paths.USER_DATA / "font.npz", app.FONT_FILE)
+shutil.copy(paths.USER_DATA / "names.json", app.NAMES_FILE)
 # Forget ま in this private copy, which recreates a real misread: また is read as あた.
 forget_letters, forget_squares = app.load_font(app.FONT_FILE)
 keep = [i for i, letter in enumerate(forget_letters) if letter != "ま"]
@@ -116,7 +120,7 @@ first_box = api.fix_letter(joined["sentence"].index("ちゅ"), "し")
 check("an earlier joined box changes text without learning", first_box["fixed"]["learned"] is False and "しゅう" in first_box["sentence"])
 
 # The rest uses a full copy of the real letters again.
-shutil.copy(HERE / "font.npz", app.FONT_FILE)
+shutil.copy(paths.USER_DATA / "font.npz", app.FONT_FILE)
 
 # A battle's taller box, with a portrait beside the text.
 from font_labels import ALL_LABELS, BATTLE_IMAGE, BATTLE_TEXT
@@ -174,7 +178,7 @@ battle_api.stream.stop()
 # Teaching digits and a new letter, from a battle line with a number.
 from font_labels import NUMBER_IMAGE, NUMBER_TEXT
 
-real_letters, real_squares = app.load_font(HERE / "font.npz")
+real_letters, real_squares = app.load_font(paths.USER_DATA / "font.npz")
 keep = [i for i, letter in enumerate(real_letters) if letter not in ("2", "0", "び")]
 app.save_font(app.FONT_FILE, [real_letters[i] for i in keep], [real_squares[i] for i in keep])
 number_api = app.Api()
@@ -197,12 +201,12 @@ relearned = app.Api()
 check("a new session reads the digits", relearned.read_file(str(images_folder / NUMBER_IMAGE))["sentence"] == expected)
 relearned.stream.stop()
 number_api.stream.stop()
-shutil.copy(HERE / "font.npz", app.FONT_FILE)
+shutil.copy(paths.USER_DATA / "font.npz", app.FONT_FILE)
 
 # Dark text on a light background, as on cards, reads the same as light text on dark.
 menu = Image.open(images_folder / "3DSnickerStream-2026-11-01_16-27-18.png").convert("RGB")
 menu_rectangle = (78, 40, 300, 58)
-menu_letters, menu_squares = app.load_font(HERE / "font.npz")
+menu_letters, menu_squares = app.load_font(paths.USER_DATA / "font.npz")
 normal_text = "".join(cell[0] for line in app.read_area(menu, menu_rectangle, menu_letters, menu_squares) for cell in line if cell)
 flipped_text = "".join(cell[0] for line in app.read_area(ImageOps.invert(menu), menu_rectangle, menu_letters, menu_squares) for cell in line if cell)
 print("Menu:", normal_text, "| flipped:", flipped_text)

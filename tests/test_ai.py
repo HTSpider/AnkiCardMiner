@@ -1,4 +1,8 @@
 """Tests the Claude features with a fake Claude Code, so it uses none of the plan's limit."""
+import sys
+from pathlib import Path as _Path
+sys.path.insert(0, str(_Path(__file__).resolve().parent.parent / "miner"))  # the program lives in miner
+import paths
 import json
 import shutil
 import subprocess
@@ -46,8 +50,8 @@ for name, attribute in (("known", "KNOWN_FILE"), ("choices", "CHOICES_FILE"), ("
                         ("settings", "SETTINGS_FILE"), ("meanings", "MEANINGS_FILE"), ("chats", "CHATS_FILE"), ("grammar", "GRAMMAR_FILE")):
     setattr(app, attribute, temp / f"{name}.json")
 app.FONT_FILE = temp / "font.npz"
-shutil.copy(HERE / "font.npz", app.FONT_FILE)
-shutil.copy(HERE / "names.json", app.NAMES_FILE)
+shutil.copy(paths.USER_DATA / "font.npz", app.FONT_FILE)
+shutil.copy(paths.USER_DATA / "names.json", app.NAMES_FILE)
 api = app.Api()
 
 # Reading the usage report.

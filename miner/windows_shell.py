@@ -7,11 +7,12 @@ import ctypes
 from ctypes import wintypes
 from pathlib import Path
 
-HERE = Path(__file__).parent
-APP_ID = "JapaneseGameMiner.App"
-APP_NAME = "Japanese Game Miner"
-ICON_FILE = HERE / "icon.ico"
-RELAUNCH_COMMAND = f'"{HERE / ".venv" / "Scripts" / "pythonw.exe"}" "{HERE / "app.py"}"'
+from paths import CODE, ROOT
+
+APP_ID = "AnkiCardMiner.App"
+APP_NAME = "Anki Card Miner"
+ICON_FILE = CODE / "icon.ico"
+RELAUNCH_COMMAND = f'"{ROOT / ".venv" / "Scripts" / "pythonw.exe"}" "{CODE / "app.py"}"'
 
 VT_LPWSTR = 31
 GPS_READWRITE = 2

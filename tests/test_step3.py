@@ -1,4 +1,7 @@
 """Step 3 test: screenshot to word list for every dialogue screenshot."""
+import sys
+from pathlib import Path as _Path
+sys.path.insert(0, str(_Path(__file__).resolve().parent.parent / "miner"))  # the program lives in miner
 from pathlib import Path
 
 from PIL import Image
@@ -9,7 +12,7 @@ from font_match import load_font, read_text
 from words import Dictionary, analyse, describe
 
 HERE = Path(__file__).parent
-letters, squares = load_font(HERE / "font.npz")
+letters, squares = load_font(_Path(__file__).resolve().parent.parent / "user-data" / "font.npz")
 dictionary = Dictionary()
 
 seen_lines = set()

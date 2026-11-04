@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Japanese Game Miner</title>
+<title>Anki Card Miner</title>
 <style>
 :root {
   --bg: #0d0f14; --panel: #171a21; --panel-2: #1f232c; --line: #2b303b;
@@ -19,8 +19,11 @@ button:hover { border-color: var(--accent); }
 button.primary { background: var(--accent); color: #0b1020; border-color: var(--accent); font-weight: 600; }
 button:disabled { opacity: .5; cursor: default; }
 select, textarea, input { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
-header { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-h1 { font-size: 18px; margin: 0 8px 0 0; }
+header { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+/* Smaller than the buttons below, so the whole top bar fits on one line. */
+header button, header select { font-size: 14px; padding: 5px 11px; }
+header .hint { display: inline-flex; align-items: center; gap: 6px; }
+h1 { font-size: 17px; margin: 0 6px 0 0; white-space: nowrap; }
 .pill { font-size: 12px; padding: 3px 10px; border-radius: 99px; background: var(--panel-2); color: var(--muted); }
 .pill.ok { color: var(--green); } .pill.bad { color: var(--red); } .pill.warn { color: var(--amber); }
 .spacer { flex: 1; }
@@ -29,12 +32,11 @@ section { background: var(--panel); border: 1px solid var(--line); border-radius
 /* The left side fits the window: only a long chat scrolls, and only inside itself. */
 main > section:first-child { overflow: hidden; }
 .left-tools { display: flex; gap: 8px; }
-.left-tools button { flex: 1; }
+.left-tools button { flex: 1; font-size: 14px; padding: 6px 8px; white-space: nowrap; }
 .editing #game { max-height: 26vh; }
 #game { flex-shrink: 0; width: 100%; max-height: 44vh; image-rendering: pixelated; border-radius: 8px; background: #000; aspect-ratio: 160/144; object-fit: contain; }
 .fix { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
 .fix > * { flex-shrink: 0; }
-#tipsPanel p { font-size: 13px; line-height: 1.6; margin: 12px 0 0; }
 #editBody { display: none; flex-direction: column; gap: 8px; }
 #editBody.open { display: flex; }
 #toasts { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); display: flex; flex-direction: column; gap: 8px; z-index: 15; pointer-events: none; }
@@ -188,26 +190,47 @@ textarea { width: 100%; height: 112px; resize: none; font-size: 16px; flex-shrin
 #popup .others h4 { margin: 0 0 6px; font-size: 12px; color: var(--muted); font-weight: 400; }
 #popup .other { display: block; width: 100%; text-align: left; margin-bottom: 4px; font-size: 13px; padding: 5px 8px; }
 #popup .other small { color: var(--muted); margin-left: 6px; }
+/* Each mode shows only its own buttons. */
+body.game .anime-only, body.anime .game-only { display: none !important; }
+body.anime #game { aspect-ratio: 16/9; image-rendering: auto; }
+body.anime .cap img { image-rendering: auto; }
+#homeBtn { padding: 6px 10px; }
+#home { position: fixed; inset: 0; z-index: 30; display: none; background: var(--bg); align-items: center; justify-content: center; padding: 24px 16px; overflow-y: auto; }
+#home.open { display: flex; }
+.home-inner { width: min(760px, 100%); }
+.home-inner h2 { margin: 0 0 4px; font-size: 26px; }
+.home-inner > p { margin: 0 0 22px; color: var(--muted); font-size: 14px; }
+.modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.mode { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; text-align: left; padding: 22px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); }
+.mode:hover { border-color: var(--accent); background: var(--panel-2); }
+.mode .big { font-size: 34px; line-height: 1; }
+.mode b { font-size: 18px; }
+.mode span { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.mode .mode-status { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.anime-info { font-size: 13px; line-height: 1.7; }
+.anime-info .ok { color: var(--green); } .anime-info .bad { color: var(--red); } .anime-info .warn { color: var(--amber); }
+#playLine { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+#playLine svg { width: 15px; height: 15px; }
 @media (max-width: 1000px) { main { grid-template-columns: 1fr 1fr; } #side { display: none; } }
 </style>
 </head>
 <body>
 <header>
-  <h1>Study</h1>
-  <button class="primary" id="readBtn">Read Screen</button>
-  <button id="joinBtn" title="Reads the next box and adds it to the current sentence">Join next box</button>
+  <button id="homeBtn" title="Back to the home screen" aria-label="Home">⌂ Home</button>
+  <h1 id="modeTitle">New 2DS XL Game Miner</h1>
+  <button class="primary game-only" id="readBtn">Read Screen</button>
+  <button class="game-only" id="joinBtn" title="Reads the next box and adds it to the current sentence">Join next box</button>
   <span class="pill" id="animePill">Anki…</span>
   <span class="pill" id="usagePill" style="display: none"></span>
-  <label class="hint">Screen
-    <select id="screen"><option value="top">Top</option><option value="bottom">Bottom</option></select>
-  </label>
-  <span class="pill" id="viewerPill">Console…</span>
+  <select class="game-only" id="screen" title="Which screen of the console to read"><option value="top">Top screen</option><option value="bottom">Bottom screen</option></select>
+  <span class="pill game-only" id="viewerPill">Console…</span>
+  <span class="pill anime-only" id="seanimePill">Seanime…</span>
+  <button class="primary anime-only" id="saveLineBtn" title="Saves the line being spoken in Seanime right now">Save line</button>
+  <button class="anime-only" id="animeSettingsBtn">Anime settings</button>
   <span class="spacer"></span>
-  <label class="hint">Add cards to
-    <select id="deck"></select>
-  </label>
+  <select id="deck" title="The deck new word cards go to"></select>
   <button id="glossaryBtn">Glossary</button>
-  <button id="reload">Refresh decks</button>
+  <button id="reload" title="Check Anki again for which words are already in your decks">↻ Decks</button>
 </header>
 <main>
   <section>
@@ -215,8 +238,10 @@ textarea { width: 100%; height: 112px; resize: none; font-size: 16px; flex-shrin
     <div class="fix">
       <button id="translation">Show translation</button>
       <div class="left-tools">
+        <button class="anime-only" id="lineBefore" title="Swap this for the line before, if Save line was pressed late">◀ Before</button>
+        <button class="anime-only" id="playLine" title="Play the line from the episode"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg> Play line</button>
+        <button class="anime-only" id="lineAfter" title="Swap this for the line after, if Save line was pressed early">After ▶</button>
         <button id="editBtn" aria-expanded="false">Edit text</button>
-        <button id="tipsBtn">Tips</button>
       </div>
       <div id="editBody">
         <textarea id="text" lang="ja" placeholder="Type or paste Japanese to fix a misread. The picture stays on the card."></textarea>
@@ -251,11 +276,47 @@ textarea { width: 100%; height: 112px; resize: none; font-size: 16px; flex-shrin
   <div id="message"></div>
   <div id="teachBar"><span id="teachText"></span><button class="primary" id="teachYes">Teach it</button><button id="teachNo">Not now</button><button id="teachUndo">Undo</button></div>
 </div>
-<div id="tipsPanel" class="overlay">
-  <div class="gloss-panel" style="width: min(520px, 100%); height: fit-content;">
-    <div class="gloss-head"><h2>Tips</h2><button id="tipsClose">Close</button></div>
-    <p>Click an orange letter in the sentence to fix it, and the app learns it. For other wrong letters, use "Wrong letter?" in the word's pop-up.</p>
-    <p>To read a menu, drag over its text on the picture. To look up part of the sentence, select those letters.</p>
+<div id="home">
+  <div class="home-inner">
+    <h2>Anki Card Miner</h2>
+    <p>Pick what you're mining from. You can come back here with the Home button.</p>
+    <div class="modes">
+      <button class="mode" id="pickGame">
+        <span class="big">🎮</span>
+        <b>New 2DS XL Game Miner</b>
+        <span>Reads the text box from your New 2DS XL and breaks it into words and grammar.</span>
+        <span class="mode-status" id="gameModeStatus"></span>
+      </button>
+      <button class="mode" id="pickAnime">
+        <span class="big">📺</span>
+        <b>Anime Miner</b>
+        <span>Press Save line while watching in Seanime. Each saved line keeps the picture, the voice and the English.</span>
+        <span class="mode-status" id="animeModeStatus"></span>
+      </button>
+    </div>
+  </div>
+</div>
+<div id="animeSettings" class="overlay">
+  <div class="gloss-panel" style="width: min(560px, 100%); height: fit-content;">
+    <div class="gloss-head"><h2>Anime settings</h2><button id="animeClose">Close</button></div>
+    <div class="anime-info" id="animeInfo"></div>
+    <div class="settings-form">
+      <label>Jimaku API key, to download Japanese subtitles automatically
+        <input id="jimakuKey" type="password" autocomplete="off" placeholder="Paste your key from jimaku.cc → Account">
+      </label>
+      <label>Audio on cards
+        <select id="cardAudio">
+          <option value="line">The line from the show</option>
+          <option value="word">The word</option>
+          <option value="both">Both, the line then the word</option>
+        </select>
+      </label>
+      <label>Subtitle timing, in seconds. If saved lines are a line early, try a positive number like 1.5
+        <input id="subtitleOffset" type="number" step="0.1">
+      </label>
+      <div class="settings-actions"><button class="primary" id="animeSave">Save</button><button id="findAgain">Look for subtitles again</button></div>
+      <div class="hint">The app looks for Japanese subtitles in this order: a file beside the episode whose name starts the same, such as <b>Episode 01.ja.srt</b>, a Japanese track inside the video, then Jimaku.</div>
+    </div>
   </div>
 </div>
 <div id="aiSettings" class="overlay">
@@ -292,6 +353,8 @@ const grammarData = {};
 const SEARCH_DELAY = 200, USAGE_WARNING = 80, USAGE_CHECK_EVERY = 5 * 60 * 1000;
 const OPEN_DELAY = 130, HIDE_DELAY = 350, MAX_OTHERS = 5, MESSAGE_TIME = 7000, UNDO_TIME = 15000;
 const SPEAKER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a8 8 0 0 1 0 11"/></svg>';
+const PLAY_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>';
+let mode = "game", animeInfo = null;
 const VIEW_ICON ='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
 
 function esc(value) {
@@ -324,7 +387,7 @@ async function refreshStatus() {
   $("animePill").className = "pill " + (s.anki ? "ok" : "bad");
   const fps = $("screen").value === "bottom" ? s.fpsBottom : s.fps;
   const labels = {
-    checking: "Looking for console…",
+    checking: "Console: looking…",
     connecting: "Connecting…",
     streaming: `Console: ${Math.round(fps)} fps`,
     no_console: "Console not found",
@@ -332,7 +395,7 @@ async function refreshStatus() {
     port_busy: "Video port in use",
     viewer: "Using 3DSnickerStream",
   };
-  $("viewerPill").textContent = labels[s.link];  $("viewerPill").className = "pill " + (s.link === "streaming" || s.link === "viewer" ? "ok" : s.link === "connecting" || s.link === "checking" ? "" : "bad");
+  $("viewerPill").textContent = labels[s.link];  $("viewerPill").className = "pill game-only " + (s.link === "streaming" || s.link === "viewer" ? "ok" : s.link === "connecting" || s.link === "checking" ? "" : "bad");
   if (!$("deck").options.length) {
     for (const name of s.decks) $("deck").add(new Option(name, name));
     try { const saved = localStorage.getItem("deck"); if (saved) $("deck").value = saved; } catch (e) {}
@@ -341,6 +404,8 @@ async function refreshStatus() {
 
 function show(result) {
   if (result.error) { say(result.error); return; }
+  const opened = freshRead;  // fixes and edits show the line again, but only opening it plays the clip
+  stopClip();
   const boxCount = (result.boxPictures || []).length;
   // A new read shows its newest box. Fixes and edits stay on the box you're looking at.
   if (freshRead || !state || (state.boxPictures || []).length !== boxCount) viewBox = boxCount ? boxCount - 1 : 0;
@@ -402,6 +467,7 @@ function show(result) {
   });
   applyView();
   loadHistory();
+  if (opened && result.gif) playClip();
 }
 
 function setEditOpen(open) {
@@ -510,7 +576,7 @@ async function undoTeach() {
 
 function resetTranslation() {
   translationOpen = false;
-  $("translation").textContent = "Show translation";
+  $("translation").textContent = state && state.english ? "Hover to see the English" : "Show translation";
 }
 async function toggleTranslation() {
   const button = $("translation");
@@ -595,11 +661,11 @@ async function refreshUsage() {
   const parts = [], resets = [];
   for (const [label, item] of [["week", usage.week], ["session", usage.session]]) {
     if (!item) continue;
-    parts.push(`${label} ${item.percent}%`);
+    parts.push(`${label === "week" ? "wk" : "now"} ${item.percent}%`);
     if (item.resets) resets.push(`${label} resets ${item.resets}`);
   }
-  pill.textContent = `Claude: ${parts.join(" · ")}`;
-  pill.title = resets.join("\n");
+  pill.textContent = `Claude ${parts.join(" · ")}`;
+  pill.title = ["Claude Code usage", ...resets].join("\n");
   const highest = Math.max(usage.week ? usage.week.percent : 0, usage.session ? usage.session.percent : 0);
   pill.className = "pill" + (highest >= USAGE_WARNING ? " warn" : "");
   pill.style.display = "";
@@ -1246,7 +1312,7 @@ async function markName(text) {
 }
 
 async function loadHistory() {
-  historyItems = await pywebview.api.get_history($("search").value);
+  historyItems = await pywebview.api.get_history($("search").value, mode);
   chatLogs = await pywebview.api.get_chats();
   renderHistory();
   if (state) renderChat();
@@ -1330,8 +1396,6 @@ $("chatInput").addEventListener("keydown", event => { if (event.key === "Enter")
 $("aiSettingsBtn").onclick = openAiSettings;
 $("aiClose").onclick = () => $("aiSettings").classList.remove("open");
 $("aiSave").onclick = saveAiSettings;
-$("tipsBtn").onclick = () => $("tipsPanel").classList.add("open");
-$("tipsClose").onclick = () => $("tipsPanel").classList.remove("open");
 $("translation").onclick = toggleTranslation;
 $("editBtn").onclick = () => setEditOpen(!$("editBody").classList.contains("open"));
 $("popup").addEventListener("mouseenter", () => { clearTimeout(hideTimer); clearTimeout(openTimer); });
@@ -1346,6 +1410,146 @@ document.addEventListener("keydown", event => {
   if ($("glossary").classList.contains("open")) closeGlossary(); else closePopup();
 });
 
+// ----- Modes and anime -----
+
+function clearLine() {
+  stopClip();
+  state = null;
+  closePopup();
+  $("sentence").innerHTML = $("rows").innerHTML = $("boxPicker").innerHTML = $("speaker").textContent = "";
+  $("game").removeAttribute("src");
+  $("count").textContent = mode === "anime" ? "No line open. Pick one from the list, or save one while watching." : "No line read yet";
+  resetTranslation();
+}
+function setMode(next) {
+  mode = next;
+  try { localStorage.setItem("mode", mode); } catch (e) {}
+  document.body.classList.toggle("anime", mode === "anime");
+  document.body.classList.toggle("game", mode === "game");
+  $("modeTitle").textContent = mode === "anime" ? "Anime Miner" : "New 2DS XL Game Miner";
+  $("search").placeholder = mode === "anime" ? "Search saved lines" : "Search captures";
+  $("home").classList.remove("open");
+  clearLine();
+  loadHistory();
+  refreshAnime();
+}
+function openHome() {
+  $("home").classList.add("open");
+  refreshAnime();
+}
+function seanimeLabel(a) {
+  if (!a.bridge) return ["Seanime: port 8770 busy", "bad"];
+  if (!a.connected) return ["Seanime: nothing playing", ""];
+  if (!a.file) return ["Seanime: streaming, can't mine", "warn"];
+  if (a.finding) return ["Looking for subtitles…", ""];
+  if (!a.japaneseFrom) return ["No Japanese subtitles", "bad"];
+  return ["Seanime: ready", "ok"];
+}
+async function refreshAnime() {
+  animeInfo = await pywebview.api.anime_status();
+  const [label, kind] = seanimeLabel(animeInfo);
+  $("seanimePill").textContent = label;
+  $("seanimePill").className = "pill anime-only " + kind;
+  $("animeModeStatus").textContent = animeInfo.connected ? `Seanime is playing ${animeInfo.show || "an episode"}` : "";
+  if ($("animeSettings").classList.contains("open")) renderAnimeInfo();
+}
+function renderAnimeInfo() {
+  const a = animeInfo, rows = [];
+  const line = (kind, text) => rows.push(`<div class="${kind}">${esc(text)}</div>`);
+  if (!a.bridge) line("bad", "Another program is using port 8770, so Seanime can't reach this app.");
+  else if (!a.connected) line("", "Seanime: not playing anything, or the Anki Card Miner plugin is off.");
+  else {
+    line("ok", `Seanime: ${a.show || "playing"}${a.episode ? `, episode ${a.episode}` : ""}`);
+    if (!a.file) line("warn", "This episode is streaming. Only episodes saved on this PC can be mined.");
+    else if (a.finding) line("", "Looking for subtitles…");
+    else {
+      line(a.japaneseFrom ? "ok" : "bad", a.japaneseFrom ? `Japanese: ${a.japaneseFrom}` : "Japanese: none found");
+      line(a.englishFrom ? "ok" : "warn", a.englishFrom ? `English: ${a.englishFrom}` : "English: none found. Lines will use machine translation.");
+      if (a.jimakuProblem) line("warn", "Couldn't reach Jimaku. Check the key, or try again later.");
+    }
+  }
+  $("animeInfo").innerHTML = rows.join("");
+}
+async function openAnimeSettings() {
+  await refreshAnime();
+  $("jimakuKey").value = "";
+  $("jimakuKey").placeholder = animeInfo.jimakuKey ? "Saved. Paste a new key to change it" : "Paste your key from jimaku.cc → Account";
+  $("subtitleOffset").value = animeInfo.offset;
+  $("cardAudio").value = animeInfo.cardAudio;
+  renderAnimeInfo();
+  $("animeSettings").classList.add("open");
+}
+async function saveAnimeSettings() {
+  const key = $("jimakuKey").value.trim();
+  animeInfo = await pywebview.api.save_anime_settings(key || null, $("subtitleOffset").value, $("cardAudio").value);
+  renderAnimeInfo();
+  refreshAnime();
+  say("Saved.");
+}
+// An anime line plays its GIF and voice together once, then stops on the still picture.
+let clipAudio = null, clipTimer = null, clipUrl = null;
+function stopClip() {
+  clearTimeout(clipTimer);
+  if (clipAudio) { clipAudio.onended = null; clipAudio.pause(); clipAudio = null; }
+  if (clipUrl) { URL.revokeObjectURL(clipUrl); clipUrl = null; }
+  if (state && state.gif) $("game").src = state.picture;
+}
+async function playClip() {
+  if (!state || (!state.gif && !state.lineAudio)) { say("This line has no clip."); return; }
+  stopClip();
+  const playing = state;
+  if (state.gif) {
+    // A fresh address makes the GIF start from its first frame each time.
+    const blob = await (await fetch(state.gif)).blob();
+    if (state !== playing) return;
+    clipUrl = URL.createObjectURL(blob);
+    $("game").src = clipUrl;
+  }
+  if (state.lineAudio) {
+    clipAudio = new Audio(state.lineAudio);
+    clipAudio.onended = stopClip;
+    clipAudio.play().catch(() => {});
+  }
+  // GIFs stop at 8 seconds, so a very long line stops on time too.
+  clipTimer = setTimeout(stopClip, state.lineAudio ? 30000 : 8000);
+}
+// Called by the app when a Save line button, here or in Seanime, saves a line.
+window.lineSaved = result => {
+  say(result.error || `Saved: ${result.sentence}${result.audio ? "" : " (no audio)"}`);
+  if (mode === "anime" && !result.error) loadHistory();
+};
+
+$("homeBtn").onclick = openHome;
+$("pickGame").onclick = () => setMode("game");
+$("pickAnime").onclick = () => setMode("anime");
+$("saveLineBtn").onclick = async () => {
+  $("saveLineBtn").disabled = true;
+  say("Saving…");
+  await pywebview.api.save_anime_line();  // the app shows the result through window.lineSaved
+  $("saveLineBtn").disabled = false;
+};
+$("animeSettingsBtn").onclick = openAnimeSettings;
+$("seanimePill").onclick = openAnimeSettings;
+$("animeClose").onclick = () => $("animeSettings").classList.remove("open");
+$("animeSave").onclick = saveAnimeSettings;
+$("findAgain").onclick = async () => { animeInfo = await pywebview.api.find_subtitles_again(); renderAnimeInfo(); };
+$("playLine").onclick = playClip;
+async function shiftLine(step) {
+  if (!state || !state.file) { say("Open a saved line first."); return; }
+  $("lineBefore").disabled = $("lineAfter").disabled = true;
+  say(step < 0 ? "Getting the line before…" : "Getting the line after…");
+  const result = await pywebview.api.shift_anime_line(state.file, step);
+  $("lineBefore").disabled = $("lineAfter").disabled = false;
+  if (result.error) { say(result.error); return; }
+  say("");
+  freshRead = true;
+  show(result);
+}
+$("lineBefore").onclick = () => shiftLine(-1);
+$("lineAfter").onclick = () => shiftLine(1);
+$("translation").addEventListener("mouseenter", () => { if (state && state.english) $("translation").textContent = state.english; });
+$("translation").addEventListener("mouseleave", () => { if (state && state.english) resetTranslation(); });
+
 window.demoRead = async path => show(await pywebview.api.read_file(path));
 window.demoPopup = () => {
   toggleTranslation();
@@ -1355,8 +1559,12 @@ window.demoPopup = () => {
 window.addEventListener("pywebviewready", async () => {
   aiInfo = await pywebview.api.ai_status();
   await refreshStatus();
-  await loadHistory();
+  let saved = null;
+  try { saved = localStorage.getItem("mode"); } catch (e) {}
+  setMode(saved === "anime" ? "anime" : "game");
+  openHome();
   setInterval(refreshStatus, 2000);
+  setInterval(refreshAnime, 2000);
   refreshUsage();
   setInterval(refreshUsage, USAGE_CHECK_EVERY);
 });
