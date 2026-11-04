@@ -53,8 +53,9 @@ select, textarea, input { background: var(--panel-2); border: 1px solid var(--li
 .ask-head span { flex: 1; }
 .ask-head small { color: var(--muted); font-weight: 400; font-size: 11px; }
 .ask-head button { padding: 2px 10px; font-size: 12px; font-weight: 400; }
+#chatLog:empty::before { content: "Ask anything about this line, like what a word is doing here or why it's written that way. Claude sees the line and the app's word guesses."; color: var(--muted); font-size: 13px; line-height: 1.6; }
 #chatLog { display: flex; flex-direction: column; gap: 8px; flex: 1 1 0; min-height: 0; overflow-y: auto; }
-#chatLog:empty { display: none; }
+#chatLog:empty { display: block; }
 .bubble { font-size: 13px; line-height: 1.55; padding: 8px 10px; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bubble.you { background: var(--panel-2); align-self: flex-end; max-width: 90%; }
 .bubble.claude { border: 1px solid var(--line); }
@@ -371,23 +372,74 @@ body.anime #game { aspect-ratio: 16/9; image-rendering: auto; object-fit: cover;
 .example-pick img { display: block; width: 100%; border-radius: 10px; max-height: 260px; object-fit: cover; background: #000; }
 .example-pick .tx { font-size: 18px; line-height: 1.6; margin: 10px 0 4px; }
 @media (max-width: 1100px) { .hub-cols, .page-body { grid-template-columns: 1fr; } .anki-grid { grid-template-columns: 1fr 1fr; } .anki-right { grid-column: 1 / -1; } }
+
+/* ----- Cleaner top bar ----- */
+.topbar .brand { margin-right: 18px; }
+.topbar .brand i { width: 30px; height: 30px; font-size: 16px; border-radius: 9px; }
+.topbar .status { font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+.topbar .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.topbar .status.ok::before { background: var(--green); }
+.topbar .status.bad { color: var(--red); } .topbar .status.bad::before { background: var(--red); }
+.iconbtn { width: 32px; height: 32px; padding: 0; border-radius: 9px; font-size: 16px; display: grid; place-items: center; }
+
+/* Anime: Save line at the top of the list */
+.anime-live { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.anime-live #saveLineBtn { width: 100%; padding: 10px; font-size: 15px; }
+.seanime-state { background: none; border: 0; padding: 0; text-align: left; font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 7px; }
+.seanime-state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+.seanime-state.ok { color: var(--text); } .seanime-state.ok::before { background: var(--green); }
+.seanime-state.warn::before { background: var(--amber); } .seanime-state.bad::before { background: var(--red); }
+.seanime-state:hover { border: 0; color: var(--text); }
+
+/* Settings */
+.settings-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.settings-grid .settings-form { margin-top: 0; }
+.settings-grid .glossary-panel { grid-column: 1 / -1; }
+.settings-grid #glossList { max-height: 320px; overflow-y: auto; }
+.settings-grid .settings-actions { align-items: center; flex-wrap: wrap; }
+.settings-grid #usagePill.warn { color: var(--amber); }
+@media (max-width: 1100px) { .settings-grid { grid-template-columns: 1fr 1fr; } }
+
+/* Anki: everything fits without scrolling */
+#ankiView { overflow: hidden; padding-top: 18px; }
+.anki-grid { height: 100%; }
+.big-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 10px; }
+.big-nums div b { font-size: 30px; }
+.bars { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; height: 110px; align-items: end; }
+.bars .bar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
+.bars .bar i { display: block; width: 100%; background: var(--accent); border-radius: 3px 3px 1px 1px; min-height: 1px; }
+.bars .bar:last-child i { background: var(--green); }
+.bars .bar span { font-size: 10px; color: var(--muted); line-height: 1; }
+.leech-panel { padding-bottom: 6px; }
+.leech { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 8px 0; align-items: center; }
+.leech .top { grid-column: 1; min-width: 0; }
+.leech .mean { grid-column: 1; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.leech .acts { grid-column: 2; grid-row: 1 / span 2; flex-direction: column; gap: 4px; align-items: stretch; }
+.leech .acts button { padding: 3px 10px; font-size: 11.5px; }
+.leech .top .lp { margin-left: 8px; }
+.made { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
+.made-label { font-size: 12px; color: var(--muted); margin-right: 4px; }
+.clip .tx { max-height: calc(3em + 16px); }
+body.discord .anime-only, body.discord .game-only { display: none !important; }
+body.discord #game { aspect-ratio: 16/9; image-rendering: auto; object-fit: contain; }
+body.discord .cap img { image-rendering: auto; object-fit: cover; }
 </style>
 </head>
 <body>
 <header class="topbar">
-  <span class="brand"><i>語</i>Anki Card Miner</span>
+  <span class="brand" title="Anki Card Miner"><i>語</i></span>
   <nav class="tabs" id="tabs">
-    <button type="button" data-tab="today">Today</button>
+    <button type="button" data-tab="today">Recent</button>
     <button type="button" data-tab="library">Library</button>
     <button type="button" data-tab="anime">Anime</button>
     <button type="button" data-tab="game">Game</button>
+    <button type="button" data-tab="discord">Discord</button>
     <button type="button" data-tab="anki">Anki</button>
+    <button type="button" data-tab="settings">Settings</button>
   </nav>
   <span class="spacer"></span>
-  <span class="pill" id="animePill">Anki…</span>
-  <span class="pill" id="usagePill" style="display: none"></span>
-  <button class="pill" id="seanimePill" title="Anime settings">Seanime…</button>
-  <button class="primary" id="saveLineBtn" title="Saves the line being spoken in Seanime right now">Save line</button>
+  <span class="status" id="animePill">Anki</span>
+  <button class="iconbtn" id="reload" title="Check Anki again for which words are already in your decks" aria-label="Refresh decks">↻</button>
 </header>
 <main class="miner" id="minerView">
   <aside class="slimlist">
@@ -397,10 +449,13 @@ body.anime #game { aspect-ratio: 16/9; image-rendering: auto; object-fit: cover;
       <div class="scr"><img id="liveFrame" alt="The console's screen right now"><span id="liveNone">No picture from the console yet</span></div>
       <div class="gctl"><button class="primary" id="readBtn">Read Screen</button><button id="joinBtn" title="Reads the next box and adds it to the current sentence">Join box</button></div>
     </div>
+    <div class="anime-live anime-only">
+      <button class="seanime-state" id="seanimePill" title="Anime settings">Seanime…</button>
+      <button class="primary" id="saveLineBtn" title="Saves the line being spoken in Seanime right now">Save line</button>
+    </div>
     <div class="listhead"><b id="listTitle">Saved lines</b><input id="search" placeholder="Search"></div>
     <button class="game-only gamename" id="gameName" title="Change the game being played">Koto Battle ✎</button>
     <div id="history"></div>
-    <button class="anime-only listfoot" id="animeSettingsBtn">Anime settings</button>
   </aside>
   <section class="open">
     <div class="lineband">
@@ -429,16 +484,13 @@ body.anime #game { aspect-ratio: 16/9; image-rendering: auto; object-fit: cover;
         <span class="seg" id="filterTabs"><button id="fNew">New only</button><button id="fAll" class="on">All</button></span>
         <span class="count"><span id="count">No line open</span><span id="toCheck"></span><span id="aiNote"></span></span>
         <span class="spacer"></span>
-        <select id="deck" title="The deck new word cards go to"></select>
-        <button id="glossaryBtn">Glossary</button>
-        <button id="reload" title="Check Anki again for which words are already in your decks">↻ Decks</button>
-        <button class="askbtn" id="askBtn">Ask Claude about this line</button>
+        <button class="askbtn" id="askBtn" title="Ask Claude a question about this line">✦ Ask Claude</button>
       </div>
       <div id="rows" lang="ja"></div>
     </div>
   </section>
   <aside class="ask" id="askPanel">
-    <div class="ask-head"><span>Ask about this line</span><button id="aiSettingsBtn">AI settings</button><button id="askClose" aria-label="Close">×</button></div>
+    <div class="ask-head"><span>Ask Claude about this line</span><button id="aiSettingsBtn">Settings</button><button id="askClose" aria-label="Close">×</button></div>
     <div id="chatLog" lang="ja" aria-live="polite"></div>
     <div class="ask-row"><input id="chatInput" lang="ja" placeholder="What is もつ doing here?" aria-label="Your question"><button id="chatSend">Ask</button></div>
   </aside>
@@ -446,8 +498,7 @@ body.anime #game { aspect-ratio: 16/9; image-rendering: auto; object-fit: cover;
 <main class="hub" id="todayView" hidden>
   <div class="hub-cols">
     <div>
-      <div class="hub-date" id="todayDate"></div>
-      <h2 class="hub-title">What you mined today</h2>
+      <h2 class="hub-title">Recently mined</h2>
       <div id="todaySessions"></div>
     </div>
     <div class="hub-side">
@@ -469,28 +520,76 @@ body.anime #game { aspect-ratio: 16/9; image-rendering: auto; object-fit: cover;
 <main class="hub" id="ankiView" hidden>
   <div class="anki-grid">
     <div class="anki-left">
-      <h2 class="hub-title">Anki</h2>
       <div class="panel big-nums" id="ankiNums"></div>
       <div class="panel" id="ankiMaturity"></div>
-      <div class="panel"><div class="panel-h"><b>Where your words come from</b></div><div id="ankiSources"></div></div>
+      <div class="panel" id="ankiChart"></div>
     </div>
     <div class="panel leech-panel"><div class="panel-h"><b>Leeches</b><small id="leechCount"></small></div><div id="leeches"></div></div>
     <div class="anki-right">
-      <div class="panel-h"><b>Card preview</b><small>a different card each time you open this tab</small></div>
       <div id="cardPreview"></div>
+      <div class="panel"><div class="panel-h"><b>Where your words come from</b></div><div id="ankiSources"></div></div>
     </div>
+  </div>
+</main><main class="hub" id="settingsView" hidden>
+  <h2 class="hub-title">Settings</h2>
+  <div class="settings-grid">
+    <section class="panel">
+      <div class="panel-h"><b>Anki</b></div>
+      <div class="settings-form">
+        <label>New word cards go to <select id="deck"></select></label>
+        <label>Audio on anime cards
+          <select id="cardAudio">
+            <option value="line">The line from the show</option>
+            <option value="word">The word</option>
+            <option value="both">Both, the line then the word</option>
+          </select>
+        </label>
+        <label class="check"><input id="openAnki" type="checkbox"> Open Anki in the background when this app starts</label>
+        <label class="check"><input id="ankiStartup" type="checkbox"> Start Anki minimised when Windows starts, so cards can always be added</label>
+        <div class="settings-actions"><button id="reloadSettings">↻ Check Anki for new cards</button></div>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-h"><b>Anime</b></div>
+      <div class="anime-info" id="animeInfo"></div>
+      <div class="settings-form">
+        <label>Jimaku API key, to download Japanese subtitles automatically
+          <input id="jimakuKey" type="password" autocomplete="off" placeholder="Paste your key from jimaku.cc → Account">
+        </label>
+        <label>Subtitle timing, in seconds. If saved lines are a line early, try a positive number like 1.5
+          <input id="subtitleOffset" type="number" step="0.1">
+        </label>
+        <div class="settings-actions"><button class="primary" id="animeSave">Save</button><button id="findAgain">Look for subtitles again</button></div>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-h"><b>Game</b></div>
+      <div class="settings-form">
+        <label>The game on your New 2DS XL, in English or Japanese <input id="gameInput" placeholder="Koto Battle"></label>
+        <div class="settings-actions"><button class="primary" id="gameSave">Save</button></div>
+        <label>IGDB client ID, for box art <input id="igdbId" autocomplete="off"></label>
+        <label>IGDB client secret <input id="igdbSecret" type="password" autocomplete="off"></label>
+        <div class="settings-actions"><button id="igdbSave">Save IGDB key</button><span class="hint" id="igdbState"></span></div>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-h"><b>Claude</b><small id="usagePill"></small></div>
+      <div class="settings-form">
+        <div id="aiAccount" class="hint"></div>
+        <label>Questions and meaning checks <select id="aiQuick"></select></label>
+        <label>Grammar and "Ask again" <select id="aiStrong"></select></label>
+        <label class="check"><input id="aiAuto" type="checkbox"> Choose the meaning that fits each line</label>
+        <div class="settings-actions"><button class="primary" id="aiSave">Save</button></div>
+      </div>
+    </section>
+    <section class="panel glossary-panel">
+      <div class="panel-h"><b>Glossary</b><small>names and game words, never looked up as dictionary words</small></div>
+      <div class="gloss-add"><input id="glossNew" lang="ja" placeholder="Add a name or game word"><button id="glossAdd">Add</button></div>
+      <div id="glossList" lang="ja"></div>
+      <div class="hint" id="backupInfo"></div>
+    </section>
   </div>
 </main>
-<div id="gameBox" class="overlay">
-  <div class="gloss-panel" style="width: min(460px, 100%); height: fit-content;">
-    <div class="gloss-head"><h2>Which game are you playing?</h2><button id="gameClose">Close</button></div>
-    <div class="settings-form">
-      <label>Game name, as it's known in English or Japanese <input id="gameInput" placeholder="Koto Battle"></label>
-      <div class="hint">New boxes and cards are filed under this game, and its box art is found automatically.</div>
-      <div class="settings-actions"><button class="primary" id="gameSave">Save</button></div>
-    </div>
-  </div>
-</div>
 <div id="exampleBox" class="overlay">
   <div class="gloss-panel" style="width: min(520px, 100%); height: fit-content;">
     <div class="gloss-head"><h2 id="exampleTitle">New example</h2><button id="exampleClose">Close</button></div>
@@ -501,51 +600,6 @@ body.anime #game { aspect-ratio: 16/9; image-rendering: auto; object-fit: cover;
 <div id="toasts" role="status">
   <div id="message"></div>
   <div id="teachBar"><span id="teachText"></span><button class="primary" id="teachYes">Teach it</button><button id="teachNo">Not now</button><button id="teachUndo">Undo</button></div>
-</div>
-<div id="animeSettings" class="overlay">
-  <div class="gloss-panel" style="width: min(560px, 100%); height: fit-content;">
-    <div class="gloss-head"><h2>Anime settings</h2><button id="animeClose">Close</button></div>
-    <div class="anime-info" id="animeInfo"></div>
-    <div class="settings-form">
-      <label>Jimaku API key, to download Japanese subtitles automatically
-        <input id="jimakuKey" type="password" autocomplete="off" placeholder="Paste your key from jimaku.cc → Account">
-      </label>
-      <label>Audio on cards
-        <select id="cardAudio">
-          <option value="line">The line from the show</option>
-          <option value="word">The word</option>
-          <option value="both">Both, the line then the word</option>
-        </select>
-      </label>
-      <label>Subtitle timing, in seconds. If saved lines are a line early, try a positive number like 1.5
-        <input id="subtitleOffset" type="number" step="0.1">
-      </label>
-      <div class="settings-actions"><button class="primary" id="animeSave">Save</button><button id="findAgain">Look for subtitles again</button></div>
-      <div class="hint">The app looks for Japanese subtitles in this order: a file beside the episode whose name starts the same, such as <b>Episode 01.ja.srt</b>, a Japanese track inside the video, then Jimaku.</div>
-    </div>
-  </div>
-</div>
-<div id="aiSettings" class="overlay">
-  <div class="gloss-panel" style="width: min(520px, 100%); height: fit-content;">
-    <div class="gloss-head"><h2>AI settings</h2><button id="aiClose">Close</button></div>
-    <div class="hint">Questions, and each line whose meanings are checked, go to Anthropic through Claude Code and count towards your plan's usage limit, which is shared with Claude Code.</div>
-    <div class="settings-form">
-      <div id="aiAccount"></div>
-      <label>Questions and meaning checks <select id="aiQuick"></select></label>
-      <label>Grammar and "Ask again" <select id="aiStrong"></select></label>
-      <label class="check"><input id="aiAuto" type="checkbox"> Choose the meaning that fits each line (one request per box you view)</label>
-      <div class="settings-actions"><button class="primary" id="aiSave">Save</button></div>
-    </div>
-  </div>
-</div>
-<div id="glossary">
-  <div class="gloss-panel">
-    <div class="gloss-head"><h2>Glossary</h2><button id="glossClose">Close</button></div>
-    <div class="hint">Names and game words. These are never looked up as dictionary words, and your notes show in the pop-up.</div>
-    <div class="gloss-add"><input id="glossNew" lang="ja" placeholder="Add a name or game word"><button id="glossAdd">Add</button></div>
-    <div id="glossList" lang="ja"></div>
-    <div class="hint" id="backupInfo"></div>
-  </div>
 </div>
 
 <script>
@@ -591,8 +645,9 @@ let currentGame = "Koto Battle";
 async function refreshStatus() {
   const s = await pywebview.api.status();
   if (s.game && s.game !== currentGame) { currentGame = s.game; $("gameName").textContent = `${currentGame} ✎`; }
-  $("animePill").textContent = s.anki ? `Anki: ${s.cards} words` : "Anki closed";
-  $("animePill").className = "pill " + (s.anki ? "ok" : "bad");
+  $("animePill").textContent = s.anki ? "Anki" : "Anki closed";
+  $("animePill").title = s.anki ? `${s.cards} words in your decks` : "Open Anki so the app can check and add cards";
+  $("animePill").className = "status " + (s.anki ? "ok" : "bad");
   const fps = $("screen").value === "bottom" ? s.fpsBottom : s.fps;
   const labels = {
     checking: "Console: looking…",
@@ -612,7 +667,6 @@ async function refreshStatus() {
 
 function show(result) {
   if (result.error) { say(result.error); return; }
-  const opened = freshRead;  // fixes and edits show the line again, but only opening it plays the clip
   stopClip();
   const boxCount = (result.boxPictures || []).length;
   // A new read shows its newest box. Fixes and edits stay on the box you're looking at.
@@ -677,7 +731,6 @@ function show(result) {
   });
   applyView();
   loadHistory();
-  if (opened && result.gif) playClip();
 }
 
 function setEditOpen(open) {
@@ -879,7 +932,7 @@ async function refreshUsage() {
   pill.textContent = `Claude ${parts.join(" · ")}`;
   pill.title = ["Claude Code usage", ...resets].join("\n");
   const highest = Math.max(usage.week ? usage.week.percent : 0, usage.session ? usage.session.percent : 0);
-  pill.className = "pill" + (highest >= USAGE_WARNING ? " warn" : "");
+  pill.className = highest >= USAGE_WARNING ? "warn" : "";
   pill.style.display = "";
 }
 
@@ -986,7 +1039,6 @@ async function openAiSettings() {
   $("aiAccount").textContent = aiInfo.available
     ? `Connected to Claude Code${aiInfo.plan ? ` on your ${aiInfo.plan} plan` : ""}.`
     : aiInfo.problem;
-  $("aiSettings").classList.add("open");
 }
 async function saveAiSettings() {
   aiInfo = await pywebview.api.save_ai_settings($("aiQuick").value, $("aiStrong").value, $("aiAuto").checked);
@@ -1272,17 +1324,19 @@ function placeBelowSentence(anchor) {
   popup.style.left = Math.max(8, Math.min(innerWidth - popup.offsetWidth - 8, rect.left)) + "px";
   popup.style.top = Math.max(8, Math.min(innerHeight - popup.offsetHeight - 8, sentence.bottom + 4)) + "px";
 }
+// Right beside the word, level with its row, so the pointer only moves a little to reach it.
 function placeBesideRow(row) {
   const popup = $("popup");
   popup.style.display = "block";
   const rect = row.getBoundingClientRect();
-  const left = rect.left - popup.offsetWidth - 8;
-  popup.style.left = (left >= 8 ? left : Math.min(innerWidth - popup.offsetWidth - 8, rect.right + 8)) + "px";
-  popup.style.top = Math.max(8, Math.min(innerHeight - popup.offsetHeight - 8, rect.top - 40)) + "px";
+  const word = (row.querySelector(".w") || row).getBoundingClientRect();
+  const left = word.left + Math.min(word.width, 160) + 8;
+  popup.style.left = Math.max(8, Math.min(innerWidth - popup.offsetWidth - 8, left)) + "px";
+  popup.style.top = Math.max(8, Math.min(innerHeight - popup.offsetHeight - 8, rect.top - 6)) + "px";
 }
 
 function wrongLetterRow(text) {
-  if (popupStart === null) return "";
+  if (popupStart === null || mode === "anime") return "";  // subtitle text is exact, so there are no misread letters to fix
   const buttons = [...text].map((letter, i) => `<button class="letter" data-fix="${popupStart + i}">${esc(letter)}</button>`).join("");
   return `<div class="wrong">Wrong letter? ${buttons}</div>`;
 }
@@ -1378,7 +1432,6 @@ async function openGlossary() {
     list.append(row);
   }
   $("backupInfo").textContent = data.backup ? `Latest backup: ${data.backup}, in the backups folder.` : "No backup yet. One is made each day when the app starts.";
-  $("glossary").classList.add("open");
 }
 async function glossaryChanged() {
   await openGlossary();
@@ -1387,7 +1440,6 @@ async function glossaryChanged() {
 function closeGlossary() {
   // A note being typed saves when its box loses focus.
   if (document.activeElement) document.activeElement.blur();
-  $("glossary").classList.remove("open");
   if (state) pywebview.api.read_text($("text").value).then(result => show({ ...result, teach: [] }));
 }
 async function addGlossaryTerm() {
@@ -1523,11 +1575,20 @@ async function markName(text) {
   show({ ...(await pywebview.api.read_text($("text").value)), teach: [] });
 }
 
-async function loadHistory() {
-  historyItems = await pywebview.api.get_history($("search").value, mode);
+async function loadHistory(openNewest = false) {
+  const listMode = mode;
+  historyItems = await pywebview.api.get_history($("search").value, listMode);
   chatLogs = await pywebview.api.get_chats();
   renderHistory();
   if (state) renderChat();
+  // A miner always has a line open: the newest one, unless another is already open.
+  if ((openNewest || !state) && historyItems.length && listMode === mode && (tab === "anime" || tab === "game" || tab === "discord")) {
+    const newest = historyItems[0];
+    const result = await pywebview.api.open_capture(newest.file);
+    if (listMode !== mode) return;
+    freshRead = true;
+    show({ ...result, file: result.file || newest.file });
+  }
 }
 function dayLabel(seconds) {
   const day = new Date(seconds * 1000), today = new Date();
@@ -1542,10 +1603,12 @@ function clock(seconds) {
 }
 // Anime lines are labelled by their place in the episode, game boxes by the time they were read.
 function capLabel(item) {
+  if (item.source === "discord") return item.author || (item.channel ? `#${item.channel}` : "Discord");
   if (item.source === "anime") return `${item.episode ? `ep ${item.episode} · ` : ""}${clock(item.start || 0)}`;
   return new Date(item.time * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
 function lineMeta(result) {
+  if (result.source === "discord") return [result.server, result.channel ? `#${result.channel}` : "", result.author].filter(Boolean).join(" · ");
   if (result.source === "anime") return [result.show, result.episode ? `episode ${result.episode}` : "", result.start != null ? clock(result.start) : ""].filter(Boolean).join(" · ");
   return "";
 }
@@ -1553,7 +1616,9 @@ function renderHistory() {
   const list = $("history");
   list.innerHTML = "";
   if (!historyItems.length) {
-    list.innerHTML = `<div class="empty-list">${mode === "anime" ? "Press Save line while you watch in Seanime, and lines collect here." : "Press Read Screen while you play, and boxes collect here."}</div>`;
+    list.innerHTML = `<div class="empty-list">${{ anime: "Press Save line while you watch in Seanime, and lines collect here.",
+      game: "Press Read Screen while you play, and boxes collect here.",
+      discord: "In Discord, right-click a message with Japanese and choose Send to Anki Card Miner. Select part of it first to send just that part." }[mode]}</div>`;
     return;
   }
   let lastDay = null;
@@ -1578,6 +1643,7 @@ function renderHistory() {
     row.querySelector(".remove").onclick = async event => {
       event.stopPropagation();
       await pywebview.api.delete_capture(item.file);
+      if (state && state.file === item.file) state = null;  // the next newest line opens instead
       loadHistory();
     };
     list.append(row);
@@ -1603,11 +1669,8 @@ window.readScreen = async join => {
 };
 $("readBtn").onclick = () => window.readScreen(false);
 $("joinBtn").onclick = () => window.readScreen(true);
-$("glossaryBtn").onclick = openGlossary;
-$("glossClose").onclick = closeGlossary;
 $("glossAdd").onclick = addGlossaryTerm;
 $("glossNew").addEventListener("keydown", event => { if (event.key === "Enter") addGlossaryTerm(); });
-$("glossary").addEventListener("click", event => { if (event.target === $("glossary")) closeGlossary(); });
 $("teachYes").onclick = confirmTeach;
 $("teachNo").onclick = () => { $("teachBar").style.display = "none"; };
 $("teachUndo").onclick = undoTeach;
@@ -1638,8 +1701,7 @@ $("fNew").onclick = () => { filter = "new"; $("fNew").className = "on"; $("fAll"
 $("fAll").onclick = () => { filter = "all"; $("fAll").className = "on"; $("fNew").className = ""; renderRows(); };
 $("chatSend").onclick = askClaude;
 $("chatInput").addEventListener("keydown", event => { if (event.key === "Enter") askClaude(); });
-$("aiSettingsBtn").onclick = openAiSettings;
-$("aiClose").onclick = () => $("aiSettings").classList.remove("open");
+$("aiSettingsBtn").onclick = () => setTab("settings");
 $("aiSave").onclick = saveAiSettings;
 $("editBtn").onclick = () => setEditOpen(!$("editBody").classList.contains("open"));
 $("popup").addEventListener("mouseenter", () => { clearTimeout(hideTimer); clearTimeout(openTimer); });
@@ -1651,8 +1713,7 @@ document.addEventListener("click", () => {
 });
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
-  if ($("glossary").classList.contains("open")) closeGlossary();
-  else if ($("askPanel").classList.contains("open")) $("askPanel").classList.remove("open");
+  if ($("askPanel").classList.contains("open")) $("askPanel").classList.remove("open");
   else if ($("exampleBox").classList.contains("open")) $("exampleBox").classList.remove("open");
   else closePopup();
 });
@@ -1673,7 +1734,8 @@ function setMode(next) {
   try { localStorage.setItem("mode", mode); } catch (e) {}
   document.body.classList.toggle("anime", mode === "anime");
   document.body.classList.toggle("game", mode === "game");
-  $("listTitle").textContent = mode === "anime" ? "Saved lines" : "Read boxes";
+  document.body.classList.toggle("discord", mode === "discord");
+  $("listTitle").textContent = { anime: "Saved lines", game: "Read boxes", discord: "Messages" }[mode];
   clearLine();
   loadHistory();
   refreshAnime();
@@ -1681,17 +1743,19 @@ function setMode(next) {
 let tab = "anime";
 function setTab(next) {
   tab = next;
+  closePopup();
   try { localStorage.setItem("tab", tab); } catch (e) {}
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
-  const mining = tab === "anime" || tab === "game";
+  const mining = tab === "anime" || tab === "game" || tab === "discord";
   $("minerView").hidden = !mining;
   $("todayView").hidden = tab !== "today";
   $("libraryView").hidden = tab !== "library";
   $("ankiView").hidden = tab !== "anki";
+  $("settingsView").hidden = tab !== "settings";
   if (mining) {
     if (mode !== tab || !historyItems.length) setMode(tab);
   } else {
-    ({ today: loadToday, library: loadLibrary, anki: loadAnki })[tab]();
+    ({ today: loadToday, library: loadLibrary, anki: loadAnki, settings: loadSettings })[tab]();
   }
 }
 // The 2DS's screen, about once a second while the Game tab is open.
@@ -1714,8 +1778,8 @@ async function refreshAnime() {
   animeInfo = await pywebview.api.anime_status();
   const [label, kind] = seanimeLabel(animeInfo);
   $("seanimePill").textContent = label;
-  $("seanimePill").className = "pill " + kind;
-  if ($("animeSettings").classList.contains("open")) renderAnimeInfo();
+  $("seanimePill").className = "seanime-state " + kind;
+  if (tab === "settings") renderAnimeInfo();
 }
 function renderAnimeInfo() {
   const a = animeInfo, rows = [];
@@ -1741,7 +1805,6 @@ async function openAnimeSettings() {
   $("subtitleOffset").value = animeInfo.offset;
   $("cardAudio").value = animeInfo.cardAudio;
   renderAnimeInfo();
-  $("animeSettings").classList.add("open");
 }
 async function saveAnimeSettings() {
   const key = $("jimakuKey").value.trim();
@@ -1750,7 +1813,7 @@ async function saveAnimeSettings() {
   refreshAnime();
   say("Saved.");
 }
-// An anime line plays its GIF and voice together once, then stops on the still picture.
+// Play line plays an anime line's GIF and voice together once, then stops on the still picture. Nothing plays on its own.
 let clipAudio = null, clipTimer = null, clipUrl = null;
 function stopClip() {
   clearTimeout(clipTimer);
@@ -1777,10 +1840,18 @@ async function playClip() {
   // GIFs stop at 8 seconds, so a very long line stops on time too.
   clipTimer = setTimeout(stopClip, state.lineAudio ? 30000 : 8000);
 }
+// Called by the app when YomiCord sends a Discord message.
+window.discordSaved = result => {
+  say(result.error || `From Discord: ${result.sentence}`);
+  if (result.error) return;
+  if (mode === "discord") loadHistory(true);
+  delete tabCache.today;
+  if (tab === "today") loadToday();
+};
 // Called by the app when a Save line button, here or in Seanime, saves a line.
 window.lineSaved = result => {
   say(result.error || `Saved: ${result.sentence}${result.audio ? "" : " (no audio)"}`);
-  if (mode === "anime" && !result.error) loadHistory();
+  if (mode === "anime" && !result.error) loadHistory(true);  // the new line opens
   if (tab === "today" && !result.error) loadToday();
 };
 
@@ -1793,9 +1864,8 @@ $("saveLineBtn").onclick = async () => {
   await pywebview.api.save_anime_line();  // the app shows the result through window.lineSaved
   $("saveLineBtn").disabled = false;
 };
-$("animeSettingsBtn").onclick = openAnimeSettings;
-$("seanimePill").onclick = openAnimeSettings;
-$("animeClose").onclick = () => $("animeSettings").classList.remove("open");
+$("seanimePill").onclick = () => setTab("settings");
+$("reloadSettings").onclick = () => $("reload").click();
 $("animeSave").onclick = saveAnimeSettings;
 $("findAgain").onclick = async () => { animeInfo = await pywebview.api.find_subtitles_again(); renderAnimeInfo(); };
 $("playLine").onclick = playClip;
@@ -1824,7 +1894,7 @@ $("translation").addEventListener("mouseleave", resetTranslation);
 // ----- Today, Library and Anki -----
 
 const DISCORD_LOGO = '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>';
-const SOURCE_COLOR = { anime: "#fe286b", game: "#f0b64a" };
+const SOURCE_COLOR = { anime: "#fe286b", game: "#f0b64a", discord: "#8a94ff" };
 
 // Opens a saved line in its miner, from Today or a show's page.
 async function openLine(kind, file) {
@@ -1844,22 +1914,27 @@ function ankiTodayPanel(stats) {
     <div class="legend"><span><i style="background:var(--green)"></i>${stats.mature} mature</span><span><i style="background:var(--accent)"></i>${stats.young} young</span><span><i style="background:var(--muted)"></i>${stats.new} new</span></div>`;
 }
 
+const tabCache = {};
 async function loadToday() {
-  const data = await pywebview.api.today();
-  $("todayDate").textContent = data.date;
+  if (tabCache.today) renderToday(tabCache.today);
+  const data = tabCache.today = await pywebview.api.today();
+  if (tab === "today") renderToday(data);
+}
+function renderToday(data) {
   $("todayAnki").innerHTML = ankiTodayPanel(data.stats);
   $("learnNext").innerHTML = data.learnNext.length
     ? data.learnNext.map(w => `<span class="wchip" lang="ja" title="${esc(w.reading ? w.reading + " · " : "")}${esc(w.meaning)}">${esc(w.word)}<small>×${w.count}</small></span>`).join("")
     : `<span class="hub-empty">Save more lines and the words you keep meeting show up here.</span>`;
   const list = $("todaySessions");
   if (!data.sessions.length) {
-    list.innerHTML = `<div class="hub-empty">Nothing mined yet today. Save a line in the Anime tab, or read a box in the Game tab.</div>`;
+    list.innerHTML = `<div class="hub-empty">Nothing mined in the last month. Save a line in the Anime tab, or read a box in the Game tab.</div>`;
     return;
   }
   list.innerHTML = data.sessions.map((s, i) => `<div class="sess"><span class="node" style="background:${SOURCE_COLOR[s.kind]}"></span>
-    <div class="hd"><b>${esc(s.title)}</b><span class="pill">${esc(s.sub)}</span><span class="when">${s.when}</span></div>
-    <div class="strip">${s.clips.map(c => `<button class="clip ${s.kind}" data-kind="${s.kind}" data-file="${esc(c.file)}"><img src="${c.picture || ""}" alt=""><div class="tx" lang="ja">${esc(c.sentence)}</div></button>`).join("")}
-      ${s.words.length ? `<div class="chips" style="max-width:260px">${s.words.map(w => `<span class="wchip" lang="ja">${esc(w)}<small>card added</small></span>`).join("")}</div>` : ""}</div></div>`).join("");
+    <div class="hd"><b>${esc(s.title)}</b><span class="pill">${esc(s.sub)}</span><span class="when">${esc(s.day)} · ${s.when}</span></div>
+    <div class="strip">${s.clips.map(c => `<button class="clip ${s.kind === "discord" ? "anime" : s.kind}" data-kind="${s.kind}" data-file="${esc(c.file)}"><img src="${c.picture || ""}" alt=""><div class="tx" lang="ja">${esc(c.sentence)}</div></button>`).join("")}
+</div>
+    ${s.words.length ? `<div class="made"><span class="made-label">Cards made</span>${s.words.map(w => `<span class="wchip" lang="ja">${esc(w)}</span>`).join("")}</div>` : ""}</div>`).join("");
   list.querySelectorAll(".clip").forEach(b => { b.onclick = () => openLine(b.dataset.kind, b.dataset.file); });
 }
 
@@ -1883,13 +1958,15 @@ function renderShelf() {
   $("shelf").innerHTML = shown.map((t, i) => `<button class="tile ${t.kind === "anime" || t.kind === "game" ? "" : "static"}" data-i="${shelfTiles.indexOf(t)}">
     ${tileArt(t)}<div class="t">${esc(t.title)}</div><div class="s">${esc(tileText(t))}</div></button>`).join("") || `<div class="hub-empty">Nothing here yet.</div>`;
   $("shelf").querySelectorAll(".tile:not(.static)").forEach(b => { b.onclick = () => openPage(shelfTiles[b.dataset.i]); });
+  $("shelf").querySelectorAll(".tile.static").forEach(b => { if (shelfTiles[b.dataset.i].kind === "discord") { b.classList.remove("static"); b.onclick = () => setTab("discord"); } });
 }
 async function loadLibrary() {
   $("libraryPage").hidden = true;
   $("libraryShelf").hidden = false;
-  const data = await pywebview.api.library_items();
+  if (tabCache.library) { shelfTiles = tabCache.library.tiles; renderShelf(); }
+  const data = tabCache.library = await pywebview.api.library_items();
   shelfTiles = data.tiles;
-  renderShelf();
+  if (tab === "library" && $("libraryPage").hidden) renderShelf();
 }
 async function openPage(tile) {
   $("libraryShelf").hidden = true;
@@ -1916,8 +1993,12 @@ async function openPage(tile) {
 }
 
 async function loadAnki() {
-  $("cardPreview").innerHTML = $("leeches").innerHTML = `<div class="hub-loading">Asking Anki…</div>`;
-  const data = await pywebview.api.anki_page();
+  if (tabCache.anki) renderAnki(tabCache.anki);
+  else $("cardPreview").innerHTML = $("leeches").innerHTML = `<div class="hub-loading">Asking Anki…</div>`;
+  const data = tabCache.anki = await pywebview.api.anki_page();
+  if (tab === "anki") renderAnki(data);
+}
+function renderAnki(data) {
   const s = data.stats;
   if (!s || !s.connected) {
     $("ankiNums").innerHTML = `<div class="hub-empty">Open Anki, then come back to this tab.</div>`;
@@ -1925,14 +2006,16 @@ async function loadAnki() {
     return;
   }
   const total = Math.max(s.cards, 1);
-  $("ankiNums").innerHTML = `<div><b>${s.cards}</b><span>word cards</span></div><div><b>${s.reviewed}</b><span>reviewed today</span></div><div><b style="color:var(--green)">${s.due}</b><span>due now</span></div>`;
+  $("ankiNums").innerHTML = `<div><b>${s.cards}</b><span>word cards</span></div><div><b>${s.reviewed}</b><span>reviewed today</span></div><div><b style="color:var(--green)">${s.due}</b><span>due now</span></div>
+    <div><b>${s.streak ?? "–"}</b><span>day streak</span></div><div><b>${s.retention != null ? s.retention + "%" : "–"}</b><span>reviews right, 30 days</span></div><div><b>${s.addedWeek}</b><span>added this week</span></div>`;
+  $("ankiChart").innerHTML = reviewChart(s);
   $("ankiMaturity").innerHTML = `<div class="panel-h"><b>How well you know them</b></div>
     <div class="split" style="height:12px;margin-top:0"><i style="width:${s.mature / total * 100}%;background:var(--green)"></i><i style="width:${s.young / total * 100}%;background:var(--accent)"></i><i style="width:${s.new / total * 100}%;background:var(--muted)"></i></div>
     <div class="legend"><span><i style="background:var(--green)"></i>${s.mature} mature, 21+ days</span><span><i style="background:var(--accent)"></i>${s.young} young</span><span><i style="background:var(--muted)"></i>${s.new} new</span></div>`;
   const most = Math.max(...data.sources.map(x => x.count), 1);
   $("ankiSources").innerHTML = data.sources.map(x => `<div class="srcbar"><span>${esc(x.label)}</span><span class="b"><i style="width:${Math.max(x.count / most * 100, 1.5)}%;background:${x.color}"></i></span><span class="n">${x.count}</span></div>`).join("");
-  $("leechCount").textContent = `${s.leeches} cards you keep forgetting`;
-  $("leeches").innerHTML = data.leeches.map(l => `<div class="leech"><div class="top"><b lang="ja">${esc(l.word)}</b><span class="mu" lang="ja">${esc(l.reading)}</span><span class="lp">missed ${l.lapses}×</span></div>
+  $("leechCount").textContent = s.leeches;
+  $("leeches").innerHTML = data.leeches.slice(0, 9).map(l => `<div class="leech"><div class="top"><b lang="ja">${esc(l.word)}</b><span class="mu" lang="ja">${esc(l.reading)}</span><span class="lp">${l.lapses}×</span></div>
       <div class="mean">${esc(l.meaning)}</div>
       <div class="acts"><button data-act="example" data-note="${l.note}">New example</button><button data-act="view" data-note="${l.note}">View in Anki</button></div></div>`).join("") || `<div class="hub-empty">No leeches. Nice.</div>`;
   $("leeches").querySelectorAll("button").forEach(b => { b.onclick = () => b.dataset.act === "view" ? viewCard(b.dataset.note) : findExample(b.dataset.note); });
@@ -1962,14 +2045,12 @@ async function findExample(note) {
   $("exampleBox").classList.add("open");
 }
 $("exampleClose").onclick = () => $("exampleBox").classList.remove("open");
-$("gameName").onclick = () => { $("gameInput").value = currentGame; $("gameBox").classList.add("open"); $("gameInput").focus(); };
-$("gameClose").onclick = () => $("gameBox").classList.remove("open");
+$("gameName").onclick = () => { setTab("settings"); $("gameInput").focus(); };
 async function saveGame() {
   const result = await pywebview.api.set_game($("gameInput").value);
   if (result.error) { say(result.error); return; }
   currentGame = result.game;
   $("gameName").textContent = `${currentGame} ✎`;
-  $("gameBox").classList.remove("open");
   say(`New boxes go under ${currentGame}.`);
 }
 $("gameSave").onclick = saveGame;
@@ -1979,6 +2060,48 @@ $("shelfFilters").querySelectorAll("button").forEach(b => { b.onclick = () => {
   $("shelfFilters").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
   renderShelf();
 }; });
+
+
+// ----- Settings and the new Anki numbers -----
+
+async function loadSettings() {
+  $("gameInput").value = currentGame;
+  await Promise.all([openAnimeSettings(), openAiSettings(), openGlossary(), refreshUsage()]);
+  const info = await pywebview.api.settings_info();
+  $("openAnki").checked = info.openAnki;
+  $("ankiStartup").checked = info.ankiStartup;
+  $("ankiStartup").disabled = !info.ankiFound;
+  $("openAnki").disabled = !info.ankiFound;
+  $("openAnki").title = info.ankiFound ? "" : "Anki wasn't found in its usual place";
+  $("igdbState").textContent = info.igdb ? "Saved on this PC" : "Not set, so games show a plain tile";
+  $("igdbId").placeholder = info.igdb ? "Saved. Paste a new one to change it" : "From dev.twitch.tv → your app";
+  $("igdbSecret").placeholder = info.igdb ? "Saved" : "From dev.twitch.tv → New Secret";
+}
+$("openAnki").onchange = () => pywebview.api.set_open_anki($("openAnki").checked);
+$("ankiStartup").onchange = async () => {
+  const result = await pywebview.api.set_anki_startup($("ankiStartup").checked);
+  if (result.error) { say(result.error); $("ankiStartup").checked = false; return; }
+  say(result.startup ? "Anki will start minimised when Windows starts." : "Anki won't start with Windows any more.");
+};
+$("igdbSave").onclick = async () => {
+  const result = await pywebview.api.save_igdb_key($("igdbId").value, $("igdbSecret").value);
+  if (result.error) { say(result.error); return; }
+  $("igdbId").value = $("igdbSecret").value = "";
+  $("igdbState").textContent = "Saved on this PC";
+  say("IGDB key saved.");
+};
+
+function reviewChart(s) {
+  if (!s.recent) return "";
+  const most = Math.max(...s.recent.map(d => d.count), 1);
+  const bars = s.recent.map((d, i) => {
+    const day = new Date(d.day + "T12:00:00");
+    const label = i === s.recent.length - 1 ? "today" : day.toLocaleDateString("en-GB", { weekday: "narrow" });
+    return `<div class="bar" title="${d.count} reviews on ${day.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}">
+      <i style="height:${Math.max(d.count / most * 100, d.count ? 4 : 1)}%"></i><span>${label}</span></div>`;
+  }).join("");
+  return `<div class="panel-h"><b>Reviews, last two weeks</b><small>${s.average} a day on average</small></div><div class="bars">${bars}</div>`;
+}
 
 window.demoRead = async path => show(await pywebview.api.read_file(path));
 window.demoPopup = () => {
@@ -1991,9 +2114,14 @@ window.addEventListener("pywebviewready", async () => {
   await refreshStatus();
   let saved = null;
   try { saved = localStorage.getItem("tab"); } catch (e) {}
-  setTab(["today", "library", "anime", "game", "anki"].includes(saved) ? saved : "anime");
+  setTab(["today", "library", "anime", "game", "discord", "anki", "settings"].includes(saved) ? saved : "anime");
   setInterval(refreshStatus, 2000);
   setInterval(refreshLive, 1000);
+  setTimeout(async () => {
+    for (const [key, call] of [["today", "today"], ["library", "library_items"], ["anki", "anki_page"]]) {
+      if (!tabCache[key]) tabCache[key] = await pywebview.api[call]();
+    }
+  }, 1500);
   setInterval(refreshAnime, 2000);
   refreshUsage();
   setInterval(refreshUsage, USAGE_CHECK_EVERY);

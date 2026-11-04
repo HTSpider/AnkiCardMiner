@@ -29,8 +29,9 @@ class OnlyServer(ThreadingHTTPServer):
 class Bridge:
     """Remembers what Seanime last said, and passes "save" presses from it to the app."""
 
-    def __init__(self, on_save):
+    def __init__(self, on_save, on_discord=None):
         self.on_save = on_save
+        self.on_discord = on_discord  # YomiCord sends Discord messages here too
         self.lock = threading.Lock()
         self.status = None
         self.received = 0
@@ -50,6 +51,8 @@ class Bridge:
                 if self.path == "/status":
                     bridge.update(body)
                     reply = {"messages": bridge.take_messages()}
+                elif self.path == "/discord" and bridge.on_discord:
+                    reply = bridge.on_discord(body)
                 elif self.path == "/save":
                     bridge.update(body)
                     threading.Thread(target=bridge.on_save, daemon=True).start()

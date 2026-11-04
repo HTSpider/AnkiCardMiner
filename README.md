@@ -5,17 +5,40 @@ words are already in Anki, and adds a card when you press Add.
 
 The tabs along the top switch between its parts:
 
-- **Today** shows what you mined today, your Anki numbers, and **Learn next**: words you keep meeting in your lines that have no card yet.
-- **Library** shows every show and game you've mined from, with covers from AniList and box art from IGDB, plus Discord and Yomitan.
+- **Recent** shows your last few sessions, even on days you don't mine, with the cards made in each, your Anki numbers,
+  and **Learn next**: words you keep meeting in your lines that have no card yet.
+- **Library** shows every show and game you've mined from, with covers from AniList and box art from IGDB.
   Click a show or game for its page: its saved lines by episode or by day, and its words in Anki.
-- **Anime** saves lines while you watch in Seanime, each with its GIF, the voice saying it and the English subtitle.
-- **Game** reads the text from your New 2DS XL. The name under Read boxes is the game new boxes are filed under. Click it to change games.
-- **Anki** shows how your cards are doing, where they came from, and your leeches: cards you keep forgetting.
+- **Anime** saves lines while you watch in Seanime. **Save line** is at the top of its list.
+- **Game** reads the text from your New 2DS XL. The name under Read boxes is the game new boxes are filed under.
+- **Discord** holds the messages you send from Discord with YomiCord.
+- **Anki** shows how your cards are doing, your reviews over the last two weeks, and your worst leeches.
   **New example** on a leech finds one of your saved lines with that word and puts its scene on the card.
-  The card preview shows a different card with a picture each time you open the tab.
+- **Settings** holds everything else: the deck for new cards, card audio, the glossary, Jimaku, the game's name,
+  the IGDB key and the Claude models.
 
-Each miner keeps its own list of lines on the left. Click one to open it on the right, with its words underneath.
-**Save line**, at the top right, works from any tab.
+Each miner keeps its own list on the left and always has the newest line open. Nothing plays until you press **Play line**.
+The dot at the top right shows whether Anki is open, and **↻** checks Anki again for new cards.
+
+## Anki in the background
+
+AnkiConnect is part of Anki, so cards can only be checked and added while Anki is running. Two switches in
+**Settings** take care of that:
+
+- **Open Anki in the background when this app starts** opens it minimised if it isn't already running.
+- **Start Anki minimised when Windows starts** adds a shortcut to Windows' Startup folder, so Anki is always there.
+  It's on. Turn it off to remove the shortcut.
+
+When Anki is closed, the tabs still open instantly and show what they last knew.
+
+## Discord
+
+In Discord, right-click a message with Japanese and choose **Send to Anki Card Miner**. Select part of the message
+first to send just that part. It appears in the **Discord** tab with its words broken down, and a picture of the
+message for its card. Cards from Discord are tagged `yomicord` and `discord`.
+
+This needs the app open, and YomiCord built into Vencord. YomiCord's code lives in `Vencord\src\userplugins\yomiCord`.
+After changing it, run `pnpm build` in the Vencord folder and restart Discord.
 
 ## How to run the New 2DS XL Game Miner
 
@@ -71,8 +94,8 @@ To keep it on your taskbar, open the app and right-click its taskbar button, the
 2. Play an episode saved on your PC in Seanime's own player.
 3. When you hear a line you want, click **Save line** in this app, or the 💾 button in Seanime's top bar. The video keeps playing.
    A message in Seanime and in the app says what was saved.
-4. Afterwards, click a saved line in the list on the left. It opens with a GIF of the line, from just before it's
-   said to just after, with the Japanese written on it. Its words and grammar show the same as a game line.
+4. Afterwards, click a saved line in the list on the left. It opens with a picture of the line, with the Japanese
+   written on it. **Play line** plays its GIF, from just before it's said to just after, together with the voice. Its words and grammar show the same as a game line.
    **Hover to see the translation** shows the English subtitle, and press **Play line** to hear it again.
 5. Cards made from an anime line get that GIF, the show's recording of the line, and the English subtitle as
    the translation. To hear the word's own audio instead, or both, change **Audio on cards** in Anime settings. They're tagged with the show's name, such as `anime::Frieren`.
@@ -169,7 +192,7 @@ environment there and install `requirements.txt`. To restore personal data, use 
 The code is in `miner`. `app.py` is the program and `index.html` is its screen. `paths.py` says where
 everything lives. `capture.py` finds the dialogue box, `font_match.py` reads the letters, `words.py` splits
 the words using `data\jmdict.sqlite`, `anki.py` talks to AnkiConnect, `translate.py` translates sentences,
-`subtitles.py` finds and reads anime subtitles, `library.py` looks up shows on AniList and games on IGDB, `seanime.py` talks to the Seanime plugin and cuts pictures,
+`subtitles.py` finds and reads anime subtitles, `library.py` looks up shows on AniList and games on IGDB, `discord.py` draws Discord messages as card pictures, `seanime.py` talks to the Seanime plugin and cuts pictures,
 GIFs and audio with ffmpeg, and `ntr.py` receives the console's video, following the protocol in the
 open-source Snickerstream viewer. `fonts` holds Noto Sans JP, under the SIL Open Font License, for the
 Japanese written on anime pictures.

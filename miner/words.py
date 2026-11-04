@@ -34,6 +34,7 @@ PHRASE_BASE = {"でした": "です", "ですか": "です", "だった": "だ",
 GRAMMAR_FIRST_PENALTY = 6
 WORD_AFTER_GRAMMAR_PENALTY = 6
 WHOLE_PHRASE_BONUS = 40
+COMMON_UNLISTED = 4.0  # frequency given to a common word the frequency list doesn't have
 COMMON_ENOUGH = 3.5
 GRAMMAR_TYPES = {"prt", "cop", "cop-da", "aux", "aux-v", "conj", "suf"}
 # A one-letter word can't outscore a real longer word just by being very frequent.
@@ -121,7 +122,11 @@ class Dictionary:
         for data, common, is_kana in rows:
             entry = json.loads(data)
             entry["common"] = bool(common)
-            entry["zipf"] = self._how_common(entry) + (0.5 if common else 0)
+            how = self._how_common(entry)
+            # Compounds like 晩御飯 are often missing from the frequency list, which counts 晩 and 御飯 apart.
+            if not how and common:
+                how = COMMON_UNLISTED
+            entry["zipf"] = how + (0.5 if common else 0)
             is_grammar = form in GRAMMAR_WORDS and any(
                 pos in GRAMMAR_TYPES for sense in entry["senses"] for pos in sense["pos"]
             )

@@ -2,7 +2,10 @@
 import base64
 import hashlib
 import json
+import os
 import re
+import subprocess
+import time
 import urllib.parse
 import urllib.request
 
@@ -17,13 +20,75 @@ AUDIO_URL = "https://assets.languagepod101.com/dictionary/japanese/audiomp3.php?
 NO_AUDIO_MD5 = "7e2c2f954ef6051373ba916f000168dc"
 
 
-def ask(action, **params):
+def ask(action, _timeout=20, **params):
     body = json.dumps({"action": action, "version": 6, "params": params}).encode("utf-8")
-    with urllib.request.urlopen(ANKI_URL, body, timeout=20) as response:
+    with urllib.request.urlopen(ANKI_URL, body, timeout=_timeout) as response:
         reply = json.load(response)
     if reply["error"]:
         raise RuntimeError(reply["error"])
     return reply["result"]
+
+
+_seen = [0.0, False]  # when Anki was last checked, and whether it answered
+
+
+def is_open(remember=5):
+    """A quick check that Anki is running, remembered for a few seconds, so nothing waits on a closed Anki."""
+    if time.time() - _seen[0] > remember:
+        try:
+            ask("version", _timeout=1)
+            _seen[1] = True
+        except (OSError, RuntimeError, ValueError):
+            _seen[1] = False
+        _seen[0] = time.time()
+    return _seen[1]
+
+
+def find_anki():
+    """Anki's program file, where Windows installs usually put it."""
+    for folder in (os.environ.get("LOCALAPPDATA", ""), os.environ.get("ProgramFiles", ""), os.environ.get("ProgramFiles(x86)", "")):
+        for name in (("Programs", "Anki", "anki.exe"), ("Anki", "anki.exe")):
+            path = os.path.join(folder, *name)
+            if folder and os.path.exists(path):
+                return path
+    return None
+
+
+def open_in_background():
+    """Starts Anki minimised, so AnkiConnect is there for the app. Returns False if Anki can't be found."""
+    path = find_anki()
+    if not path:
+        return False
+    info = subprocess.STARTUPINFO()
+    info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    info.wShowWindow = 7  # minimised, without taking focus
+    subprocess.Popen([path], startupinfo=info, cwd=os.path.dirname(path), creationflags=subprocess.DETACHED_PROCESS)
+    return True
+
+
+STARTUP_SHORTCUT = os.path.join(os.environ.get("APPDATA", ""), "Microsoft", "Windows", "Start Menu", "Programs", "Startup",
+                                "Anki (minimised).lnk")
+
+
+def starts_with_windows():
+    return os.path.exists(STARTUP_SHORTCUT)
+
+
+def set_start_with_windows(on):
+    """Adds or removes a shortcut in Windows' Startup folder that opens Anki minimised when you sign in."""
+    if not on:
+        if os.path.exists(STARTUP_SHORTCUT):
+            os.remove(STARTUP_SHORTCUT)
+        return True
+    path = find_anki()
+    if not path:
+        return False
+    # Windows makes shortcuts through its scripting object; WindowStyle 7 opens the program minimised.
+    script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK); $s.TargetPath = $env:TARGET; "
+              "$s.WorkingDirectory = Split-Path $env:TARGET; $s.WindowStyle = 7; $s.Save()")
+    subprocess.run(["powershell", "-NoProfile", "-Command", script], env={**os.environ, "LINK": STARTUP_SHORTCUT, "TARGET": path},
+                   capture_output=True, timeout=30, creationflags=0x08000000)
+    return os.path.exists(STARTUP_SHORTCUT)
 
 
 def clean_word(value):
@@ -52,6 +117,9 @@ class Deck:
 
     def refresh(self):
         index = {}
+        if not is_open(remember=0):
+            self.connected = False
+            return False
         try:
             for deck in DECKS:
                 notes = ask("findNotes", query=f'deck:"{deck}"')
