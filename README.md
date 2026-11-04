@@ -6,7 +6,7 @@ words are already in Anki, and adds a card when you press Add.
 The tabs along the top switch between its parts:
 
 - **Recent** shows your last few sessions, even on days you don't mine, with the cards made in each, your Anki numbers,
-  and **Learn next**: words you keep meeting in your lines that have no card yet. Press **+** on one to add it.
+  and **Learn next**: words you keep meeting in your lines that have no card yet. Hover over one to see its meanings, press **+** to add it, or **✓** to mark it as known everywhere in the app.
 - **Library** shows every show and game you've mined from, with covers from AniList and box art from IGDB.
   Click a show or game for its page: its saved lines by episode or by day, and its words in Anki.
 - **Anime** saves lines while you watch in Seanime. **Save line** is at the top left, in the same place as on the Game tab.
@@ -20,6 +20,12 @@ The tabs along the top switch between its parts:
   the IGDB key and the Claude models.
 
 Each miner keeps its own list on the left and always has the newest line open. Nothing plays until you press **Play line**.
+
+The same keys work in every miner while the app is in front: **↑** and **↓** move through your lines, **S** saves a line,
+and **Space** plays an anime line. **Esc** closes whatever is open.
+
+After adding a card, deleting a line or marking a word as known, the message at the bottom offers **Undo** for a few
+seconds. Settings save as soon as you change them.
 The dot at the top right shows whether Anki is open, and **↻** checks Anki again for new cards.
 
 ## Anki in the background

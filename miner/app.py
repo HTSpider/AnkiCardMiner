@@ -1449,7 +1449,7 @@ class Api:
 
     def _note_word(self, note):
         fields = note["fields"]
-        clean = lambda name: re.sub(r"<[^>]+>", "", fields.get(name, {}).get("value", "")).strip()
+        clean = lambda name: html.unescape(re.sub(r"<[^>]+>", "", fields.get(name, {}).get("value", ""))).replace(" ", " ").strip()
         reading = re.sub(r"<rt>([^<]*)</rt>", r"[\1]", fields.get("Reading", {}).get("value", ""))
         reading = re.sub(r"[^\[\]]*?\[([^\]]*)\]", r"\1", re.sub(r"<[^>]+>", "", reading)).strip()
         return {"note": note["noteId"], "word": clean("Vocab (Front)"), "reading": reading if reading != clean("Vocab (Front)") else "",
@@ -1486,8 +1486,8 @@ class Api:
                     continue  # one kana on its own is nearly always grammar
                 if len(surface) <= 2 and not re.search(KANJI, surface) and re.search(KANJI, word):
                     continue  # a guess at kanji for one or two kana, often from a misread letter
-                if is_grammar_word(word, option):
-                    continue  # particles and set phrases like か, では and んだ
+                if is_grammar_word(word, option) or (len(word) <= 2 and not re.search(KANJI, word)):
+                    continue  # particles, set phrases and short kana like か, かな, では and んだ
                 if self.dictionary._frequency(word) >= VERY_COMMON:
                     continue  # words like この and する that you already know
                 counts[word] = counts.get(word, 0) + 1
@@ -1596,6 +1596,12 @@ class Api:
         """One show's or game's page: its details, its lines grouped by episode or day, and its words in Anki."""
         with self.lock:
             items = list(self.history)
+        if kind == "yomitan":
+            notes = sorted(self._notes(f'note:"{anki.NOTE_TYPE}" (tag:yomitan or tag:yomichan)'), key=lambda n: -n["noteId"])
+            return {"kind": "yomitan", "title": "Yomitan and Yomichan", "native": None,
+                    "meta": "Cards made while reading with the Yomitan or Yomichan browser extension",
+                    "color": "#3ecf8e", "cover": None, "banner": None, "groups": [], "lineCount": 0,
+                    "cardCount": len(notes), "words": [{**self._note_word(n), "state": ""} for n in notes[:120]]}
         if kind == "anime":
             entry = self._library.anime(key) if str(key).isdigit() else self._library.anime_by_title(key)
             if not entry:
@@ -1831,6 +1837,18 @@ class Api:
             return translate(item["sentence"])
         except Exception:
             return None
+
+    def delete_note(self, note_id):
+        """Takes back a card just added, for Undo."""
+        try:
+            anki.ask("deleteNotes", notes=[int(note_id)])
+        except (OSError, RuntimeError) as problem:
+            return {"error": f"Couldn't remove it from Anki: {problem}"}
+        with self.lock:
+            self.deck.refresh()
+            self.deck_refreshed = time.time()
+            self._stats = None
+        return {"ok": True}
 
     def view_note(self, note_id):
         return self.view_card(note_id)

@@ -434,6 +434,16 @@ button.source-state:hover { border: 0; color: var(--text); }
 .capture-hint { border: 1px dashed var(--line); color: var(--muted); font-size: 12.5px; line-height: 1.45; text-align: center; padding: 9px 10px; }
 body.anime .discord-only, body.game .discord-only { display: none !important; }
 #translation { flex: 1 1 100%; text-align: left; }
+#undoBar { display: none; align-items: center; gap: 10px; font-size: 13px; }
+#undoBar span { flex: 1; }
+#undoBar button { padding: 3px 14px; font-size: 13px; }
+.learn-know { margin-left: 2px; width: 22px; height: 22px; padding: 0; border-radius: 6px; font-size: 12px; line-height: 1; color: var(--muted); }
+.learn-know:hover { color: var(--green); }
+.wchip[data-card] { cursor: default; }
+.wchip[data-card]:hover { border-color: var(--accent); }
+.page-body.words-only { grid-template-columns: 1fr; }
+.page-body.words-only > div:first-child { display: none; }
+.page-body.words-only .wl { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); column-gap: 24px; }
 </style>
 </head>
 <body>
@@ -455,7 +465,7 @@ body.anime .discord-only, body.game .discord-only { display: none !important; }
 <main class="miner" id="minerView">
   <aside class="slimlist">
     <div class="source game-only">
-      <div class="source-head"><span class="source-state" id="viewerPill">Console…</span>
+      <div class="source-head"><button class="source-state" id="viewerPill" title="Change the game in Settings">Console…</button>
         <select id="screen" title="Which screen of the console to read"><option value="top">Top</option><option value="bottom">Bottom</option></select></div>
       <div class="scr"><img id="liveFrame" alt="The console's screen right now"><span id="liveNone">No picture from the console yet</span></div>
       <button class="primary capture" id="readBtn" title="Reads the text box on the console's screen">Save line</button>
@@ -469,7 +479,6 @@ body.anime .discord-only, body.game .discord-only { display: none !important; }
       <div class="capture capture-hint">In Discord, right-click a message and choose Look up with YomiCord</div>
     </div>
     <div class="listhead"><b id="listTitle">Lines</b><input id="search" placeholder="Search lines"></div>
-    <button class="game-only gamename" id="gameName" title="Change the game being played">Koto Battle ✎</button>
     <div id="history"></div>
   </aside>
   <section class="open">
@@ -577,17 +586,16 @@ body.anime .discord-only, body.game .discord-only { display: none !important; }
         <label>Subtitle timing, in seconds. If saved lines are a line early, try a positive number like 1.5
           <input id="subtitleOffset" type="number" step="0.1">
         </label>
-        <div class="settings-actions"><button class="primary" id="animeSave">Save</button><button id="findAgain">Look for subtitles again</button></div>
+        <div class="settings-actions"><button id="findAgain">Look for subtitles again</button></div>
       </div>
     </section>
     <section class="panel">
       <div class="panel-h"><b>Game</b></div>
       <div class="settings-form">
         <label>The game on your New 2DS XL, in English or Japanese <input id="gameInput" placeholder="Koto Battle"></label>
-        <div class="settings-actions"><button class="primary" id="gameSave">Save</button></div>
         <label>IGDB client ID, for box art <input id="igdbId" autocomplete="off"></label>
         <label>IGDB client secret <input id="igdbSecret" type="password" autocomplete="off"></label>
-        <div class="settings-actions"><button id="igdbSave">Save IGDB key</button><span class="hint" id="igdbState"></span></div>
+        <div class="hint" id="igdbState"></div>
       </div>
     </section>
     <section class="panel">
@@ -597,7 +605,6 @@ body.anime .discord-only, body.game .discord-only { display: none !important; }
         <label>Questions and meaning checks <select id="aiQuick"></select></label>
         <label>Grammar and "Ask again" <select id="aiStrong"></select></label>
         <label class="check"><input id="aiAuto" type="checkbox"> Choose the meaning that fits each line</label>
-        <div class="settings-actions"><button class="primary" id="aiSave">Save</button></div>
       </div>
     </section>
     <section class="panel glossary-panel">
@@ -616,6 +623,7 @@ body.anime .discord-only, body.game .discord-only { display: none !important; }
 </div>
 <div id="popup" lang="ja"></div>
 <div id="toasts" role="status">
+  <div id="undoBar"><span id="undoText"></span><button id="undoBtn">Undo</button></div>
   <div id="message"></div>
   <div id="teachBar"><span id="teachText"></span><button class="primary" id="teachYes">Teach it</button><button id="teachNo">Not now</button><button id="teachUndo">Undo</button></div>
 </div>
@@ -662,7 +670,7 @@ function offerUndo(text) {
 let currentGame = "Koto Battle";
 async function refreshStatus() {
   const s = await pywebview.api.status();
-  if (s.game && s.game !== currentGame) { currentGame = s.game; $("gameName").textContent = `${currentGame} ✎`; }
+  if (s.game) currentGame = s.game;
   $("animePill").textContent = s.anki ? "Anki" : "Anki closed";
   $("animePill").title = s.anki ? `${s.cards} words in your decks` : "Open Anki so the app can check and add cards";
   $("animePill").className = "status " + (s.anki ? "ok" : "bad");
@@ -670,11 +678,11 @@ async function refreshStatus() {
   const labels = {
     checking: "Console: looking…",
     connecting: "Console: connecting…",
-    streaming: "Console: connected",
+    streaming: `Console: ${currentGame}`,
     no_console: "Console: not found",
     no_pictures: "Console: no picture yet",
     port_busy: "Console: video port in use",
-    viewer: "Console: using 3DSnickerStream",
+    viewer: `Console: ${currentGame} · 3DSnickerStream`,
   };
   $("viewerPill").textContent = labels[s.link];  $("viewerPill").className = "source-state " + (s.link === "streaming" || s.link === "viewer" ? "ok" : s.link === "connecting" || s.link === "checking" ? "" : "bad");
   if (!$("deck").options.length) {
@@ -1061,8 +1069,7 @@ async function openAiSettings() {
 }
 async function saveAiSettings() {
   aiInfo = await pywebview.api.save_ai_settings($("aiQuick").value, $("aiStrong").value, $("aiAuto").checked);
-  $("aiSettings").classList.remove("open");
-  say("AI settings saved.");
+  say("Saved.");
   if (state) loadMeanings();
 }
 
@@ -1572,8 +1579,15 @@ async function addCard(option, button, afterAdd) {
     say(result.error);
     return;
   }
-  say(`Added ${option.word} to ${$("deck").value}. Audio: ${result.audio ? "yes" : "none found"}. Translation: ${result.translation ? "yes" : "couldn't get one"}.${wordBox === null ? "" : result.ownPicture ? ` Picture: box ${wordBox + 1}.` : " Picture: the newest box, as this box's wasn't saved."}`);
-  option.deck = { deck: $("deck").value, interval: 0, note: result.note, card: option.word };
+  const deck = $("deck").value;
+  option.deck = { deck, interval: 0, note: result.note, card: option.word };
+  offerUndoAction(`Added ${option.word} to ${deck}.`, async () => {
+    const undone = await pywebview.api.delete_note(result.note);
+    if (undone.error) { say(undone.error); return; }
+    for (const word of state.words) for (const item of word.options) if (item.deck && item.deck.note === result.note) item.deck = null;
+    renderRows();
+    say(`Took ${option.word} out of ${deck}.`);
+  });
   for (const word of state.words) for (const item of word.options)
     if (item.word === option.word && item.reading === option.reading) item.deck = option.deck;
   renderRows();
@@ -1660,11 +1674,25 @@ function renderHistory() {
       freshRead = true;
       show({ ...result, file: result.file || item.file });
     };
-    row.querySelector(".remove").onclick = async event => {
+    row.querySelector(".remove").onclick = event => {
       event.stopPropagation();
-      await pywebview.api.delete_capture(item.file);
-      if (state && state.file === item.file) state = null;  // the next newest line opens instead
-      loadHistory();
+      const wasOpen = state && state.file === item.file;
+      row.hidden = true;
+      if (wasOpen) {
+        // The next line in the list opens while the deleted one waits.
+        const next = [...$("history").querySelectorAll(".cap")].find(c => !c.hidden);
+        if (next) next.click(); else clearLine();
+      }
+      const timer = setTimeout(async () => {
+        await pywebview.api.delete_capture(item.file);
+        delete tabCache.today;
+        loadHistory();
+      }, UNDO_TIME);
+      offerUndoAction("Deleted the line.", () => {
+        clearTimeout(timer);
+        row.hidden = false;
+        if (wasOpen) row.click();
+      });
     };
     list.append(row);
   }
@@ -1722,7 +1750,7 @@ $("fAll").onclick = () => { filter = "all"; $("fAll").className = "on"; $("fNew"
 $("chatSend").onclick = askClaude;
 $("chatInput").addEventListener("keydown", event => { if (event.key === "Enter") askClaude(); });
 $("aiSettingsBtn").onclick = () => setTab("settings");
-$("aiSave").onclick = saveAiSettings;
+["aiQuick", "aiStrong", "aiAuto"].forEach(id => $(id).addEventListener("change", saveAiSettings));
 $("editBtn").onclick = () => setEditOpen(!$("editBody").classList.contains("open"));
 $("popup").addEventListener("mouseenter", () => { clearTimeout(hideTimer); clearTimeout(openTimer); });
 $("popup").addEventListener("mouseleave", () => { if (!pinned) scheduleHide(); });
@@ -1792,7 +1820,7 @@ function seanimeLabel(a) {
   if (!a.file) return ["Seanime: streaming, can't mine", "warn"];
   if (a.finding) return ["Seanime: looking for subtitles…", ""];
   if (!a.japaneseFrom) return ["Seanime: no Japanese subtitles", "bad"];
-  return ["Seanime: ready", "ok"];
+  return [`Seanime: ${a.show || "playing"}${a.episode ? ` · ep ${a.episode}` : ""}`, "ok"];
 }
 async function refreshAnime() {
   animeInfo = await pywebview.api.anime_status();
@@ -1886,7 +1914,7 @@ $("saveLineBtn").onclick = async () => {
 };
 $("seanimePill").onclick = () => setTab("settings");
 $("reloadSettings").onclick = () => $("reload").click();
-$("animeSave").onclick = saveAnimeSettings;
+["jimakuKey", "subtitleOffset", "cardAudio"].forEach(id => $(id).addEventListener("change", saveAnimeSettings));
 $("findAgain").onclick = async () => { animeInfo = await pywebview.api.find_subtitles_again(); renderAnimeInfo(); };
 $("playLine").onclick = playClip;
 async function shiftLine(step) {
@@ -1943,8 +1971,22 @@ async function loadToday() {
 function renderToday(data) {
   $("todayAnki").innerHTML = ankiTodayPanel(data.stats);
   $("learnNext").innerHTML = data.learnNext.length
-    ? data.learnNext.map((w, i) => `<span class="wchip learn" lang="ja" title="${esc(w.reading ? w.reading + " · " : "")}${esc(w.meaning)}">${esc(w.word)}<small>×${w.count}</small><button class="learn-add" data-i="${i}" title="Add ${esc(w.word)} to Anki" aria-label="Add ${esc(w.word)} to Anki">+</button></span>`).join("")
+    ? data.learnNext.map((w, i) => `<span class="wchip learn" lang="ja" data-card="${i}">${esc(w.word)}<small>×${w.count}</small><button class="learn-add" data-i="${i}" title="Add ${esc(w.word)} to Anki" aria-label="Add ${esc(w.word)} to Anki">+</button><button class="learn-know" data-i="${i}" title="I know ${esc(w.word)}" aria-label="I know ${esc(w.word)}">✓</button></span>`).join("")
     : `<span class="hub-empty">Save more lines and the words you keep meeting show up here.</span>`;
+  attachChipCards($("learnNext"), data.learnNext.map(w => ({ word: w.word, reading: w.reading, senses: w.option && w.option.senses,
+    meaning: w.meaning, status: `Seen ${w.count}× in your lines · no card yet`, statusClass: "new" })));
+  $("learnNext").querySelectorAll(".learn-know").forEach(b => { b.onclick = async () => {
+    const w = data.learnNext[b.dataset.i];
+    await pywebview.api.set_known(w.word, true);
+    const chip = b.closest(".wchip");
+    chip.hidden = true;
+    delete tabCache.today;
+    offerUndoAction(`Marked ${w.word} as known.`, async () => {
+      await pywebview.api.set_known(w.word, false);
+      chip.hidden = false;
+      say(`${w.word} is back on the list.`);
+    });
+  }; });
   $("learnNext").querySelectorAll(".learn-add").forEach(b => { b.onclick = async () => {
     const w = data.learnNext[b.dataset.i];
     b.disabled = true;
@@ -1952,8 +1994,15 @@ function renderToday(data) {
     if (result.error) { say(result.error); b.disabled = false; return; }
     b.closest(".wchip").classList.add("added");
     b.textContent = "✓";
-    say(`Added ${result.word} to ${result.deck}.`);
     delete tabCache.anki;
+    offerUndoAction(`Added ${result.word} to ${result.deck}.`, async () => {
+      const undone = await pywebview.api.delete_note(result.note);
+      if (undone.error) { say(undone.error); return; }
+      b.closest(".wchip").classList.remove("added");
+      b.textContent = "+";
+      b.disabled = false;
+      say(`Took ${result.word} out of ${result.deck}.`);
+    });
   }; });
   const list = $("todaySessions");
   if (!data.sessions.length) {
@@ -1988,7 +2037,11 @@ function renderShelf() {
   $("shelf").innerHTML = shown.map((t, i) => `<button class="tile ${t.kind === "anime" || t.kind === "game" ? "" : "static"}" data-i="${shelfTiles.indexOf(t)}">
     ${tileArt(t)}<div class="t">${esc(t.title)}</div><div class="s">${esc(tileText(t))}</div></button>`).join("") || `<div class="hub-empty">Nothing here yet.</div>`;
   $("shelf").querySelectorAll(".tile:not(.static)").forEach(b => { b.onclick = () => openPage(shelfTiles[b.dataset.i]); });
-  $("shelf").querySelectorAll(".tile.static").forEach(b => { if (shelfTiles[b.dataset.i].kind === "discord") { b.classList.remove("static"); b.onclick = () => setTab("discord"); } });
+  $("shelf").querySelectorAll(".tile.static").forEach(b => {
+    const tile = shelfTiles[b.dataset.i];
+    b.classList.remove("static");
+    b.onclick = tile.kind === "discord" ? () => setTab("discord") : () => openPage(tile);
+  });
 }
 async function loadLibrary() {
   $("libraryPage").hidden = true;
@@ -2009,13 +2062,14 @@ async function openPage(tile) {
   box.innerHTML = `<div class="page-head">${page.banner ? `<img class="bn ${page.kind === "game" ? "game" : ""}" src="${page.banner}" alt="">` : ""}
       <button class="back" id="pageBack">← Library</button>
       <div class="in">${page.cover ? `<img class="cv" src="${page.cover}" alt="">` : ""}<div>
-        <div class="kind" style="color:${color}">${page.kind === "anime" ? "ANIME" : "GAME"}</div>
+        <div class="kind" style="color:${color}">${{ anime: "ANIME", game: "GAME", yomitan: "DICTIONARY LOOKUPS" }[page.kind]}</div>
         <h3>${esc(page.title)}</h3>${page.native ? `<div class="jp" lang="ja">${esc(page.native)}</div>` : ""}<div class="meta">${esc(page.meta)}</div></div></div></div>
-    <div class="page-body"><div>
+    <div class="page-body ${page.kind === "yomitan" ? "words-only" : ""}"><div>
       ${page.groups.length ? page.groups.map(g => `<div class="group"><div class="group-h">${esc(g.label)} · ${g.lines.length} line${g.lines.length === 1 ? "" : "s"}</div>
         <div class="strip">${g.lines.map(l => `<button class="clip ${page.kind}" data-file="${esc(l.file)}"><img src="${l.picture || ""}" alt=""><div class="tx" lang="ja"><b style="font-weight:600;color:var(--muted);font-size:12px">${esc(l.label)}</b> ${esc(l.sentence)}</div></button>`).join("")}</div></div>`).join("")
+        : page.kind === "yomitan" ? `<div class="hub-empty">These cards come from reading on the web with Yomitan, so they have no saved lines here.</div>`
         : `<div class="hub-empty">No saved lines from ${esc(page.title)} yet. Its ${page.cardCount} cards were made before, or in another app.</div>`}
-    </div><div class="panel"><div class="panel-h"><b>Words from ${page.kind === "anime" ? "this show" : "this game"}</b><small>${page.cardCount} cards</small></div>
+    </div><div class="panel"><div class="panel-h"><b>${{ anime: "Words from this show", game: "Words from this game", yomitan: "Your Yomitan cards" }[page.kind]}</b><small>${page.cardCount} cards</small></div>
       <div class="wl">${page.words.map(w => `<div class="r"><span><b lang="ja">${esc(w.word)}</b><span class="mean">${esc(w.reading ? w.reading + " · " : "")}${esc(w.meaning)}</span></span><span class="st">${esc(w.state)}</span></div>`).join("") || `<div class="hub-empty">No cards yet.</div>`}</div></div></div>`;
   box.style.setProperty("--show", color);
   $("pageBack").onclick = loadLibrary;
@@ -2042,8 +2096,9 @@ function renderAnki(data) {
   $("ankiComing").innerHTML = `<div class="panel-h"><b>Coming up</b></div>
     <div class="coming"><div><b>${s.dueTomorrow ?? "–"}</b><span>due tomorrow</span></div><div><b>${s.dueWeek ?? "–"}</b><span>due in the next 7 days</span></div>
       <div><b style="color:var(--green)">${s.soonMature ?? "–"}</b><span>about to become mature</span></div></div>`;
-  $("ankiNewest").innerHTML = `<div class="panel-h"><b>Added lately</b></div><div class="chips" lang="ja">${(s.newestWords || []).map(w =>
-    `<span class="wchip" title="${esc(w.reading ? w.reading + " · " : "")}${esc(w.meaning)}">${esc(w.word)}</span>`).join("") || `<span class="hub-empty">No new cards in the last two weeks.</span>`}</div>`;
+  $("ankiNewest").innerHTML = `<div class="panel-h"><b>Added lately</b></div><div class="chips" lang="ja">${(s.newestWords || []).map((w, i) =>
+    `<span class="wchip" data-card="${i}">${esc(w.word)}</span>`).join("") || `<span class="hub-empty">No new cards in the last two weeks.</span>`}</div>`;
+  attachChipCards($("ankiNewest"), (s.newestWords || []).map(w => ({ word: w.word, reading: w.reading, meaning: w.meaning, status: "In Anki", statusClass: "in" })));
   $("ankiMaturity").innerHTML = `<div class="panel-h"><b>How well you know them</b></div>
     <div class="split" style="height:12px;margin-top:0"><i style="width:${s.mature / total * 100}%;background:var(--green)"></i><i style="width:${s.young / total * 100}%;background:var(--accent)"></i><i style="width:${s.new / total * 100}%;background:var(--muted)"></i></div>
     <div class="legend"><span><i style="background:var(--green)"></i>${s.mature} mature, 21+ days</span><span><i style="background:var(--accent)"></i>${s.young} young</span><span><i style="background:var(--muted)"></i>${s.new} new</span></div>`;
@@ -2089,15 +2144,14 @@ function closeExample() {
   if (pendingExample) { pywebview.api.discard_example(pendingExample); pendingExample = null; }
 }
 $("exampleClose").onclick = closeExample;
-$("gameName").onclick = () => { setTab("settings"); $("gameInput").focus(); };
+$("viewerPill").onclick = () => { setTab("settings"); $("gameInput").focus(); };
 async function saveGame() {
   const result = await pywebview.api.set_game($("gameInput").value);
   if (result.error) { say(result.error); return; }
   currentGame = result.game;
-  $("gameName").textContent = `${currentGame} ✎`;
-  say(`New boxes go under ${currentGame}.`);
+  say("Saved.");
 }
-$("gameSave").onclick = saveGame;
+$("gameInput").addEventListener("change", saveGame);
 $("gameInput").addEventListener("keydown", event => { if (event.key === "Enter") saveGame(); });
 $("shelfFilters").querySelectorAll("button").forEach(b => { b.onclick = () => {
   shelfFilter = b.dataset.f;
@@ -2127,13 +2181,15 @@ $("ankiStartup").onchange = async () => {
   if (result.error) { say(result.error); $("ankiStartup").checked = false; return; }
   say(result.startup ? "Anki will start minimised when Windows starts." : "Anki won't start with Windows any more.");
 };
-$("igdbSave").onclick = async () => {
+async function saveIgdb() {
+  if (!$("igdbId").value.trim() || !$("igdbSecret").value.trim()) return;  // saved once both are pasted
   const result = await pywebview.api.save_igdb_key($("igdbId").value, $("igdbSecret").value);
   if (result.error) { say(result.error); return; }
   $("igdbId").value = $("igdbSecret").value = "";
   $("igdbState").textContent = "Saved on this PC";
-  say("IGDB key saved.");
-};
+  say("Saved.");
+}
+["igdbId", "igdbSecret"].forEach(id => $(id).addEventListener("change", saveIgdb));
 
 function reviewChart(s) {
   if (!s.recent) return "";
@@ -2147,6 +2203,67 @@ function reviewChart(s) {
   return `<div class="panel-h"><b>Reviews, last two weeks</b><small>${s.average} a day on average</small></div><div class="bars">${bars}</div>`;
 }
 
+// A message with an Undo button, for a few seconds after adding a card, deleting a line or marking a word known.
+let undoAction = null, undoBarTimer = null;
+function offerUndoAction(text, undo) {
+  clearTimeout(undoBarTimer);
+  undoAction = undo;
+  $("undoText").textContent = text;
+  $("undoBar").style.display = "flex";
+  undoBarTimer = setTimeout(() => { $("undoBar").style.display = "none"; undoAction = null; }, UNDO_TIME);
+}
+$("undoBtn").onclick = async () => {
+  const undo = undoAction;
+  undoAction = null;
+  $("undoBar").style.display = "none";
+  if (undo) await undo();
+};
+
+// Keys, the same in every miner: ↑ and ↓ move through the lines, S saves a line, Space plays an anime line.
+document.addEventListener("keydown", event => {
+  if (!["anime", "game", "discord"].includes(tab)) return;
+  const typing = event.target.closest && event.target.closest("input, textarea, select, [contenteditable]");
+  if (typing || event.ctrlKey || event.altKey || event.metaKey) return;
+  if (document.querySelector(".overlay.open")) return;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    const rows = [...$("history").querySelectorAll(".cap")].filter(c => !c.hidden);
+    const at = rows.findIndex(c => c.classList.contains("on"));
+    const next = rows[event.key === "ArrowDown" ? Math.min(at + 1, rows.length - 1) : Math.max(at - 1, 0)];
+    if (next && next !== rows[at]) { next.click(); next.scrollIntoView({ block: "nearest" }); }
+    event.preventDefault();
+  } else if (event.key === " " && tab === "anime") {
+    playClip();
+    event.preventDefault();
+  } else if (event.key.toLowerCase() === "s" && tab !== "discord") {
+    (tab === "anime" ? $("saveLineBtn") : $("readBtn")).click();
+    event.preventDefault();
+  }
+});
+
+// Word chips on Recent and Anki show a small card on hover, in the same style as the miners' word pop-ups.
+function chipCard(chip, info) {
+  if (!info) return;
+  clearTimeout(hideTimer);
+  const senses = info.senses && info.senses.length
+    ? info.senses.slice(0, 5).map(s => `<li>${esc(s.gloss.slice(0, 4).join("; "))}${s.pos && s.pos.length ? ` <span class="pos">${esc(s.pos.join(", "))}</span>` : ""}</li>`).join("")
+    : (info.meaning || "").split("; ").filter(Boolean).map(m => `<li>${esc(m)}</li>`).join("");
+  const popup = $("popup");
+  popup.className = "";
+  popup.innerHTML = `<div class="status ${info.statusClass || ""}">${esc(info.status || "")}</div>
+    <div class="head" lang="ja">${esc(info.word)}${info.reading ? `<small>${esc(info.reading)}</small>` : ""}</div>${senses ? `<ol>${senses}</ol>` : ""}`;
+  popup.style.display = "block";
+  const r = chip.getBoundingClientRect();
+  popup.style.left = Math.max(8, Math.min(innerWidth - popup.offsetWidth - 8, r.left)) + "px";
+  const below = r.bottom + 6;
+  popup.style.top = (below + popup.offsetHeight > innerHeight - 8 ? Math.max(8, r.top - popup.offsetHeight - 6) : below) + "px";
+}
+function attachChipCards(container, infos) {
+  container.querySelectorAll("[data-card]").forEach(chip => {
+    chip.addEventListener("mouseenter", () => { clearTimeout(openTimer); openTimer = setTimeout(() => chipCard(chip, infos[chip.dataset.card]), OPEN_DELAY); });
+    chip.addEventListener("mouseleave", () => { clearTimeout(openTimer); scheduleHide(); });
+  });
+}
+
 window.demoRead = async path => show(await pywebview.api.read_file(path));
 window.demoPopup = () => {
   toggleTranslation();
@@ -2156,9 +2273,7 @@ window.demoPopup = () => {
 window.addEventListener("pywebviewready", async () => {
   aiInfo = await pywebview.api.ai_status();
   await refreshStatus();
-  let saved = null;
-  try { saved = localStorage.getItem("tab"); } catch (e) {}
-  setTab(["today", "library", "anime", "game", "discord", "anki", "settings"].includes(saved) ? saved : "anime");
+  setTab("today");  // the app always opens on Recent
   setInterval(refreshStatus, 2000);
   setInterval(refreshLive, 1000);
   setTimeout(async () => {
