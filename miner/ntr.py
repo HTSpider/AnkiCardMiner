@@ -9,7 +9,7 @@ import time
 
 from PIL import Image
 
-CONSOLE_IP = "192.168.x.x"
+CONSOLE_IP = "192.168.x.x"  # changed in Settings > Game
 COMMAND_PORT = 8000
 VIDEO_PORT = 8001
 TOP, BOTTOM = "top", "bottom"
@@ -28,8 +28,9 @@ def start_packet(top_priority=True, priority_factor=5, quality=90, qos=20):
     return bytes(packet)
 
 
-def send_start(ip=CONSOLE_IP, port=COMMAND_PORT, wait=STARTUP_WAIT):
+def send_start(ip=None, port=COMMAND_PORT, wait=STARTUP_WAIT):
     """Asks NTR to start streaming. NTR expects a disconnect, a wait, then a reconnect."""
+    ip = ip or CONSOLE_IP
     with socket.create_connection((ip, port), timeout=5) as connection:
         connection.sendall(start_packet())
     time.sleep(wait)
@@ -37,8 +38,9 @@ def send_start(ip=CONSOLE_IP, port=COMMAND_PORT, wait=STARTUP_WAIT):
         pass
 
 
-def console_answers(ip=CONSOLE_IP, port=COMMAND_PORT):
+def console_answers(ip=None, port=COMMAND_PORT):
     """True if NTR is running on the console. Only connects, sends nothing."""
+    ip = ip or CONSOLE_IP
     try:
         with socket.create_connection((ip, port), timeout=1.5):
             return True

@@ -27,6 +27,7 @@ import seanime
 import subtitles
 from capture import crop_game, find_dialogue_box, find_viewer_window, grab_window
 from font_match import closest_letters, load_font, match_one, read_area, read_text, save_font, tile_picture
+import ntr
 from ntr import BOTTOM, TOP, Stream, console_answers, send_start
 from translate import translate
 from paths import CODE, USER_DATA
@@ -150,6 +151,9 @@ class Api:
         self.notes = read_json(NOTES_FILE, {})
         self.audio_cache = {}
         self.settings = read_json(SETTINGS_FILE, {})
+        anki.configure(self.settings)
+        ntr.CONSOLE_IP = self.settings.get("consoleIp") or ntr.CONSOLE_IP
+        self.all_decks = []  # every deck in Anki, for the deck menus
         self.meanings = read_json(MEANINGS_FILE, {})
         self.chats = read_json(CHATS_FILE, {})
         self.grammar = read_json(GRAMMAR_FILE, {})
@@ -199,15 +203,23 @@ class Api:
                 "link": link,
                 "fps": self.stream.frames_per_second(TOP),
                 "fpsBottom": self.stream.frames_per_second(BOTTOM),
-                "decks": anki.DECKS,
+                "decks": self.all_decks or anki.DECKS,
                 "cards": len(self.deck.index),
                 "letters": len(set(self.letters)),
                 "game": self.settings.get("currentGame", "Koto Battle"),
                 "deck": self.settings.get("deck"),
+                "grammarDeck": anki.GRAMMAR_DECK,
             }
+
+    def _load_deck_names(self):
+        try:
+            self.all_decks = sorted(anki.ask("deckNames", _timeout=5), key=str.lower)
+        except (OSError, RuntimeError, ValueError):
+            pass
 
     def _catch_up_with_anki(self):
         try:
+            self._load_deck_names()
             with self.lock:
                 self.deck.refresh()
                 self.deck_refreshed = time.time()
@@ -1103,6 +1115,7 @@ class Api:
         return {"ok": True}
 
     def reload_decks(self):
+        self._load_deck_names()
         with self.lock:
             refreshed = self.deck.refresh()
             self.deck_refreshed = time.time()
@@ -1503,6 +1516,7 @@ class Api:
     def settings_info(self):
         return {"igdb": bool(self.settings.get("igdbClientId") and self.settings.get("igdbClientSecret")),
                 "game": self.settings.get("currentGame", "Koto Battle"), "openAnki": self.settings.get("openAnki", True),
+                "console": ntr.CONSOLE_IP,
                 "ankiFound": bool(anki.find_anki()), "ankiStartup": anki.starts_with_windows()}
 
     def save_igdb_key(self, client_id, secret):
@@ -1557,10 +1571,10 @@ class Api:
     def _note_word(self, note):
         fields = note["fields"]
         clean = lambda name: html.unescape(re.sub(r"<[^>]+>", "", fields.get(name, {}).get("value", ""))).replace(" ", " ").strip()
-        reading = re.sub(r"<rt>([^<]*)</rt>", r"[\1]", fields.get("Reading", {}).get("value", ""))
+        reading = re.sub(r"<rt>([^<]*)</rt>", r"[\1]", fields.get(anki.FIELDS["reading"], {}).get("value", ""))
         reading = re.sub(r"[^\[\]]*?\[([^\]]*)\]", r"\1", re.sub(r"<[^>]+>", "", reading)).strip()
-        return {"note": note["noteId"], "word": clean("Vocab (Front)"), "reading": reading if reading != clean("Vocab (Front)") else "",
-                "meaning": short_meaning(fields.get("Meaning (Back)", {}).get("value", ""))}
+        return {"note": note["noteId"], "word": clean(anki.FIELDS["word"]), "reading": reading if reading != clean(anki.FIELDS["word"]) else "",
+                "meaning": short_meaning(fields.get(anki.FIELDS["meaning"], {}).get("value", ""))}
 
     def _tag_of(self, kind, key):
         if kind == "anime":
@@ -1855,19 +1869,19 @@ class Api:
     def _random_card(self):
         """A different card with a picture or GIF each time the Anki tab opens."""
         try:
-            ids = anki.ask("findNotes", query=f'note:"{anki.NOTE_TYPE}" "Image:*<img*"')
+            ids = anki.ask("findNotes", query=f'note:"{anki.NOTE_TYPE}" "{anki.FIELDS["image"]}:*<img*"')
         except (OSError, RuntimeError):
             return None
         if not ids:
             return None
         note = anki.ask("notesInfo", notes=[random.choice(ids)])[0]  # Anki answered findNotes, so it's open
         word = self._note_word(note)
-        name = re.search(r'src="([^"]+)"', note["fields"]["Image"]["value"])
+        name = re.search(r'src="([^"]+)"', note["fields"].get(anki.FIELDS["image"], {}).get("value", ""))
         try:
             data = base64.b64decode(anki.ask("retrieveMediaFile", filename=name[1])) if name else None
         except (OSError, RuntimeError, ValueError):
             data = None
-        sentence = note["fields"].get("Source Sentence", {}).get("value", "")
+        sentence = note["fields"].get(anki.FIELDS["sentence"], {}).get("value", "")
         source = next((t[7:].replace("_", " ") for t in note["tags"] if t.startswith("anime::")), None) or \
             ("Koto Battle" if anki.GAME_TAG in note["tags"] else next((t[6:].replace("_", " ") for t in note["tags"] if t.startswith("game::")), ""))
         return {**word, "picture": self._picture_url(data), "sentence": sentence, "source": source}
@@ -1953,13 +1967,17 @@ class Api:
         picture_name = item.get("gif") or item["file"]
         media = (CAPTURES / picture_name).read_bytes()
         stamp = hashlib.md5(media).hexdigest()[:12]
-        update = {"id": int(note_id), "fields": {"Source Sentence": sentence, "Image": "",
-                                                 "Translation": item.get("english") or self.translation_text(item) or ""},
-                  "picture": [{"data": base64.b64encode(media).decode("ascii"), "filename": f"example_{stamp}{Path(picture_name).suffix}", "fields": ["Image"]}]}
-        if item.get("audio") and (CAPTURES / item["audio"]).exists():
+        f = anki.FIELDS
+        update = {"id": int(note_id), "fields": {f["sentence"]: sentence, f["image"]: "",
+                                                 f["translation"]: item.get("english") or self.translation_text(item) or ""},
+                  "picture": [{"data": base64.b64encode(media).decode("ascii"), "filename": f"example_{stamp}{Path(picture_name).suffix}", "fields": [f["image"]]}]}
+        if item.get("audio") and (CAPTURES / item["audio"]).exists() and f["audio"]:
             audio = (CAPTURES / item["audio"]).read_bytes()
-            update["fields"]["Audio"] = ""
-            update["audio"] = [{"data": base64.b64encode(audio).decode("ascii"), "filename": f"example_{hashlib.md5(audio).hexdigest()[:12]}.mp3", "fields": ["Audio"]}]
+            update["fields"][f["audio"]] = ""
+            update["audio"] = [{"data": base64.b64encode(audio).decode("ascii"), "filename": f"example_{hashlib.md5(audio).hexdigest()[:12]}.mp3", "fields": [f["audio"]]}]
+        update["fields"] = {name: value for name, value in update["fields"].items() if name}
+        if not f["image"]:
+            del update["picture"]
         try:
             anki.ask("updateNoteFields", note=update)
         except (OSError, RuntimeError) as problem:
@@ -2019,7 +2037,67 @@ class Api:
         with self.lock:
             self.settings["deck"] = name
             write_json(SETTINGS_FILE, self.settings)
+        self._use_anki_setup()
         return {"deck": name}
+
+    # ----- Note type, grammar deck and fields (Settings > Anki) -----
+
+    def _use_anki_setup(self):
+        """Uses the saved choices, then checks the decks again in the background."""
+        anki.configure(self.settings)
+        threading.Thread(target=self.reload_decks, daemon=True).start()
+
+    def anki_setup(self):
+        """Everything Settings > Anki and Card fields show: Anki's note types, decks and the chosen fields."""
+        try:
+            types = sorted(anki.ask("modelNames", _timeout=5), key=str.lower)
+            fields = anki.ask("modelFieldNames", modelName=anki.NOTE_TYPE, _timeout=5) if anki.NOTE_TYPE in types else []
+            self._load_deck_names()
+        except (OSError, RuntimeError, ValueError):
+            return {"connected": False, "noteType": anki.NOTE_TYPE, "grammarDeck": anki.GRAMMAR_DECK, "deck": anki.DECKS[0],
+                    "fields": dict(anki.FIELDS)}
+        return {"connected": True, "noteTypes": types, "decks": self.all_decks, "noteType": anki.NOTE_TYPE,
+                "grammarDeck": anki.GRAMMAR_DECK, "deck": anki.DECKS[0], "fieldNames": fields, "fields": dict(anki.FIELDS)}
+
+    def set_note_type(self, name):
+        try:
+            names = anki.ask("modelFieldNames", modelName=name, _timeout=5)
+        except (OSError, RuntimeError, ValueError):
+            return {"error": "Open Anki to change the note type."}
+        with self.lock:
+            self.settings["noteType"] = name
+            self.settings["fields"] = anki.guess_fields(names, self.settings.get("fields"))
+            write_json(SETTINGS_FILE, self.settings)
+        self._use_anki_setup()
+        return self.anki_setup()
+
+    def set_card_field(self, key, name):
+        if key not in anki.DEFAULT_FIELDS:
+            return {"error": "Unknown field."}
+        with self.lock:
+            self.settings["fields"] = {**anki.FIELDS, **(self.settings.get("fields") or {}), key: name or ""}
+            write_json(SETTINGS_FILE, self.settings)
+        self._use_anki_setup()
+        return {"fields": dict(anki.FIELDS)}
+
+    def set_grammar_deck(self, name):
+        with self.lock:
+            self.settings["grammarDeck"] = name
+            write_json(SETTINGS_FILE, self.settings)
+        self._use_anki_setup()
+        return {"grammarDeck": name}
+
+    def set_console(self, address):
+        """The New 2DS XL's address on your Wi-Fi, as NTR shows it."""
+        address = (address or "").strip()
+        if not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}|[A-Za-z0-9.-]+", address):
+            return {"error": "Type the console's address, like 192.168.x.x."}
+        with self.lock:
+            self.settings["consoleIp"] = address
+            write_json(SETTINGS_FILE, self.settings)
+        ntr.CONSOLE_IP = address
+        self.last_start = 0  # try the new address straight away
+        return {"console": address}
 
     def _translation_of(self, text):
         if text not in self.translations:

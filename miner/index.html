@@ -560,6 +560,8 @@ body.anime .manga-only, body.game .manga-only, body.discord .manga-only { displa
       <div class="panel-h"><b>Anki</b></div>
       <div class="settings-form">
         <label>New word cards go to <select id="deck"></select></label>
+        <label>Grammar cards go to <select id="grammarDeck"></select></label>
+        <label>Note type <select id="noteType"></select></label>
         <label>Audio on anime cards
           <select id="cardAudio">
             <option value="line">The line from the show</option>
@@ -571,6 +573,10 @@ body.anime .manga-only, body.game .manga-only, body.discord .manga-only { displa
         <label class="check"><input id="ankiStartup" type="checkbox"> Start Anki minimised when Windows starts, so cards can always be added</label>
         <div class="settings-actions"><button id="reloadSettings">↻ Check Anki for new cards</button></div>
       </div>
+    </section>
+    <section class="panel">
+      <div class="panel-h"><b>Card fields</b></div>
+      <div class="settings-form" id="cardFields"></div>
     </section>
     <section class="panel">
       <div class="panel-h"><b>Anime</b></div>
@@ -589,6 +595,7 @@ body.anime .manga-only, body.game .manga-only, body.discord .manga-only { displa
       <div class="panel-h"><b>Game</b></div>
       <div class="settings-form">
         <label>The game on your New 2DS XL, in English or Japanese <input id="gameInput" placeholder="Koto Battle"></label>
+        <label>Console address <input id="consoleIp" inputmode="decimal" autocomplete="off" placeholder="192.168.x.x"></label>
         <label>IGDB client ID, for box art <input id="igdbId" autocomplete="off"></label>
         <label>IGDB client secret <input id="igdbSecret" type="password" autocomplete="off"></label>
         <div class="hint" id="igdbState"></div>
@@ -658,9 +665,11 @@ function offerUndo(text) {
 }
 
 let currentGame = "Koto Battle";
+let grammarDeckName = "Grammer";
 async function refreshStatus() {
   const s = await pywebview.api.status();
   if (s.game) currentGame = s.game;
+  if (s.grammarDeck) grammarDeckName = s.grammarDeck;
   $("animePill").textContent = s.anki ? "Anki" : "Anki closed";
   $("animePill").title = s.anki ? `${s.cards} words in your decks` : "Open Anki so the app can check and add cards";
   $("animePill").className = "status " + (s.anki ? "ok" : "bad");
@@ -1166,7 +1175,7 @@ function renderGrammar() {
       button.onclick = () => viewCard(point.deck.note);
     } else {
       button.className = "primary";
-      button.textContent = "Add to Grammer";
+      button.textContent = `Add to ${grammarDeckName}`;
       button.onclick = () => addGrammarCard(point, button);
       const know = document.createElement("button");
       know.textContent = point.known ? "Forget" : "Know";
@@ -1190,12 +1199,12 @@ async function addGrammarCard(point, button) {
   const result = await pywebview.api.add_grammar_card(point, singleBox());
   if (result.error) {
     button.disabled = false;
-    button.textContent = "Add to Grammer";
+    button.textContent = `Add to ${grammarDeckName}`;
     say(result.error);
     return;
   }
-  say(`Added ${point.pattern} to Grammer. Translation: ${result.translation ? "yes" : "couldn't get one"}.`);
-  point.deck = { deck: "Grammer", interval: 0, note: result.note, card: point.pattern };
+  say(`Added ${point.pattern} to ${grammarDeckName}. Translation: ${result.translation ? "yes" : "couldn't get one"}.`);
+  point.deck = { deck: grammarDeckName, interval: 0, note: result.note, card: point.pattern };
   renderGrammar();
   refreshStatus();
 }
@@ -2135,7 +2144,9 @@ $("shelfFilters").querySelectorAll("button").forEach(b => { b.onclick = () => {
 async function loadSettings() {
   $("gameInput").value = currentGame;
   await Promise.all([openAnimeSettings(), openAiSettings(), refreshUsage()]);
-  const info = await pywebview.api.settings_info();
+  const [info, setup] = await Promise.all([pywebview.api.settings_info(), pywebview.api.anki_setup()]);
+  renderAnkiSetup(setup);
+  $("consoleIp").value = info.console || "";
   $("openAnki").checked = info.openAnki;
   $("ankiStartup").checked = info.ankiStartup;
   $("ankiStartup").disabled = !info.ankiFound;
@@ -2145,6 +2156,45 @@ async function loadSettings() {
   $("igdbId").placeholder = info.igdb ? "Saved. Paste a new one to change it" : "From dev.twitch.tv → your app";
   $("igdbSecret").placeholder = info.igdb ? "Saved" : "From dev.twitch.tv → New Secret";
 }
+// Note type, grammar deck and card fields
+const CARD_FIELDS = [["word", "Word"], ["meaning", "Meaning"], ["reading", "Reading"], ["sentence", "Sentence"],
+  ["translation", "Translation"], ["image", "Picture"], ["audio", "Audio"]];
+function fillSelect(select, names, value, empty) {
+  select.innerHTML = "";
+  if (empty) select.add(new Option(empty, ""));
+  for (const name of names) select.add(new Option(name, name));
+  if (value && !names.includes(value)) select.add(new Option(value, value));
+  select.value = value || "";
+}
+function renderAnkiSetup(setup) {
+  const off = !setup.connected;
+  fillSelect($("deck"), setup.decks || [...$("deck").options].map(o => o.value), setup.deck);
+  fillSelect($("grammarDeck"), setup.decks || [], setup.grammarDeck);
+  fillSelect($("noteType"), setup.noteTypes || [], setup.noteType);
+  ["grammarDeck", "noteType"].forEach(id => { $(id).disabled = off; $(id).title = off ? "Open Anki to change this" : ""; });
+  $("cardFields").innerHTML = CARD_FIELDS.map(([key, label]) => `<label>${label} <select data-field="${key}"></select></label>`).join("");
+  for (const select of $("cardFields").querySelectorAll("select")) {
+    fillSelect(select, setup.fieldNames || [], setup.fields[select.dataset.field], "Not used");
+    select.disabled = off;
+    select.title = off ? "Open Anki to change this" : "";
+    select.onchange = async () => {
+      const result = await pywebview.api.set_card_field(select.dataset.field, select.value);
+      if (result.error) say(result.error); else say("Saved.");
+    };
+  }
+}
+$("noteType").onchange = async () => {
+  const result = await pywebview.api.set_note_type($("noteType").value);
+  if (result.error) { say(result.error); return; }
+  renderAnkiSetup(result);
+  say("Saved.");
+};
+$("grammarDeck").onchange = async () => { await pywebview.api.set_grammar_deck($("grammarDeck").value); grammarDeckName = $("grammarDeck").value; say("Saved."); };
+$("consoleIp").onchange = async () => {
+  const result = await pywebview.api.set_console($("consoleIp").value);
+  if (result.error) { say(result.error); return; }
+  say("Saved.");
+};
 $("openAnki").onchange = () => pywebview.api.set_open_anki($("openAnki").checked);
 $("ankiStartup").onchange = async () => {
   const result = await pywebview.api.set_anki_startup($("ankiStartup").checked);

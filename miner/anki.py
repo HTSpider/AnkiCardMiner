@@ -10,14 +10,52 @@ import urllib.parse
 import urllib.request
 
 ANKI_URL = "http://127.0.0.1:8765"
-DECKS = ["Words ive found", "Grammer"]
-GRAMMAR_DECK = "Grammer"
 GAME_TAG = "koto-battle"
-NOTE_TYPE = "Japaneese"
-WORD_FIELD = "Vocab (Front)"
+# The note type, decks and fields, chosen in Settings. These are the values used when nothing has been chosen.
+DEFAULT_NOTE_TYPE = "Japaneese"
+DEFAULT_WORD_DECK = "Words ive found"
+DEFAULT_GRAMMAR_DECK = "Grammer"
+DEFAULT_FIELDS = {"word": "Vocab (Front)", "meaning": "Meaning (Back)", "reading": "Reading", "sentence": "Source Sentence",
+                  "translation": "Translation", "image": "Image", "audio": "Audio"}
+NOTE_TYPE = DEFAULT_NOTE_TYPE
+GRAMMAR_DECK = DEFAULT_GRAMMAR_DECK
+DECKS = [DEFAULT_WORD_DECK, DEFAULT_GRAMMAR_DECK]  # the decks checked for words you already have
+FIELDS = dict(DEFAULT_FIELDS)
+WORD_FIELD = FIELDS["word"]
 AUDIO_URL = "https://assets.languagepod101.com/dictionary/japanese/audiomp3.php?kanji={kanji}&kana={kana}"
 # The source answers with this same "no recording" clip when it has no audio for a word.
 NO_AUDIO_MD5 = "7e2c2f954ef6051373ba916f000168dc"
+
+
+def configure(settings):
+    """Uses the note type, decks and fields saved in Settings."""
+    global NOTE_TYPE, GRAMMAR_DECK, DECKS, WORD_FIELD
+    NOTE_TYPE = settings.get("noteType") or DEFAULT_NOTE_TYPE
+    GRAMMAR_DECK = settings.get("grammarDeck") or DEFAULT_GRAMMAR_DECK
+    DECKS = list(dict.fromkeys([settings.get("deck") or DEFAULT_WORD_DECK, GRAMMAR_DECK]))
+    FIELDS.clear()
+    FIELDS.update(DEFAULT_FIELDS)
+    FIELDS.update({key: name for key, name in (settings.get("fields") or {}).items() if key in DEFAULT_FIELDS and name})
+    WORD_FIELD = FIELDS["word"]
+
+
+def guess_fields(names, keep=None):
+    """Matches a note type's fields to what the app fills in, by name, keeping earlier choices that still exist."""
+    words = {"word": ("vocab", "word", "expression", "front", "kanji"), "meaning": ("meaning", "definition", "gloss", "back", "english"),
+             "reading": ("reading", "kana", "furigana"), "sentence": ("sentence", "example", "context"),
+             "translation": ("translation", "sentence english", "sentence meaning"), "image": ("image", "picture", "screenshot"),
+             "audio": ("audio", "sound")}
+    chosen = {}
+    for key, hints in words.items():
+        previous = (keep or {}).get(key)
+        if previous in names:
+            chosen[key] = previous
+        elif DEFAULT_FIELDS[key] in names:
+            chosen[key] = DEFAULT_FIELDS[key]
+        else:
+            free = [n for n in names if n not in chosen.values()]
+            chosen[key] = next((n for hint in hints for n in free if hint in n.lower()), "")
+    return chosen
 
 
 def ask(action, _timeout=20, **params):
@@ -217,29 +255,31 @@ def build_note(deck, word, reading, senses, sentence, surface, picture_png, audi
         "deckName": deck,
         "modelName": NOTE_TYPE,
         "fields": {
-            WORD_FIELD: word,
-            "Meaning (Back)": meaning_html(senses),
-            "Reading": ruby_reading(word, reading),
-            "Source Sentence": highlighted,
-            "Translation": translation,
+            FIELDS["word"]: word,
+            FIELDS["meaning"]: meaning_html(senses),
+            FIELDS["reading"]: ruby_reading(word, reading),
+            FIELDS["sentence"]: highlighted,
+            FIELDS["translation"]: translation,
         },
         "options": {"allowDuplicate": False, "duplicateScope": "deck"},
         "tags": tag if isinstance(tag, list) else [tag],
     }
+    note["fields"] = {name: value for name, value in note["fields"].items() if name}
     first = tag[0] if isinstance(tag, list) else tag
     prefix = "koto_battle" if first == GAME_TAG else "anime" if first.startswith("anime") else "game"
     stamp = hashlib.md5(picture_png).hexdigest()[:12]
     kind = "gif" if picture_png.startswith(b"GIF8") else "png"  # anime lines can bring a GIF instead
-    note["picture"] = [{
-        "data": base64.b64encode(picture_png).decode("ascii"),
-        "filename": f"{prefix}_{stamp}.{kind}",
-        "fields": ["Image"],
-    }]
+    if FIELDS["image"]:
+        note["picture"] = [{
+            "data": base64.b64encode(picture_png).decode("ascii"),
+            "filename": f"{prefix}_{stamp}.{kind}",
+            "fields": [FIELDS["image"]],
+        }]
     sounds = [sound for sound in (line_audio, audio) if sound]
-    if sounds:
+    if sounds and FIELDS["audio"]:
         note["audio"] = [{
             "data": base64.b64encode(sound).decode("ascii"),
             "filename": f"{prefix}_{hashlib.md5(sound).hexdigest()[:12]}.mp3",
-            "fields": ["Audio"],
+            "fields": [FIELDS["audio"]],
         } for sound in sounds]
     return note

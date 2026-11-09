@@ -45,13 +45,29 @@ You need Windows, [Python 3.13](https://www.python.org), [Anki](https://apps.ank
    .venv\Scripts\pip install wordfreq
    .venv\Scripts\python miner\tools\build_frequency.py
    ```
-3. In Anki, make a note type named `Japaneese` (the spelling matters) with these fields: `Vocab (Front)`,
-   `Meaning (Back)`, `Reading`, `Source Sentence`, `Translation`, `Image` and `Audio`. Then, with Anki open, run
-   `.venv\Scripts\python miner\tools\apply_card_layout.py --apply` to give it this app's card design.
-4. Double-click `Start Anki Card Miner.bat`. Choose the deck for new cards in **Settings**.
+3. Open Anki, then double-click `Start Anki Card Miner.bat`.
+4. Open **Settings** and connect your own accounts and choices (see below).
 
-For the AI features, install [Claude Code](https://claude.com/claude-code) and sign in. For the Game Miner, set
-your console's address in `miner\ntr.py` (see "What it needs" below).
+## Your own integrations
+
+Everything that links the app to your accounts and devices is in **Settings**, and saves as soon as you change it.
+It's stored in `user-data\settings.json` on your PC, which is never uploaded.
+
+| What | Where in Settings | What to do |
+|---|---|---|
+| **Anki** decks | Anki | Pick the deck for new word cards and the deck for grammar cards. Words already in either deck are marked "in deck". |
+| **Anki** note type | Anki | Pick the note type cards are made with. Any note type works. |
+| **Card fields** | Card fields | Pick which field of your note type gets the word, meaning, reading, sentence, translation, picture and audio. Choose **Not used** for any you don't want. The app guesses these when you change note type. |
+| **Claude** | Claude | Install [Claude Code](https://claude.com/claude-code) and sign in to your Claude plan. Then pick the models here. |
+| **Jimaku** (Japanese subtitles) | Anime | Make a free account at [jimaku.cc](https://jimaku.cc) and paste the API key from its Account page. |
+| **IGDB** (game box art) | Game | Make an app at [dev.twitch.tv](https://dev.twitch.tv/console/apps) and paste its client ID and secret. |
+| **New 2DS XL** | Game | Type the console's address as NTR shows it, and the name of the game you're playing. |
+| **Seanime** | – | Run `.venv\Scripts\python seanime-plugin\build.py --install` once, then allow the plugin in Seanime's Extensions page. |
+| **Discord** | – | Install the [YomiCord](https://github.com/HTSpider/YomiCord) Vencord plugin. It finds the app by itself. |
+| **Kotatsu** | – | [Kotatsu](https://github.com/HTSpider/Kotatsu) finds the app by itself while both are open. |
+
+To use this app's card design, run `.venv\Scripts\python miner\tools\apply_card_layout.py --apply` with Anki open.
+It updates the note type chosen in Settings, and saves the old design in `user-data` first.
 
 ## Anki in the background
 
@@ -60,7 +76,7 @@ AnkiConnect is part of Anki, so cards can only be checked and added while Anki i
 
 - **Open Anki in the background when this app starts** opens it minimised if it isn't already running.
 - **Start Anki minimised when Windows starts** adds a shortcut to Windows' Startup folder, so Anki is always there.
-  It's on. Turn it off to remove the shortcut.
+  Turn it off to remove the shortcut.
 
 When Anki is closed, the tabs still open instantly and show what they last knew.
 
@@ -83,7 +99,7 @@ After changing it, run `pnpm build` in the Vencord folder and restart Discord.
 
 1. Start NTR on the console with BootNTR Selector, then start the game.
 2. Open **Anki**.
-3. Double-click **Anki Card Miner** on your desktop, or **Start Anki Card Miner.bat** in `E:\AnkiCardMiner`, and open the **Game** tab. Keep 3DSnickerStream closed, because only one program can receive the video.
+3. Double-click **Anki Card Miner** on your desktop, or **Start Anki Card Miner.bat** in the app's folder, and open the **Game** tab. Keep 3DSnickerStream closed, because only one program can receive the video.
 4. The small screen at the top left shows the console live, with a label saying when it's connected. When someone is talking in the game, press **Save line** under it.
 
 If 3DSnickerStream is open, the app reads from its window instead. That only works for the top screen, with Layout on **Top only** and Filter on **Sharp**.
@@ -123,7 +139,7 @@ To keep it on your taskbar, open the app and right-click its taskbar button, the
 
 ### Setting it up once
 
-1. In `E:\AnkiCardMiner`, run `.venv\Scripts\python.exe seanime-plugin\build.py --install`. This puts the **Anki Card Miner** plugin into Seanime. It is already installed on this PC, so you only need this after changing the plugin.
+1. In the app's folder, run `.venv\Scripts\python.exe seanime-plugin\build.py --install`. This puts the **Anki Card Miner** plugin into Seanime. Run it again after changing the plugin.
 2. Restart Seanime. Open **Extensions**, find **Anki Card Miner**, and allow what it asks for. It only reads what's playing and talks to this app on your PC.
 3. Optional: for automatic Japanese subtitles, make a free account on jimaku.cc, copy your API key from its Account page, and paste it into **Anime settings** in this app.
 
@@ -172,16 +188,15 @@ If you add a file after the episode started, press **Look for subtitles again**.
 
 ## Covers for games
 
-Game box art comes from IGDB, which needs a free key from Twitch. It's already set up on this PC, stored in
-`user-data\settings.json` as `igdbClientId` and `igdbClientSecret`. To use a new secret, open that file in Notepad,
-replace the value after `igdbClientSecret`, and restart the app. Without a key, games show a plain tile.
+Game box art comes from IGDB, which needs a free key from Twitch: make an app at dev.twitch.tv and paste its
+client ID and secret into **Settings > Game**. Without a key, games show a plain tile.
 
 Anime covers come from AniList and need no key. Each cover is downloaded once, into `user-data\covers`.
 
 ## What it needs
 
-- The console at 192.168.x.x with NTR running. To change the address, edit `CONSOLE_IP` in `miner\ntr.py`.
-- The Anime Miner needs ffmpeg, which is already installed, and Seanime 3.2 or newer.
+- The console on the same Wi-Fi with NTR running. Its address goes in **Settings > Game**.
+- The Anime Miner needs ffmpeg and Seanime 3.2 or newer.
 - Jimaku is only asked for subtitles when an episode has none on your PC and you've added a key.
 - Anki has to be open with the AnkiConnect add-on, or the app can't check decks or add cards.
 - The AI features need Claude Code installed and signed in to your Claude plan, and they share that plan's usage limit. Questions, and each line whose meanings are checked, are sent to Anthropic. Claude gets no tools, so game text can't make it touch your files.
