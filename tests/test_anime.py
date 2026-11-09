@@ -152,7 +152,7 @@ def post(path, body):
         return json.load(response)
 
 
-check("Nothing playing gives a clear message", "isn't playing" in api.save_anime_line()["error"])
+check("Nothing playing gives a clear message", "Nothing is playing" in api.save_anime_line()["error"])
 playing = {"currentTime": 4.5, "paused": True, "path": str(episode), "mediaId": None, "title": "Test Show", "episode": 1}
 post("/status", playing)
 result = api.save_anime_line()

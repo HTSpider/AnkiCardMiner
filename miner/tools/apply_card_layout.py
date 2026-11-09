@@ -80,7 +80,7 @@ def preview(note_ids, out):
             sides.append(body)
     css = css.replace('.acm-shot img[src^="koto_battle"]', '.acm-shot img[src^="koto_battle"], .acm-shot img.acm-pixel')
     page = ["<!doctype html><meta charset=utf-8><style>", css.replace('@font-face', '@font-face-off'), font_css,
-            "body{margin:0} .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0}</style>"]
+            "body{margin:0} .grid{display:grid;grid-template-columns:1fr;gap:0}</style>"]
     for mode in ("", " nightMode"):
         page.append('<div class="grid">')
         page += [f'<div class="card{mode}">{side}</div>' for side in sides]

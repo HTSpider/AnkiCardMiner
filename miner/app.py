@@ -158,6 +158,8 @@ class Api:
         self._window = None
         self._bridge = seanime.Bridge(self.save_anime_line, self.discord_request)
         self._bridge.on_japanese = self.japanese_subtitles
+        self._bridge.on_manga = self.save_manga_line
+        self._bridge.on_jimaku = self.jimaku_from_kotatsu
         self._bridge_working = False
         self._subtitles = {}  # episode path -> what subtitles.find returned
         self._subtitle_lock = threading.Lock()
@@ -226,8 +228,12 @@ class Api:
 
     def live_frame(self, screen=TOP):
         """The console's screen right now, for the small live view on the Game tab."""
-        jpeg = self.stream.jpeg(screen)
-        return "data:image/jpeg;base64," + base64.b64encode(jpeg).decode("ascii") if jpeg else None
+        picture = self.stream.picture(screen)  # turned upright; NTR sends it lying on its side
+        if picture is None:
+            return None
+        out = io.BytesIO()
+        picture.save(out, "JPEG", quality=85)
+        return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode("ascii")
 
     def start_auto_connect(self):
         """Keeps the connection going in the background while the app is open."""
@@ -868,21 +874,28 @@ class Api:
     # ----- Grammar -----
 
     def _grammar_points(self, sentence):
+        """Grammar found for a line, minus any already on a card: a new example doesn't make it new."""
         points = self.grammar.get(sentence)
         if points is None:
-            return None
-        result = []
+            return {"points": None}
+        result, already = [], 0
         for point in points:
+            if self.deck.grammar_status(point["pattern"]):
+                already += 1
+                continue
             # Grammar keeps its own names in the known list, so は the word stays separate.
             key = f"grammar:{anki.plain_pattern(point['pattern'])}"
-            result.append({**point, "deck": self.deck.grammar_status(point["pattern"]), "knownKey": key, "known": key in self.known})
-        return result
+            result.append({**point, "deck": None, "knownKey": key, "known": key in self.known})
+        return {"points": result, "alreadyInDeck": already}
+
+    def _ask_grammar(self, sentence):
+        return ai.find_grammar(sentence, self._strong_model(), self.deck.grammar_cards())
 
     def get_grammar(self, box=None):
         """Grammar already found for this line. This never asks Claude."""
         with self.lock:
             sentence, _ = self._box_part(box)
-            return {"points": self._grammar_points(sentence)}
+            return self._grammar_points(sentence)
 
     def find_grammar(self, box=None):
         """Only called when the player presses the button. Each line is only asked about once."""
@@ -891,15 +904,15 @@ class Api:
             if not sentence:
                 return {"error": "Read a line first."}
             if sentence in self.grammar:
-                return {"points": self._grammar_points(sentence)}
+                return self._grammar_points(sentence)
         try:
-            points = ai.find_grammar(sentence, self._strong_model())
+            points = self._ask_grammar(sentence)
         except ai.AiError as problem:
             return {"error": str(problem)}
         with self.lock:
             self.grammar[sentence] = points
             write_json(GRAMMAR_FILE, self.grammar)
-            return {"points": self._grammar_points(sentence)}
+            return self._grammar_points(sentence)
 
     def add_grammar_card(self, point, box=None):
         """Only called when the player presses Add. Makes a card in the grammar deck."""
@@ -1133,9 +1146,15 @@ class Api:
     def anime_status(self):
         playing = self._bridge.now_playing()
         found = self._subtitles.get(playing.get("path")) if playing else None
+        streaming = bool(playing and not playing.get("path") and playing.get("streamUrl"))
+        if streaming:
+            found = {"japaneseFrom": "Kotatsu" if playing.get("hasJapanese") else None,
+                     "englishFrom": "Kotatsu" if playing.get("hasEnglish") else None}
         return {
             "bridge": self._bridge_working,
             "connected": playing is not None,
+            "player": "Kotatsu" if playing and playing.get("playbackType") == "kotatsu" else "Seanime",
+            "stream": streaming,
             "show": playing.get("title") if playing else None,
             "episode": playing.get("episode") if playing else None,
             "file": bool(playing and playing.get("path")),
@@ -1160,20 +1179,88 @@ class Api:
             write_json(SETTINGS_FILE, self.settings)
         return self.anime_status()
 
+    def jimaku_from_kotatsu(self, data):
+        """Kotatsu sends the Jimaku key you saved there, so both apps use one key."""
+        key = str(data.get("key") or "").strip()
+        if not key:
+            return {"ok": False}
+        if key != self.settings.get("jimakuKey", ""):
+            self.save_anime_settings(key, self.settings.get("subtitleOffset", 0), self.settings.get("cardAudio", "line"))
+        return {"ok": True}
+
+    def _offset_for(self, playing):
+        """Subtitle timing: Kotatsu's own timing for what plays there (set in its player), else the one in Anime settings."""
+        if playing and playing.get("playbackType") == "kotatsu" and playing.get("subtitleShift") is not None:
+            return float(playing.get("subtitleShift") or 0)
+        return float(self.settings.get("subtitleOffset", 0))
+
     def japanese_subtitles(self, playing):
-        """The episode's Japanese subtitles as SRT, for the plugin to add to Seanime's player when the file has none inside.
-        Subtitle timing from Settings is applied, so they line up the same way saved lines do."""
+        """The episode's Japanese subtitles as SRT, for Seanime's player (through the plugin) or Kotatsu's, when the file
+        has none inside. For Seanime, subtitle timing from Settings is applied, so they line up the same way saved lines
+        do. Kotatsu gets them as they are: its player applies its own timing to them, the same timing saved lines use."""
         path = playing.get("path")
         if not path or not Path(path).exists():
             return {"error": "Only episodes saved on this PC have subtitles the app can find."}
         found = self._subtitles_for(playing)
         if not found["japanese"]:
             return {"error": "No Japanese subtitles found for this episode."}
-        offset = float(self.settings.get("subtitleOffset", 0))
+        offset = 0.0 if playing.get("playbackType") == "kotatsu" else float(self.settings.get("subtitleOffset", 0))
         clock = lambda t: f"{int(t // 3600):02}:{int(t % 3600 // 60):02}:{int(t % 60):02},{int(round(t % 1 * 1000)) % 1000:03}"
         blocks = [f"{n}\n{clock(max(cue['start'] + offset, 0))} --> {clock(max(cue['end'] + offset, 0))}\n{cue['text']}\n"
                   for n, cue in enumerate(found["japanese"], 1)]
         return {"srt": "\n".join(blocks), "from": found["japaneseFrom"]}
+
+    def _stream_subtitles(self, url):
+        """The Japanese and English lines Kotatsu's player has for the video it's streaming."""
+        import urllib.request
+        try:
+            with urllib.request.urlopen(url, timeout=10) as reply:
+                data = json.loads(reply.read().decode("utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        return {"japanese": data.get("japanese") or [], "english": data.get("english") or [],
+                "japaneseFrom": "Kotatsu", "englishFrom": "Kotatsu"}
+
+    def save_manga_line(self, data):
+        """Kotatsu's manga reader sent a speech bubble: its picture and the Japanese read from it."""
+        try:
+            result = self._save_manga_line(data)
+        except Exception as problem:  # a bad bubble must never take the listener down
+            result = {"error": f"Couldn't save the bubble: {problem}"}
+        if self._window:
+            self._window.evaluate_js(f"window.mangaSaved && window.mangaSaved({json.dumps(result)})")
+        return result
+
+    def _save_manga_line(self, data):
+        text = "\n".join(line.strip() for line in str(data.get("text") or "").strip().splitlines() if line.strip())
+        if not re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", text):
+            return {"error": "No Japanese was found in that box. Try drawing it around just the speech bubble."}
+        try:
+            picture = base64.b64decode(str(data.get("picture") or "").split(",")[-1])
+            Image.open(io.BytesIO(picture)).verify()
+        except Exception:
+            return {"error": "The bubble's picture didn't come through."}
+        name = time.strftime("%Y%m%d_%H%M%S") + f"_{int(time.time() * 1000) % 1000:03}.png"
+        (CAPTURES / name).write_bytes(picture)
+        # The manga's cover, kept once for its Library tile.
+        cover = None
+        poster = str(data.get("poster") or "")
+        if poster.startswith("https://"):
+            cover = f"manga_cover_{re.sub(r'[^0-9A-Za-z]+', '_', str(data.get('mediaId') or data.get('title') or 'x'))}.jpg"
+            if not (CAPTURES / cover).exists():
+                try:
+                    import urllib.request
+                    with urllib.request.urlopen(urllib.request.Request(poster, headers={"User-Agent": "Mozilla/5.0"}), timeout=15) as reply:
+                        (CAPTURES / cover).write_bytes(reply.read())
+                except OSError:
+                    cover = None
+        item = {"file": name, "sentence": text.replace("\n", ""), "plain": text, "speaker": None, "time": time.time(),
+                "box_starts": [0], "box_files": [name], "source": "manga", "show": str(data.get("title") or "")[:120],
+                "chapter": data.get("chapter"), "page": data.get("page"), "mediaId": data.get("mediaId"), "cover": cover}
+        with self.lock:
+            self.history.insert(0, item)
+            write_json(HISTORY_FILE, self.history)
+        return {"sentence": item["sentence"], "file": name}
 
     def find_subtitles_again(self):
         """For when a subtitle file was added after the episode started."""
@@ -1196,14 +1283,31 @@ class Api:
     def _save_anime_line(self):
         playing = self._bridge.now_playing()
         if not playing:
-            return {"error": "Seanime isn't playing anything, or its Anki Card Miner plugin is off."}
+            return {"error": "Nothing is playing in Kotatsu or Seanime (or Seanime's Anki Card Miner plugin is off)."}
         path = playing.get("path")
-        if not path or not Path(path).exists():
+        kotatsu = self._stream_subtitles(playing["subsUrl"]) if playing.get("playbackType") == "kotatsu" and playing.get("subsUrl") else None
+        if path and Path(path).exists() and kotatsu and kotatsu["japanese"]:
+            # Kotatsu is showing Japanese (and English) lines for this episode: the card uses those, so it matches what
+            # you saw (already in Kotatsu's timing, so no offset on top).
+            found = kotatsu
+            if not found["english"]:
+                found = {**found, "english": self._subtitles_for(playing)["english"]}
+            playing = {**playing, "subtitleShift": 0}
+        elif path and Path(path).exists():
+            found = self._subtitles_for(playing)
+            if kotatsu and not found["english"] and kotatsu["english"]:
+                found = {**found, "english": kotatsu["english"], "englishFrom": "Kotatsu"}
+        elif playing.get("streamUrl") and playing.get("subsUrl"):
+            # Streaming in Kotatsu: ffmpeg cuts from Kotatsu's link to the video, with the lines Kotatsu is showing
+            # (already moved to Kotatsu's timing, so no offset on top).
+            path = playing["streamUrl"]
+            found = self._stream_subtitles(playing["subsUrl"])
+            playing = {**playing, "subtitleShift": 0}
+        else:
             return {"error": "Only episodes saved on this PC can be mined. This one is streaming."}
-        found = self._subtitles_for(playing)
         if not found["japanese"]:
             return {"error": "No Japanese subtitles found for this episode. See Anime settings."}
-        offset = float(self.settings.get("subtitleOffset", 0))
+        offset = self._offset_for(playing)
         cue = subtitles.line_at(found["japanese"], playing["currentTime"] - offset)
         if not cue:
             return {"error": "Nobody is talking right now, so there's no line to save."}
@@ -1323,6 +1427,9 @@ class Api:
         if self.current and self.current.get("source") == "discord":
             result.update({"source": "discord", "file": self.current.get("file"), "server": self.current.get("server"),
                            "channel": self.current.get("channel"), "author": self.current.get("author")})
+        if self.current and self.current.get("source") == "manga":
+            result.update({"source": "manga", "file": self.current.get("file"), "show": self.current.get("show"),
+                           "chapter": self.current.get("chapter"), "page": self.current.get("page")})
         if self.current and self.current.get("source") == "anime":
             result.update({"source": "anime", "english": self.current.get("english", ""), "file": self.current.get("file"),
                            "episode": self.current.get("episode"), "start": self.current.get("start"),
@@ -1507,7 +1614,10 @@ class Api:
         sessions = {}
         for item in items:
             day = time.strftime("%Y-%m-%d", time.localtime(item["time"]))
-            if item.get("source") == "discord":
+            if item.get("source") == "manga":
+                key = ("manga:" + str(item.get("show")), item.get("chapter"), day)
+                title, sub, kind = item.get("show") or "Manga", f"Chapter {item['chapter']}" if item.get("chapter") else "", "manga"
+            elif item.get("source") == "discord":
                 key = ("discord:" + str(item.get("channel")), None, day)
                 title, sub, kind = "Discord", f"#{item['channel']}" if item.get("channel") else "", "discord"
             elif item.get("source") == "anime":
@@ -1530,6 +1640,8 @@ class Api:
                 if session["kind"] == "anime" and (f"anilist::{tag}" in tags or anki.show_tag(session["title"]) in tags):
                     session["words"].append(self._note_word(note)["word"])
                 elif session["kind"] == "game" and self._game_tag(session["title"]) in tags:
+                    session["words"].append(self._note_word(note)["word"])
+                elif session["kind"] == "manga" and anki.manga_tag(session["title"]) in tags:
                     session["words"].append(self._note_word(note)["word"])
                 elif session["kind"] == "discord" and "yomicord" in tags:
                     session["words"].append(self._note_word(note)["word"])
@@ -1577,6 +1689,8 @@ class Api:
             tag_query = " or ".join([f'"tag:anilist::{show_id}"'] * bool(show_id) + [f'"tag:{t}"' for t in show.get("tags", [])]
                                     + [f'"tag:{anki.show_tag(show["title"])}"'] * bool(show.get("title")))
             cards = self._anki_count(f'note:"{anki.NOTE_TYPE}" ({tag_query})', notes=True) if tag_query else 0
+            if not show["lines"] and cards == 0:
+                continue  # a leftover tag with no cards or lines left, such as after cards were retagged
             tiles.append({"kind": "anime", "key": str(show_id or show.get("title")), "title": (entry or {}).get("title") or show.get("title"),
                           "cover": self._picture_url(self._library.picture((entry or {}).get("cover"))), "color": (entry or {}).get("color"),
                           "lines": show["lines"], "cards": cards or 0, "episode": show["episode"], "episodes": (entry or {}).get("episodes"),
@@ -1586,6 +1700,18 @@ class Api:
             tiles.append({"kind": "game", "key": name, "title": name, "cover": self._picture_url(self._library.picture(entry.get("cover"))),
                           "lines": game["lines"], "cards": self._anki_count(f'note:"{anki.NOTE_TYPE}" "tag:{self._game_tag(name)}"', notes=True) or 0,
                           "platform": "New 2DS XL"})
+        mangas = {}
+        for item in items:
+            if item.get("source") == "manga" and item.get("show"):
+                m = mangas.setdefault(item["show"], {"lines": 0, "cover": None, "chapter": 0})
+                m["lines"] += 1
+                m["cover"] = m["cover"] or item.get("cover")
+                m["chapter"] = max(m["chapter"], item.get("chapter") or 0)
+        for title, m in mangas.items():
+            cover = CAPTURES / m["cover"] if m["cover"] else None
+            tiles.append({"kind": "manga", "key": title, "title": title, "lines": m["lines"], "chapter": m["chapter"],
+                          "cover": self._picture_url(cover.read_bytes()) if cover and cover.exists() else None,
+                          "cards": self._anki_count(f'note:"{anki.NOTE_TYPE}" "tag:{anki.manga_tag(title)}"', notes=True) or 0})
         tiles.sort(key=lambda t: (not t.get("playing"), -(t["cards"] + t["lines"])))
         tiles.append({"kind": "discord", "key": "discord", "title": "Discord", "cards": self._anki_count('"tag:yomicord"', notes=True) or 0})
         tiles.append({"kind": "yomitan", "key": "yomitan", "title": "Yomitan and Yomichan",
@@ -1618,6 +1744,19 @@ class Api:
                                                         ", ".join(entry.get("genres", [])[:3]), f"★ {entry['score']}" if entry.get("score") else None] if x),
                     "color": entry.get("color"), "cover": self._picture_url(self._library.picture(entry.get("cover"))),
                     "banner": self._picture_url(self._library.picture(entry.get("banner")))}
+        elif kind == "manga":
+            mine = [i for i in items if i.get("source") == "manga" and i.get("show") == key]
+            groups = {}
+            for item in mine:
+                groups.setdefault(item.get("chapter") or 0, []).append(item)
+            ordered = [(f"Chapter {ch}" if ch else "Chapter unknown", groups[ch]) for ch in sorted(groups, reverse=True)]
+            tag_query = f'"tag:{anki.manga_tag(key)}"'
+            cover_file = next((i.get("cover") for i in mine if i.get("cover")), None)
+            cover = CAPTURES / cover_file if cover_file else None
+            page = {"kind": "manga", "title": key, "native": None,
+                    "meta": f"{len(groups)} chapter{'s' if len(groups) != 1 else ''} mined in Kotatsu",
+                    "color": None, "cover": self._picture_url(cover.read_bytes()) if cover and cover.exists() else None,
+                    "banner": self._capture_url(mine[0]) if mine else None}
         else:
             entry = self._library.game(key)
             mine = [i for i in items if i.get("source", "game") == "game" and self._game_name(i) == key]
@@ -1646,6 +1785,7 @@ class Api:
             words.append(word)
         page.update({"groups": [{"label": label, "lines": [{"file": i["file"], "sentence": i["sentence"], "picture": self._capture_url(i, prefer_gif=True),
                                                             "label": f"{int((i.get('start') or 0) // 60)}:{int((i.get('start') or 0) % 60):02}" if kind == "anime"
+                                                            else f"p {i.get('page')}" if kind == "manga" and i.get("page")
                                                             else time.strftime("%H:%M", time.localtime(i["time"]))} for i in lines]} for label, lines in ordered],
                      "words": words, "lineCount": len(mine), "cardCount": len(notes)})
         return page
@@ -1868,6 +2008,8 @@ class Api:
             return tags
         if source == "anime":
             return [anki.show_tag(item.get("show"))] + ([f"anilist::{int(item['mediaId'])}"] if item.get("mediaId") else [])
+        if source == "manga":
+            return ["manga", anki.manga_tag(item.get("show"))] + ([f"anilist::{int(item['mediaId'])}"] if item.get("mediaId") else [])
         return [self._game_tag(self._game_name(item))]
 
     def _deck(self):
@@ -1944,13 +2086,13 @@ class Api:
         sentence = item["sentence"]
         if sentence not in self.grammar:
             try:
-                points = ai.find_grammar(sentence, self._strong_model())
+                points = self._ask_grammar(sentence)
             except ai.AiError as problem:
                 return {"error": str(problem)}
             with self.lock:
                 self.grammar[sentence] = points
                 write_json(GRAMMAR_FILE, self.grammar)
-        return {"points": self._grammar_points(sentence)}
+        return self._grammar_points(sentence)
 
     # ----- YomiCord, from Discord -----
 
@@ -2072,11 +2214,12 @@ class Api:
                 lines = [[letter for letter in item["sentence"]]]
                 if item.get("speaker"):
                     lines.insert(0, [letter for letter in item["speaker"]])
-            if item.get("source") == "discord":
+            if item.get("source") in ("discord", "manga"):
                 lines = [[letter if letter.strip() else None for letter in line] for line in (item.get("plain") or item["sentence"]).split("\n")]
                 self.current = {"picture": picture, "file": name, "tiles": [], "lines": lines, "image": None, "box_starts": [0],
-                                "box_pictures": [picture], "box_files": [name], "source": "discord", "server": item.get("server"),
-                                "channel": item.get("channel"), "author": item.get("author")}
+                                "box_pictures": [picture], "box_files": [name], "source": item.get("source"), "server": item.get("server"),
+                                "channel": item.get("channel"), "author": item.get("author"),
+                                "show": item.get("show"), "chapter": item.get("chapter"), "page": item.get("page")}
                 self.pending = []
                 result = self._analyse(lines, [])
                 result["picture"] = data_url(picture)

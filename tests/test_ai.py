@@ -209,10 +209,10 @@ POINT = {"pattern": "〜たら", "in_line": "なかったら", "meaning": "if; w
 calls.clear()
 check("looking for saved grammar never asks Claude", api.get_grammar(None) == {"points": None} and not calls)
 reply["structured_output"] = {"points": [POINT]}
+# An empty deck, so the real deck's cards can't hide this test's grammar.
 deck_before = api.deck.index
 api.deck.index = {}
 found = api.find_grammar(None)
-api.deck.index = deck_before
 check("grammar is found", found["points"][0]["pattern"] == "〜たら" and found["points"][0]["deck"] is None)
 check("grammar uses the stronger model", model_used() == "")
 check("grammar asks for a structured answer", "--json-schema" in calls[-1]["command"])
@@ -222,9 +222,11 @@ check("the same line isn't asked about twice", api.find_grammar(None)["points"][
 check("saved grammar comes back without asking", api.get_grammar(None)["points"][0]["pattern"] == "〜たら" and len(calls) == count)
 later = app.Api()
 later.account = api.account
+later.deck.index = {}
 later.read_file(str(IMAGE))
 check("saved grammar survives a restart", later.get_grammar(None)["points"][0]["pattern"] == "〜たら")
 later.stream.stop()
+api.deck.index = deck_before
 
 # Matching grammar already in the deck.
 real_index = api.deck.index
@@ -234,8 +236,22 @@ check("～ている matches ている", api.deck.grammar_status("～ている")[
 check("ば matches 〜ば", api.deck.grammar_status("ば")["note"] == 333)
 check("a list of forms matches any", api.deck.grammar_status("〜なら／〜たら")["note"] == 111)
 check("other grammar doesn't match", api.deck.grammar_status("〜ので") is None)
-check("found grammar shows it's in the deck", api.get_grammar(None)["points"][0]["deck"]["interval"] == 30)
-check("it names the card it matched", api.get_grammar(None)["points"][0]["deck"]["card"] == "たら")
+hidden = api.get_grammar(None)
+check("grammar already in the deck isn't shown again", hidden["points"] == [] and hidden["alreadyInDeck"] == 1, str(hidden))
+check("it's hidden even though the line and example are new", api.grammar[line["sentence"]][0]["pattern"] == "〜たら")
+check("a pattern naming two forms matches either", api.deck.grammar_status("〜なんだ (〜たら)")["note"] == 111)
+
+# Claude is told what's already in the grammar deck, so it finds other points.
+api.deck.index = {"〜なんだ(〜なのだ)": [("Grammer", 9, 444)], "〜なんだ": [("Grammer", 9, 444)], "たら": [("Words ive found", 30, 111)]}
+check("the grammar deck's patterns are listed", api.deck.grammar_cards() == ["〜なんだ", "〜なんだ(〜なのだ)"], str(api.deck.grammar_cards()))
+saved_grammar = api.grammar
+api.grammar = {}
+calls.clear()
+api.find_grammar(None)
+told = calls[-1]["command"][calls[-1]["command"].index("--system-prompt") + 1]
+check("Claude is told the grammar already on cards", "already has cards" in told and "- 〜なんだ" in told)
+check("words-deck cards aren't sent as grammar", "- たら" not in told)
+api.grammar = saved_grammar
 api.deck.index = {}
 check("a deleted card stops matching on the next look", api.get_grammar(None)["points"][0]["deck"] is None)
 

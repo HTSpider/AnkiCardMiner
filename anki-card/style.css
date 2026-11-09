@@ -2,65 +2,77 @@
 @font-face { font-family: "ACM Gothic"; src: url("_ZenKakuGothicNew-Regular.ttf"); font-weight: 400; }
 @font-face { font-family: "ACM Gothic"; src: url("_ZenKakuGothicNew-Bold.ttf"); font-weight: 700; }
 
+/* The whole window is the card's colour, so the card doesn't look like a small tile. */
+html { background: #ffffff !important; }
+html:has(.nightMode), html:has(.night_mode), html.night-mode { background: #1b1e25 !important; }
+
 .card {
-  --page: #eef0f4; --surface: #ffffff; --band: #f1f3f8; --ink: #1b1e25; --muted: #5f6675;
+  --page: #ffffff; --surface: #ffffff; --band: #f1f3f8; --ink: #1b1e25; --muted: #5f6675;
   --accent: #2f62d6; --on-accent: #ffffff; --mark: #dde6fb; --mark-ink: #1d3f94;
   --chip: #e6eaf2; --tag: #eef1f7; --tag-ink: #4d5566; --box: #f4f6fa; --edge: #c9ced9;
-  background: var(--page); color: var(--ink); margin: 0; padding: 12px;
+  background: var(--page) !important; color: var(--ink); margin: 0; padding: 20px 16px 28px;
   font-family: "ACM Gothic", "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
-  font-size: 16px; line-height: 1.55; text-align: left;
+  font-size: 19px; line-height: 1.6; text-align: left;
 }
 .card.nightMode, .nightMode .card, .night_mode .card, .card.night_mode {
-  --page: #14161b; --surface: #1b1e25; --band: #232733; --ink: #eceef3; --muted: #a3aab8;
+  --page: #1b1e25; --surface: #1b1e25; --band: #242833; --ink: #dcdfe6; --muted: #a3aab8;
   --accent: #7aa2ff; --on-accent: #0f1320; --mark: #2c3a5c; --mark-ink: #cfdcff;
-  --chip: #2b303c; --tag: #272c37; --tag-ink: #b6bdca; --box: #21252e; --edge: #3b4150;
+  --chip: #2b303c; --tag: #272c37; --tag-ink: #b6bdca; --box: #232733; --edge: #3b4150;
 }
 
-.acm { max-width: 560px; margin: 0 auto; background: var(--surface); border-radius: 16px; overflow: hidden; }
-.acm-chip { display: inline-block; font-size: 11.5px; padding: 3px 10px; border-radius: 999px; letter-spacing: .03em;
+.acm { max-width: 760px; margin: 0 auto; background: var(--surface); }
+@media (min-width: 1500px) { .acm { zoom: 1.15; } }
+@media (min-width: 2200px) { .acm { zoom: 1.35; } }
+.acm-chip { display: inline-block; font-size: 13px; padding: 3px 11px; border-radius: 999px; letter-spacing: .03em;
   background: var(--chip); color: var(--muted); }
 .acm-chip:empty { display: none; }
 
 /* Front */
-.acm-front { min-height: 300px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 28px 20px; text-align: center; }
-.acm-front .acm-word { font-size: 58px; font-weight: 700; line-height: 1.2; }
-.acm-front.acm-long .acm-word { font-size: 34px; }
+.acm-front { min-height: 52vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 28px 20px; text-align: center; }
+.acm-front .acm-word { font-size: 84px; font-weight: 700; line-height: 1.2; }
+.acm-front.acm-long .acm-word { font-size: 52px; }
+.acm-front.acm-question .acm-word { font-size: 30px; line-height: 1.45; max-width: 640px; }
 
 /* Back: the picture and line first */
-.acm-shot { position: relative; line-height: 0; }
-.acm-shot img { display: block; width: 100%; height: auto; max-width: 100%; }
+.acm-shot { position: relative; line-height: 0; border-radius: 14px 14px 0 0; overflow: hidden; background: var(--band); }
+.acm-shot img { display: block; width: 100%; height: auto; max-height: 52vh; object-fit: contain; }
 .acm-shot img[src^="koto_battle"] { image-rendering: pixelated; }
-.acm-shot .acm-chip { position: absolute; left: 10px; top: 10px; line-height: 1.5; background: rgba(0, 0, 0, .55); color: #fff; }
-.acm-sentence { background: var(--band); font-size: 18px; line-height: 1.8; padding: 12px 16px 14px; }
-.acm-sentence .acm-chip { margin-bottom: 6px; }
-.acm-back:not(.acm-has-image) .acm-sentence { font-size: 21px; padding: 20px 18px; }
-.acm-sentence b, .acm-sentence .acm-mark { font-weight: inherit; padding: 1px 5px; margin: 0 1px; border-radius: 6px;
+/* In the dark, bright game and anime pictures glare, so they're dimmed a little. */
+.nightMode .acm-shot img, .night_mode .acm-shot img, .card.nightMode .acm-shot img { filter: brightness(.82) saturate(.9); }
+.acm-shot .acm-chip { position: absolute; left: 12px; top: 12px; line-height: 1.5; background: rgba(0, 0, 0, .6); color: #fff; }
+.acm-sentence { background: var(--band); font-size: 23px; line-height: 1.8; padding: 14px 20px 16px; border-radius: 0 0 14px 14px; }
+.acm-sentence .acm-chip { margin-bottom: 8px; }
+.acm-back:not(.acm-has-image) .acm-sentence { font-size: 25px; padding: 20px 22px; border-radius: 14px; }
+.acm-sentence b, .acm-sentence .acm-mark, .acm-extra .acm-mark { font-weight: inherit; padding: 1px 5px; margin: 0 1px; border-radius: 6px;
   background: var(--mark); color: var(--mark-ink); }
 
 /* Back: the word */
-.acm-body { padding: 16px 16px 18px; display: flex; flex-direction: column; gap: 12px; }
-.acm-head { display: flex; align-items: center; gap: 12px; }
-.acm-head .acm-word { font-size: 34px; font-weight: 700; line-height: 1.15; }
-.acm-reading { font-size: 15px; color: var(--muted); margin-top: 3px; }
+.acm-body { padding: 22px 6px 8px; display: flex; flex-direction: column; gap: 16px; }
+.acm-head { display: flex; align-items: center; gap: 14px; }
+.acm-head .acm-word { font-size: 46px; font-weight: 700; line-height: 1.15; }
+.acm-question .acm-head .acm-word { font-size: 24px; line-height: 1.45; color: var(--muted); font-weight: 400; }
+.acm-reading { font-size: 18px; color: var(--muted); margin-top: 4px; }
 .acm-reading:empty { display: none; }
 .acm-plays { margin-left: auto; display: flex; gap: 8px; flex-shrink: 0; }
 .acm-plays .replay-button { display: inline-block; margin: 0; }
-.acm-plays .replay-button svg { width: 36px; height: 36px; }
+.acm-plays .replay-button svg { width: 42px; height: 42px; }
 .acm-plays .replay-button svg circle { fill: var(--accent); stroke: none; }
 .acm-plays .replay-button svg path { fill: var(--on-accent); stroke: none; }
 
-.acm-meaning { font-size: 16px; line-height: 1.55; display: flex; flex-direction: column; gap: 9px; }
-.acm-meaning ol, .acm-meaning ul { margin: 0; padding-left: 20px; }
+.acm-meaning { font-size: 19px; line-height: 1.6; display: flex; flex-direction: column; gap: 12px; }
+.acm-question .acm-meaning { font-size: 23px; display: block; padding: 18px 20px; border-radius: 14px; background: var(--box); }
+.acm-meaning ol, .acm-meaning ul { margin: 0; padding-left: 22px; }
 .acm-meaning > div[style] { text-align: left !important; }
-.acm-sense { display: grid; grid-template-columns: 18px 1fr; gap: 2px 6px; }
+.acm-sense { display: grid; grid-template-columns: 22px 1fr; gap: 2px 8px; }
 .acm-sense.acm-single { display: block; }
-.acm-sense-n { font-size: 12px; color: var(--muted); padding-top: 3px; }
-.acm-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 3px; }
-.acm-tag { font-size: 11px; padding: 1px 7px; border-radius: 6px; background: var(--tag); color: var(--tag-ink); }
-.acm-extra { font-size: 14px; line-height: 1.6; padding: 9px 12px; border-radius: 10px; background: var(--box); }
-.acm-extra-label { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin-bottom: 2px; }
+.acm-sense-n { font-size: 14px; color: var(--muted); padding-top: 4px; }
+.acm-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.acm-tag { font-size: 13px; padding: 1px 8px; border-radius: 6px; background: var(--tag); color: var(--tag-ink); }
+.acm-extra { font-size: 17px; line-height: 1.65; padding: 12px 16px; border-radius: 12px; background: var(--box); }
+.acm-extra-label { display: block; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin-bottom: 3px; }
+.acm-extra-en { display: block; color: var(--muted); }
 
-.acm-translation { font-size: 14px; border: 1px dashed var(--edge); border-radius: 10px; padding: 9px 12px; color: var(--muted); }
+.acm-translation { font-size: 17px; border: 1px dashed var(--edge); border-radius: 12px; padding: 12px 16px; color: var(--muted); }
 .acm-translation summary { cursor: pointer; list-style: none; }
 .acm-translation summary::-webkit-details-marker { display: none; }
 .acm-translation[open] { border-style: solid; color: var(--ink); }

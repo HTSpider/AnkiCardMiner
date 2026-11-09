@@ -28,6 +28,31 @@ After adding a card, deleting a line or marking a word as known, the message at 
 seconds. Settings save as soon as you change them.
 The dot at the top right shows whether Anki is open, and **↻** checks Anki again for new cards.
 
+## Setting it up on your own PC
+
+You need Windows, [Python 3.13](https://www.python.org), [Anki](https://apps.ankiweb.net) with the
+[AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on, and [ffmpeg](https://ffmpeg.org) on your PATH.
+
+1. Make the Python environment in this folder:
+   ```
+   py -3.13 -m venv .venv
+   .venv\Scripts\pip install -r requirements.txt
+   ```
+2. Build the dictionary. Download `jmdict-eng-*.json.zip` from
+   [jmdict-simplified](https://github.com/scriptin/jmdict-simplified/releases), then run:
+   ```
+   .venv\Scripts\python miner\tools\build_dictionary.py path\to\jmdict-eng.json.zip
+   .venv\Scripts\pip install wordfreq
+   .venv\Scripts\python miner\tools\build_frequency.py
+   ```
+3. In Anki, make a note type named `Japaneese` (the spelling matters) with these fields: `Vocab (Front)`,
+   `Meaning (Back)`, `Reading`, `Source Sentence`, `Translation`, `Image` and `Audio`. Then, with Anki open, run
+   `.venv\Scripts\python miner\tools\apply_card_layout.py --apply` to give it this app's card design.
+4. Double-click `Start Anki Card Miner.bat`. Choose the deck for new cards in **Settings**.
+
+For the AI features, install [Claude Code](https://claude.com/claude-code) and sign in. For the Game Miner, set
+your console's address in `miner\ntr.py` (see "What it needs" below).
+
 ## Anki in the background
 
 AnkiConnect is part of Anki, so cards can only be checked and added while Anki is running. Two switches in

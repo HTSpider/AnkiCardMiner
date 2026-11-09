@@ -23,7 +23,9 @@
     if (/gramm/i.test(card.dataset.deck || "")) source = source ? "Grammar · " + source : "Grammar";
     card.querySelectorAll(".acm-source").forEach(function (chip) { chip.textContent = source; });
     var word = card.querySelector(".acm-word");
-    if (card.classList.contains("acm-front") && text(word).length > 4) card.classList.add("acm-long");
+    // A written question (mostly English) rather than a word gets a calmer question style.
+    if (/[a-z]{3}/i.test(text(word)) && text(word).length > 14) card.classList.add("acm-question");
+    else if (card.classList.contains("acm-front") && text(word).length > 4) card.classList.add("acm-long");
     if (card.querySelector(".acm-shot img")) card.classList.add("acm-has-image");
   } catch (e) {}
 
@@ -79,11 +81,52 @@
   }
   try {
     var box = card.querySelector(".acm-meaning");
-    var items = box.querySelectorAll("ol > li");
+    var list = box.querySelector("ol");
+    var items = list ? list.querySelectorAll(":scope > li") : [];
     if (!items.length) return;
-    var senses = [], extras = [];
+    var senses = [], extras = [], seen = {};
+    var addSense = function (tags, gloss) {
+      var key = gloss.replace(/\s+/g, "");
+      if (!key || seen[key]) return;
+      seen[key] = 1;
+      senses.push({ tags: tags, gloss: gloss });
+    };
+    var tagNames = function (els) {
+      var out = [];
+      Array.prototype.forEach.call(els, function (el) {
+        var t = el.textContent.trim().replace(/\.$/, "");
+        var name = label(t) || (t === "abbr" ? "abbreviation" : t);
+        if (name && out.indexOf(name) < 0) out.push(name);
+      });
+      return out;
+    };
     Array.prototype.forEach.call(items, function (li) {
       var tagEl = li.querySelector(":scope > i");
+      // The list of other spellings is noise on a card.
+      if (tagEl && /\bforms\b/.test(tagEl.textContent)) return;
+      // Jitendex: senses nested inside sense groups, each with its own glossary and example.
+      var senseEls = li.querySelectorAll('[data-sc-content="sense"]');
+      if (senseEls.length) {
+        Array.prototype.forEach.call(senseEls, function (s) {
+          var group = s.closest('[data-sc-content="sense-group"]');
+          var tags = tagNames(group ? group.querySelectorAll(':scope > [data-sc-class="tag"]') : []);
+          tagNames(s.querySelectorAll(':scope > [data-sc-class="tag"]')).forEach(function (t) { if (tags.indexOf(t) < 0) tags.push(t); });
+          var gloss = Array.prototype.map.call(s.querySelectorAll('[data-sc-content="glossary"] > li'),
+            function (g) { return g.textContent.trim(); }).join("; ");
+          addSense(tags, gloss);
+          var example = s.querySelector('[data-sc-content="example-sentence"]');
+          if (example && !extras.some(function (x) { return x[0] === "Example"; })) {
+            var ja = example.querySelector('[data-sc-content="example-sentence-a"]');
+            var en = example.querySelector('[data-sc-content="example-sentence-b"]');
+            if (ja) {
+              ja.querySelectorAll('[data-sc-content="example-keyword"]').forEach(function (k) { k.className = "acm-mark"; });
+              extras.push(["Example", '<span lang="ja">' + ja.innerHTML + "</span>" +
+                (en ? '<span class="acm-extra-en" lang="en">' + en.textContent.trim() + "</span>" : "")]);
+            }
+          }
+        });
+        return;
+      }
       var glossList = li.querySelector("ul");
       var tagsOut = [];
       if (tagEl) {
@@ -97,8 +140,12 @@
         : li.innerHTML.trim();
       var extra = !glossList && li.textContent.trim().match(/^(In this line|Example):\s*/);
       if (extra) extras.push([extra[1], li.innerHTML.trim().replace(/^(In this line|Example):\s*/, "")]);
-      else senses.push({ tags: tagsOut, gloss: gloss });
+      else addSense(tagsOut, gloss);
     });
+    // A sense's tags only show when they differ from the sense before, so "noun" isn't repeated.
+    for (var i = senses.length - 1; i > 0; i--) {
+      if (senses[i].tags.join() === senses[i - 1].tags.join()) senses[i].tags = [];
+    }
     var html = senses.map(function (s, i) {
       var many = senses.length > 1;
       return '<div class="acm-sense' + (many ? "" : " acm-single") + '">' +

@@ -201,9 +201,17 @@ def chat(context, history, question, model=DEFAULT_MODEL):
     return answer, [*history, ("Learner", question), ("You", answer)]
 
 
-def find_grammar(sentence, model=STRONG_MODEL):
-    """Returns a list of grammar points, each with every field in GRAMMAR_FIELDS."""
-    result = _ask(GRAMMAR_RULES, f"Line: {sentence}", model, ("--effort", "medium", "--json-schema", json.dumps(GRAMMAR_SCHEMA)))
+def find_grammar(sentence, model=STRONG_MODEL, already_have=()):
+    """Returns a list of grammar points, each with every field in GRAMMAR_FIELDS.
+
+    already_have lists grammar the learner has cards for, so Claude finds other points instead.
+    """
+    rules = GRAMMAR_RULES
+    if already_have:
+        rules += ("\nThe learner already has cards for the grammar below. Don't list these, or the same point written "
+                  "another way. List other grammar in the line instead, or none if nothing else is worth teaching.\n"
+                  + "\n".join(f"- {pattern}" for pattern in already_have))
+    result = _ask(rules, f"Line: {sentence}", model, ("--effort", "medium", "--json-schema", json.dumps(GRAMMAR_SCHEMA)))
     answer = result.get("structured_output")
     try:
         return [{field: str(point[field]) for field in GRAMMAR_FIELDS} for point in answer["points"]]

@@ -150,9 +150,15 @@ class Deck:
         """A word usually written in kanji must match by kanji: はし on a card could be 橋 or 箸."""
         return self.status(kanji + kana if normally_kana or not kanji else kanji)
 
+    def grammar_cards(self):
+        """The grammar written on cards in the grammar deck, for telling Claude what's already known."""
+        return sorted({spelling for spelling, hits in self.index.items()
+                       if any(hit[0] == GRAMMAR_DECK for hit in hits) and plain_pattern(spelling)})
+
     def grammar_status(self, pattern):
         """Like status, but ignores the small differences in how grammar is written."""
-        wanted = {plain_pattern(part) for part in re.split(r"/|／", pattern)} - {""}
+        # "〜なんだ (〜なのだ)" and "〜なら／〜たら" each name more than one form.
+        wanted = {plain_pattern(part) for part in re.split(r"/|／|[()（）]|、|,", pattern)} - {""}
         return self.status([spelling for spelling in self.index if plain_pattern(spelling) in wanted])
 
 
@@ -189,6 +195,12 @@ def ruby_reading(word, reading):
 def meaning_html(senses):
     items = "".join(f"<li>{'; '.join(sense['gloss'])}</li>" for sense in senses)
     return f'<div style="text-align: left;"><ol>{items}</ol></div>'
+
+
+def manga_tag(title):
+    """A manga's own tag (not anime::), so a manga and its anime don't get mixed up: manga::Berserk."""
+    name = re.sub(r"[^\w]+", "_", re.sub(r"['’]", "", title or "")).strip("_")
+    return f"manga::{name}" if name else "manga"
 
 
 def show_tag(title):

@@ -33,6 +33,8 @@ class Bridge:
         self.on_save = on_save
         self.on_discord = on_discord  # YomiCord sends Discord messages here too
         self.on_japanese = None  # the plugin asks here for Japanese subtitles to show on hover
+        self.on_manga = None  # Kotatsu's manga reader sends saved speech bubbles here
+        self.on_jimaku = None  # Kotatsu shares the Jimaku key you saved there
         self.lock = threading.Lock()
         self.status = None
         self.received = 0
@@ -54,6 +56,10 @@ class Bridge:
                     reply = {"messages": bridge.take_messages()}
                 elif self.path == "/japanese" and bridge.on_japanese:
                     reply = bridge.on_japanese(body)
+                elif self.path == "/manga" and bridge.on_manga:
+                    reply = bridge.on_manga(body)
+                elif self.path == "/jimaku" and bridge.on_jimaku:
+                    reply = bridge.on_jimaku(body)
                 elif self.path.startswith("/discord") and bridge.on_discord:
                     reply = bridge.on_discord(self.path, body)
                 elif self.path == "/save":
