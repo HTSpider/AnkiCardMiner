@@ -2091,7 +2091,7 @@ class Api:
         """The New 2DS XL's address on your Wi-Fi, as NTR shows it."""
         address = (address or "").strip()
         if not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}|[A-Za-z0-9.-]+", address):
-            return {"error": "Type the console's address, like 192.168.x.x."}
+            return {"error": "Type the console's address as NTR shows it."}
         with self.lock:
             self.settings["consoleIp"] = address
             write_json(SETTINGS_FILE, self.settings)
