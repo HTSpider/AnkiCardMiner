@@ -1,0 +1,61 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The app is always signed with the same key (thor.keystore, kept out of git),
+// or the Thor would refuse to install updates over it.
+def keystoreFile = rootProject.file('keystore.properties')
+def keystore = new Properties()
+if (keystoreFile.exists()) keystoreFile.withInputStream { keystore.load(it) }
+
+android {
+    namespace 'app.ankicardminer.thor'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'app.ankicardminer.thor'
+        minSdk 29          // playback capture (the game's sound) needs Android 10; the Thor has 13
+        targetSdk 33       // the Thor runs Android 13
+        // Minutes since 2026, so every build is newer than the last.
+        versionCode((int) ((System.currentTimeMillis() - java.time.LocalDate.of(2026, 1, 1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()) / 60000))
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        thor {
+            if (keystore['storeFile']) {
+                storeFile rootProject.file(keystore['storeFile'])
+                storePassword keystore['storePassword']
+                keyAlias keystore['keyAlias']
+                keyPassword keystore['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        debug { signingConfig signingConfigs.thor }      // test builds include the pretend game for the emulator
+        release { signingConfig signingConfigs.thor; minifyEnabled false }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // The Japanese reader's model is bundled in the app, so reading works with no internet.
+    androidResources { noCompress 'tflite' }
+
+    // The dictionary (the PC's data/jmdict.sqlite) ships inside the app, so words are looked up with no PC or internet.
+    sourceSets { main { assets.srcDirs += file('build/generated/dictionary') } }
+}
+
+def copyDictionary = tasks.register('copyDictionary', Copy) {
+    from rootProject.file('../data/jmdict.sqlite')
+    into file('build/generated/dictionary')
+}
+tasks.named('preBuild') { dependsOn copyDictionary }
+
+dependencies {
+    implementation 'com.google.mlkit:text-recognition-japanese:16.0.1'
+    implementation 'com.google.mlkit:digital-ink-recognition:19.0.0'
+}

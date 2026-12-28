@@ -8,12 +8,19 @@ import re
 from ctypes import wintypes
 import io
 import json
+import os
 import shutil
+import socket
+import subprocess
 import sys
 import tempfile
 import threading
 import time
 from pathlib import Path
+
+import error_log
+if __name__ == "__main__" and "--demo" not in sys.argv:
+    error_log.install()  # before the rest, so a failed import is written down too
 
 import webview
 from PIL import Image
@@ -21,14 +28,19 @@ from PIL import Image
 import ai
 import anki
 import backup
+import books
 import discord
+import episode
 import library
+import manga_page
 import seanime
 import subtitles
 from capture import crop_game, find_dialogue_box, find_viewer_window, grab_window
+from manga_reader import MangaReader
 from font_match import closest_letters, load_font, match_one, read_area, read_text, save_font, tile_picture
 import ntr
-from ntr import BOTTOM, TOP, Stream, console_answers, send_start
+from ntr import BOTTOM, TOP, LiveView, Stream, console_answers, send_start
+import thor
 from translate import translate
 from paths import CODE, USER_DATA
 from windows_shell import APP_ID, ICON_FILE, set_window_identity
@@ -49,6 +61,12 @@ CHATS_FILE = USER_DATA / "chats.json"
 GRAMMAR_FILE = USER_DATA / "grammar.json"
 BACKUPS = USER_DATA / "backups"
 SUBTITLE_CACHE = USER_DATA / "subtitles"
+CLIPS = USER_DATA / "clips"  # a little of the episode around lines saved from streams, for Previous / Next line later
+CLIP_AROUND = 20  # seconds kept either side of the saved line
+CLIP_DAYS = 7  # clips are cleared after this long (or when their line is deleted)
+KEPT_LINES = SUBTITLE_CACHE / "lines"  # each episode's lines as they were when a line was saved, for Previous / Next line
+# Lines saved in Kotatsu or Seanime, and messages from YomiCord, while this app was closed wait here, and are added when it opens.
+QUEUE = Path(os.environ.get("ANKI_CARD_MINER_QUEUE") or Path(os.environ.get("LOCALAPPDATA") or USER_DATA) / "AnkiCardMiner" / "queue")
 CARD_AUDIO = ("line", "word", "both")  # what an anime card plays: the show's line, the word, or both
 FONT_FILE = USER_DATA / "font.npz"
 UNSURE_ABOVE = 0.02  # letters scoring worse than this are highlighted for checking
@@ -56,6 +74,7 @@ AREA_CHECK_FROM = 25  # a dragged area with at least this many letters...
 AREA_CHECK_ROWS = 4  # ...or this many rows...
 AREA_MOST_UNSURE = 0.7  # ...is refused if more than this share of them are unsure
 MAX_OPTIONS = 12
+READER_SECONDS, PAGE_SECONDS = 55, 60  # for the manga reader to load, then for one page: Kotatsu waits 120 for both
 CHECK_EVERY = 3  # seconds between looks for the console while no pictures are arriving
 RETRY_START_AFTER = 15  # seconds before asking NTR to start streaming again
 STABLE_WAIT = 0.3  # seconds between looks while text is still appearing
@@ -65,8 +84,14 @@ KATAKANA = "アイウエオカガキギクグケゲコゴサザシジスズセ�
 SYMBOLS = "0123456789…。、！？「」『』【】ー・：♥"
 MAX_SUGGESTIONS = 5
 VERY_COMMON = 6.0  # word frequency (zipf) above which Learn next leaves a word out
+EASY = 5.0  # word frequency above which a word is offered in "Words you already know"
+# Words spelled the same are equally common in the frequency list, so it can't tell these readings apart.
+USUAL_READINGS = {"市": "し", "出来": "でき", "代": "だい", "社": "しゃ", "面": "めん", "官": "かん", "街": "まち", "入る": "はいる", "笑": "わらい"}
+NOT_ALONE = {"書", "出", "小"}  # common only as part of other words, like 辞書 and 小学校, so nobody knows them as words
+SMALL_PICTURE = 1280  # the longest side of a picture in Settings
 KANJI = "[\u4e00-\u9fff]"
 GRAMMAR_LABELS = {"exp", "prt", "conj", "int", "aux", "aux-v", "aux-adj", "cop"}  # dictionary labels for grammar
+GOAL_STALE = 45  # seconds without word from Kotatsu before it counts as closed
 HISTORY_SHOWN = 60  # pictures are sent to the screen, so don't send thousands at once
 WM_SETICON = 0x0080
 ICON_SMALL, ICON_BIG = 0, 1
@@ -76,6 +101,24 @@ LR_LOADFROMFILE = 0x0010
 
 def data_url(png):
     return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+
+
+def thor_text(text):
+    """Tidies text read on the Thor: its reader gives half-width ! and ?, which the word splitter doesn't know."""
+    text = str(text or "").translate(str.maketrans({"!": "！", "?": "？"}))
+    return "\n".join(line.strip() for line in text.strip().splitlines() if line.strip())
+
+
+def thor_speaker(text):
+    """(speaker or None, sentence) for a line read on the Thor. Many games put the name alone on the first line,
+    without the 「 the New 2DS XL's reader looks for: a short first line with no punctuation is taken as the name."""
+    lines = [line.strip() for line in text.split("\n") if line.strip()]
+    speaker, rest = split_sentence([[c if c.strip() else None for c in line] for line in lines])
+    if speaker is None and len(lines) >= 2 and len(lines[0]) <= 6 and not re.search(r"[。、！？!?「」『』…～〜0-9０-９]", lines[0]):
+        speaker, rest = lines[0], lines[1:]
+    if speaker is None:
+        return None, text.replace("\n", "")
+    return speaker, "".join(rest)
 
 
 def to_png(image):
@@ -144,13 +187,17 @@ class Api:
         self.translations = {}
         self.pending = []
         self.last_taught = 0
-        self.stream = Stream()
+        self.settings = read_json(SETTINGS_FILE, {})
+        self.thor = thor.Door(self.thor_request)
+        self.ntr_stream = Stream()
+        self.thor_stream = thor.ThorStream(self.thor)
+        self.stream = self.thor_stream if self._on_thor() else self.ntr_stream
+        self.live = LiveView(self.stream)
         self.link = "checking"
         self.start_lock = threading.Lock()
         self.last_start = 0
         self.notes = read_json(NOTES_FILE, {})
         self.audio_cache = {}
-        self.settings = read_json(SETTINGS_FILE, {})
         anki.configure(self.settings)
         ntr.CONSOLE_IP = self.settings.get("consoleIp") or ntr.CONSOLE_IP
         self.all_decks = []  # every deck in Anki, for the deck menus
@@ -164,14 +211,25 @@ class Api:
         self._bridge.on_japanese = self.japanese_subtitles
         self._bridge.on_manga = self.save_manga_line
         self._bridge.on_jimaku = self.jimaku_from_kotatsu
+        self._bridge.on_words = self.words_request
+        self._counting = threading.Lock()
+        self._page_turn = threading.Lock()
+        self._goal = (0, None)  # when Kotatsu last sent the goal, and the goal
+        self._episode_cards = set()  # notes /word-card made since the app opened: the only ones Kotatsu can take back
         self._bridge_working = False
         self._subtitles = {}  # episode path -> what subtitles.find returned
         self._subtitle_lock = threading.Lock()
         self._finding = None
         self._library = library.Library(USER_DATA, self.settings)
+        self._small = {}  # (picture file, when it was written) -> its small picture, for Settings
         self._stats = None  # (when, deck numbers), so the tabs don't ask Anki every time
         self._line_words = {}  # capture file -> its words, for Learn next
         self._refreshing = False
+        self.books = books.Books(USER_DATA / "books")
+        self.manga_reader = MangaReader()
+        self.open_page = None  # the book page whose bubble is open, for Back to page
+        if any(not p.get("deleted") for p in self.books.pages.values()):
+            self.manga_reader.start()  # ready before the first tap
 
     # ----- Backup -----
 
@@ -180,7 +238,7 @@ class Api:
         files = [FONT_FILE, NAMES_FILE, CHOICES_FILE, NOTES_FILE, KNOWN_FILE, MEANINGS_FILE, CHATS_FILE, GRAMMAR_FILE,
                  SETTINGS_FILE]
         with self.lock:
-            media = {name for item in self.history if item.get("source") == "anime"
+            media = {name for item in self.history if item.get("source") == "anime" or item.get("device") == "thor"
                      for name in (item["file"], item.get("gif"), item.get("audio")) if name}
             return backup.make_backup(USER_DATA, BACKUPS, files, CAPTURES, media=media)
 
@@ -209,6 +267,7 @@ class Api:
                 "game": self.settings.get("currentGame", "Koto Battle"),
                 "deck": self.settings.get("deck"),
                 "grammarDeck": anki.GRAMMAR_DECK,
+                "consoleKind": self.settings.get("consoleKind", "2ds"),
             }
 
     def _load_deck_names(self):
@@ -247,6 +306,12 @@ class Api:
         picture.save(out, "JPEG", quality=85)
         return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode("ascii")
 
+    def live_view(self, screen=TOP):
+        """Where the smooth live picture is served, and how many pictures a second the console sends."""
+        if self.live.port is None:
+            self.live.start()
+        return {"url": f"http://127.0.0.1:{self.live.port}/{screen}", "fps": self.stream.frames_per_second(screen)}
+
     def start_auto_connect(self):
         """Keeps the connection going in the background while the app is open."""
         threading.Thread(target=self._auto_connect, daemon=True).start()
@@ -256,8 +321,17 @@ class Api:
             self.check_connection()
             time.sleep(CHECK_EVERY)
 
+    def _on_thor(self):
+        return self.settings.get("consoleKind") == "thor"
+
     def check_connection(self):
         """One look at the console. Only asks it to stream if no pictures are arriving."""
+        # The door stays open: the phone app sends book pages through it, and the Thor its lines.
+        door_open = self.thor.open()
+        if self._on_thor():
+            # The Thor app gets in touch by itself; the door just has to be open.
+            self.link = ("streaming" if self.thor.there() else "no_console") if door_open else "port_busy"
+            return
         # The viewer and this app can't both receive the video, so step aside for the viewer.
         if find_viewer_window() is not None:
             self.stream.stop()
@@ -313,6 +387,8 @@ class Api:
     # ----- Reading the game -----
 
     def read_screen(self, screen=TOP, join=False):
+        if self._on_thor():
+            return self._read_thor()
         hwnd = find_viewer_window()
         if hwnd is not None:
             if screen == BOTTOM:
@@ -759,6 +835,7 @@ class Api:
             "senses": [{"pos": sense["pos"], "gloss": sense["gloss"]} for sense in entry["senses"][:6]],
             "deck": self.deck.word_status(entry["kanji"], entry["kana"], normally_kana),
             "known": word in self.known,
+            "casual": entry.get("casual"),  # the standard spelling, when the line used a casual one (うっせえ: うるさい)
         }
 
     def _row(self, word):
@@ -805,10 +882,55 @@ class Api:
             return [{"text": text, "kind": kind, "options": [self._option(e, text) for e in entries[:MAX_OPTIONS]]}]
 
     def set_known(self, word, known):
+        self.set_known_words([word], known)
+        return True
+
+    def set_known_words(self, words, known):
+        """Returns the words this changed, which are the ones an undo should change back."""
         with self.lock:
-            (self.known.add if known else self.known.discard)(word)
-            write_json(KNOWN_FILE, sorted(self.known))
-            return True
+            changed = [word for word in words if (word in self.known) != known]
+            if changed:
+                (self.known.update if known else self.known.difference_update)(changed)
+                write_json(KNOWN_FILE, sorted(self.known))
+            return changed
+
+    def easy_words(self):
+        """Common words with no card that aren't marked as known, most common first, for ticking many at once."""
+        if not self.deck.connected and not self.deck.index:
+            return {"error": "Can't reach Anki. Please open it and try again."}
+        rows = self.dictionary.rows(
+            "SELECT form FROM frequency WHERE zipf >= ? AND zipf < ? ORDER BY zipf DESC", (EASY, VERY_COMMON))
+        found = {}
+        for form, in rows:
+            if form in NOT_ALONE:
+                continue
+            for entry in self.dictionary.exact(form)[:1]:
+                # The list has verbs cut short, such as 変え.
+                verb = episode.verb_of(self.dictionary, entry, form) if re.search("[ぁ-ん]$", form) else None
+                if set((verb or entry)["senses"][0]["pos"]) & {"suf", "pref", "ctr"}:
+                    continue
+                option = self._option(self._usual_entry(verb or {**entry, "matched": form}), form)
+                if not re.search(KANJI, form) and re.search(KANJI, option["word"]):
+                    continue  # a guess at which kanji: みえ isn't 見栄
+                if episode.NUMERAL.fullmatch(option["word"]):
+                    continue  # an episode's count leaves numbers out too
+                if not self._why_not_new(option):
+                    found.setdefault(option["word"], option)
+        return {"words": list(found.values())}
+
+    def _usual_entry(self, entry):
+        """The entry people mean by this spelling on its own. The dictionary puts words spelled the same in the order of
+        their numbers, so 前 came up as the prefix ぜん. A word that stands alone comes first, then one mainly spelled this
+        way (本 is ほん, not another spelling of 元)."""
+        form = entry["matched"]
+        same = self.dictionary.exact(form)
+        if not re.search(KANJI, form) or entry["id"] not in [e["id"] for e in same]:
+            return entry
+        usual = USUAL_READINGS.get(form)
+        best = min(same, key=lambda e: (
+            e["kana"][0] != usual, e["common"] != entry["common"],
+            set(e["senses"][0]["pos"]) <= {"n-pref", "n-suf", "suf", "pref", "ctr"}, e["kanji"][:1] != [form], e["id"] != entry["id"]))
+        return {**entry, **best}
 
     def mark_name(self, text):
         with self.lock:
@@ -969,6 +1091,7 @@ class Api:
         except ai.AiError as problem:
             return {"error": str(problem)}
         with self.lock:
+            self.chats.pop(sentence, None)  # the newest goes last, for Settings
             self.chats[sentence] = history
             write_json(CHATS_FILE, self.chats)
         return {"answer": answer}
@@ -987,9 +1110,74 @@ class Api:
         except ai.AiError as problem:
             return {"error": str(problem)}
         with self.lock:
+            self.chats.pop(sentence, None)  # the newest goes last, for Settings
             self.chats[sentence] = updated
             write_json(CHATS_FILE, self.chats)
         return {"answer": answer}
+
+    def _fix_line(self, data):
+        """The phone's "Ask Claude" when fixing misread letters: Claude compares the text with the picture it was read from."""
+        text = str(data.get("text") or "").strip()[:500]
+        if not text:
+            return {"error": "There's no text to fix."}
+        fixes = [(str(w)[:8], str(r)[:8]) for w, r in (data.get("fixes") or [])[:30] if isinstance(w, str) and isinstance(r, str)]
+        folder = tempfile.mkdtemp(prefix="fix-")
+        picture = None
+        try:
+            if data.get("picture"):
+                try:
+                    image = Image.open(io.BytesIO(base64.b64decode(str(data["picture"]).split(",")[-1]))).convert("RGB")
+                    image.thumbnail((1200, 1200))
+                    picture = os.path.join(folder, "bubble.png")
+                    image.save(picture)
+                except Exception:
+                    picture = None
+            try:
+                fixed, changes = ai.fix_line(text, picture, str(data.get("book") or "")[:120], fixes, self._quick_model())
+            except ai.AiError as problem:
+                return {"error": str(problem)}
+            return {"text": fixed, "changes": changes}
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def _ask_about_bubble(self, data):
+        """The phone's Ask, about a bubble from a book page: Claude answers, keeping the conversation per bubble.
+        An empty question just gives the conversation so far; again=True asks the last question once more, with the
+        stronger model."""
+        sentence = str(data.get("sentence") or "").strip()[:500]
+        question = str(data.get("question") or "").strip()[:1000]
+        if not sentence:
+            return {"error": "There's no bubble text to ask about."}
+        key = f"book:{sentence}"
+        with self.lock:
+            history = list(self.chats.get(key, []))
+        shown = lambda h: [{"kind": "you" if who == "Learner" else "claude", "text": text} for who, text in h]
+        again = bool(data.get("again"))
+        if again:
+            if len(history) < 2:
+                return {"error": "There's no question to ask again."}
+            question, history = history[-2][1], history[:-2]
+        elif not question:
+            return {"chat": shown(history)}
+        rows = self._rows_for_text(sentence)
+        guesses = []
+        for row in rows:
+            if row.get("kind") == "word" and row.get("options"):
+                option = row["options"][0]
+                glosses = "; ".join(g for sense in option["senses"][:4] for g in sense["gloss"][:2])
+                guesses.append(f"{row['text']}: {option['word']} ({option['reading']}) {glosses}")
+        context = (f"Manga: {str(data.get('book') or 'not named')[:120]}\nBubble: {sentence}\n"
+                   f"The app's word guesses:\n" + "\n".join(guesses))
+        try:
+            answer, history = ai.chat(context, history, question, self._strong_model() if again else self._quick_model(),
+                                      rules=ai.MANGA_CHAT_RULES)
+        except ai.AiError as problem:
+            return {"error": str(problem)}
+        with self.lock:
+            self.chats.pop(key, None)  # the newest goes last, for Settings
+            self.chats[key] = history
+            write_json(CHATS_FILE, self.chats)
+        return {"answer": answer, "chat": shown(history)}
 
     def get_chats(self):
         """Saved conversations, in the form the screen shows them."""
@@ -1052,13 +1240,37 @@ class Api:
         """Downloads this word's audio once, trying each spelling."""
         key = (option["word"], option["reading"])
         if key not in self.audio_cache:
-            audio = None
-            for spelling in dict.fromkeys([option["word"], *option.get("kanji", [])]):
-                audio = anki.fetch_audio(spelling, option["reading"])
-                if audio:
-                    break
-            self.audio_cache[key] = audio
+            # A manga's ホント is recorded as ほんと.
+            hiragana = "".join(chr(ord(c) - 0x60) if "ァ" <= c <= "ヶ" else c for c in option["reading"])
+            for reading in dict.fromkeys([option["reading"], hiragana]):
+                for spelling in dict.fromkeys([option["word"], *option.get("kanji", []), reading]):
+                    audio = anki.fetch_audio(spelling, reading)
+                    if audio:
+                        self.audio_cache[key] = audio
+                        return audio
+            return None  # not kept: the internet may only have been away for a moment
         return self.audio_cache[key]
+
+    def _spoken(self, reading):
+        """The word read out by Windows' own Japanese voice, for words nobody recorded. None if it isn't installed."""
+        script = ("Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                  "$v = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -eq 'ja-JP' } | Select-Object -First 1; "
+                  "if (-not $v) { exit 1 }; $s.SelectVoice($v.VoiceInfo.Name); $s.SetOutputToWaveFile($env:WORD_WAV); $s.Speak($env:WORD_SAID); $s.Dispose()")
+        folder = Path(tempfile.mkdtemp(prefix="word-"))
+        try:
+            done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], timeout=20, capture_output=True,
+                                  creationflags=subprocess.CREATE_NO_WINDOW,
+                                  env={**os.environ, "WORD_WAV": str(folder / "word.wav"), "WORD_SAID": reading})
+            if done.returncode or not (folder / "word.wav").exists():
+                return None
+            done = subtitles.run(["ffmpeg", "-y", "-v", "error", "-i", str(folder / "word.wav"), "-ac", "1", "-c:a", "libmp3lame",
+                                  "-b:a", "96k", str(folder / "word.mp3")], timeout=20)
+            return (folder / "word.mp3").read_bytes() if done.returncode == 0 else None
+        except (OSError, subprocess.SubprocessError) as problem:
+            error_log.note("Reading a word out", problem)
+            return None
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
 
     def play_audio(self, option):
         """Called when the player presses the speaker button."""
@@ -1129,6 +1341,8 @@ class Api:
         if not self._bridge_working:
             threading.Thread(target=self._retry_bridge, daemon=True).start()
         threading.Thread(target=self._watch_episodes, daemon=True).start()
+        threading.Thread(target=self._watch_queue, daemon=True).start()
+        threading.Thread(target=self._clear_old_clips, daemon=True).start()
 
     def _retry_bridge(self):
         """Another copy of the app may still have the port; take it over as soon as that copy closes."""
@@ -1163,6 +1377,10 @@ class Api:
         if streaming:
             found = {"japaneseFrom": "Kotatsu" if playing.get("hasJapanese") else None,
                      "englishFrom": "Kotatsu" if playing.get("hasEnglish") else None}
+        elif playing and playing.get("playbackType") == "kotatsu" and playing.get("hasJapanese"):
+            # Kotatsu is showing lines of its own for this episode: a saved line uses those.
+            found = {**(found or {}), "japaneseFrom": "Kotatsu",
+                     "englishFrom": (found or {}).get("englishFrom") or ("Kotatsu" if playing.get("hasEnglish") else None)}
         return {
             "bridge": self._bridge_working,
             "connected": playing is not None,
@@ -1239,6 +1457,7 @@ class Api:
         try:
             result = self._save_manga_line(data)
         except Exception as problem:  # a bad bubble must never take the listener down
+            error_log.note("Save manga line", problem)
             result = {"error": f"Couldn't save the bubble: {problem}"}
         if self._window:
             self._window.evaluate_js(f"window.mangaSaved && window.mangaSaved({json.dumps(result)})")
@@ -1287,14 +1506,16 @@ class Api:
         try:
             result = self._save_anime_line()
         except Exception as problem:  # a failed save must never take the listener down with it
+            error_log.note("Save anime line", problem)
             result = {"error": f"Couldn't save the line: {problem}"}
         self._bridge.tell(result.get("error") or f"Saved: {result['sentence']}")
         if self._window:
             self._window.evaluate_js(f"window.lineSaved && window.lineSaved({json.dumps(result)})")
         return result
 
-    def _save_anime_line(self):
-        playing = self._bridge.now_playing()
+    def _save_anime_line(self, playing=None):
+        """Saves the line playing now, or the one in `playing` (saved in Seanime while this app was closed)."""
+        playing = playing or self._bridge.now_playing()
         if not playing:
             return {"error": "Nothing is playing in Kotatsu or Seanime (or Seanime's Anki Card Miner plugin is off)."}
         path = playing.get("path")
@@ -1334,10 +1555,184 @@ class Api:
         item = self._cut_line(path, found, cue, offset, episode)
         if "error" in item:
             return item
+        item["keptLines"] = self._keep_lines(path, found)
         with self.lock:
             self.history.insert(0, item)
             write_json(HISTORY_FILE, self.history)
+        if str(path).startswith("http"):
+            # The stream is gone once Kotatsu's player closes: keep a little of it either side for Previous / Next line.
+            threading.Thread(target=self._keep_clip, args=(item, path, cue["start"] + offset, cue["end"] + offset), daemon=True).start()
         return {"sentence": item["sentence"], "audio": item["audio"] is not None, "english": bool(item["english"])}
+
+    def _keep_clip(self, item, source, start, end):
+        """Copies CLIP_AROUND seconds either side of a saved line into CLIPS, and notes it on the line."""
+        begin = max(start - CLIP_AROUND, 0)
+        length = min(end + CLIP_AROUND - begin, 120)
+        name = f"{item['file'].rsplit('.', 1)[0]}.mkv"
+        try:
+            CLIPS.mkdir(parents=True, exist_ok=True)
+            done = subtitles.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{begin:.3f}", "-i", str(source), "-t", f"{length:.3f}",
+                                  "-map", "0:v:0", "-map", f"0:a:{seanime.japanese_audio(source)}?", "-vf", "scale='min(1280,iw)':-2",
+                                  "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "160k",
+                                  "-sn", "-dn", str(CLIPS / name)], timeout=300)
+        except Exception:
+            return
+        if done.returncode != 0 or not (CLIPS / name).exists():
+            (CLIPS / name).unlink(missing_ok=True)
+            return
+        with self.lock:
+            if item in self.history:
+                item.update({"clip": name, "clipFrom": begin, "clipLength": length})
+                write_json(HISTORY_FILE, self.history)
+            else:
+                (CLIPS / name).unlink(missing_ok=True)  # deleted meanwhile
+
+    def _clear_old_clips(self):
+        try:
+            old = [f for f in CLIPS.glob("*.mkv") if time.time() - f.stat().st_mtime > CLIP_DAYS * 86400] if CLIPS.is_dir() else []
+        except OSError:
+            return
+        if not old:
+            return
+        gone = {f.name for f in old}
+        for f in old:
+            f.unlink(missing_ok=True)
+        with self.lock:
+            for item in self.history:
+                if item.get("clip") in gone:
+                    for key in ("clip", "clipFrom", "clipLength"):
+                        item.pop(key, None)
+            write_json(HISTORY_FILE, self.history)
+
+    def _keep_lines(self, video, found):
+        """Keeps the episode's lines as they were for this save, so Previous line and Next line still have them later
+        (Kotatsu's lines are gone once its player closes). Returns the file's name, or None."""
+        if not found.get("japanese"):
+            return None
+        name = hashlib.sha1(str(video).encode("utf-8")).hexdigest()[:16] + ".json"
+        try:
+            KEPT_LINES.mkdir(parents=True, exist_ok=True)
+            write_json(KEPT_LINES / name, {"japanese": found["japanese"], "english": found.get("english") or []})
+        except OSError:
+            return None
+        return name
+
+    def _lines_of(self, item):
+        """The episode's lines for a saved line: the ones kept with it, else Kotatsu's if it's playing this episode now,
+        else whatever can be found for the file."""
+        path = item.get("video")
+        if item.get("keptLines"):
+            try:
+                kept = json.loads((KEPT_LINES / item["keptLines"]).read_text(encoding="utf-8"))
+                if kept.get("japanese"):
+                    return {"japanese": kept["japanese"], "english": kept.get("english") or []}
+            except (OSError, ValueError):
+                pass
+        playing = self._bridge.now_playing()
+        if playing and playing.get("subsUrl") and path in (playing.get("path"), playing.get("streamUrl")):
+            found = self._stream_subtitles(playing["subsUrl"])
+            if found["japanese"]:
+                return found
+        if str(path).startswith("http"):
+            return {"japanese": [], "english": []}
+        return self._subtitles_for({"path": path, "mediaId": item.get("mediaId"), "episode": item.get("episode")})
+
+    # ----- Lines saved in Kotatsu or Seanime, and Discord messages, while this app was closed -----
+
+    def _watch_queue(self):
+        while True:
+            try:
+                waiting = sorted(QUEUE.glob("*.json")) if QUEUE.is_dir() else []
+            except OSError:
+                waiting = []
+            for file in waiting:
+                self._add_queued(file)
+            time.sleep(3)
+
+    def _add_queued(self, file):
+        try:
+            data = json.loads(file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return  # unreadable right now; looked at again next time
+        try:
+            if data.get("kind") == "manga":
+                result = self._save_manga_line(data)
+                shown = "mangaSaved"
+            elif data.get("kind") == "discord":
+                result = self._save_discord_line(data)
+                shown = "discordSaved"
+            elif data.get("kind") == "seanime":
+                result = self._save_anime_line(data)
+                shown = "lineSaved"
+            else:
+                result = self._add_queued_line(data)
+                shown = "lineSaved"
+        except Exception as problem:  # one bad save mustn't hold up the rest
+            error_log.note("Add waiting line", problem)
+            where = {"discord": "Discord", "seanime": "Seanime"}.get(data.get("kind"), "Kotatsu")
+            result, shown = {"error": f"Couldn't add a line saved in {where}: {problem}"}, "discordSaved" if where == "Discord" else "lineSaved"
+        clip = QUEUE / str(data.get("clip") or "-")
+        if isinstance(result, dict) and result.get("clip") and clip.is_file():
+            # Kept for Previous / Next line (the episode may be streaming, or binned after watching).
+            try:
+                CLIPS.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(clip), str(CLIPS / result["clip"]))
+            except OSError:
+                pass
+        for leftover in (file, clip):
+            try:
+                leftover.unlink(missing_ok=True)
+            except OSError:
+                pass
+        # The window may still be opening; wait for it so the line shows up.
+        for _ in range(100):
+            if self._window:
+                break
+            time.sleep(0.1)
+        if self._window:
+            try:
+                self._window.evaluate_js(f"window.{shown} && window.{shown}({json.dumps(result)})")
+            except Exception:
+                pass
+
+    def _add_queued_line(self, data):
+        """A line saved in Kotatsu while this app was closed: Kotatsu kept a short clip of it and the lines around it."""
+        clip = QUEUE / str(data.get("clip") or "-")
+        cue = data.get("cue") or {}
+        if not clip.is_file() or not cue.get("text"):
+            return {"error": "A line saved in Kotatsu didn't come through."}
+        start = float(data.get("start") or 0)
+        video = data.get("video")
+        with self.lock:
+            for item in self.history[:50]:
+                if item.get("source") == "anime" and item.get("show") == data.get("title") \
+                        and item.get("episode") == data.get("episode") and abs(item.get("start", -1) - start) < 0.01:
+                    return {"error": f"Already saved: {cue['text'].replace(chr(10), '')}"}
+        cue = {"start": float(cue["start"]), "end": float(cue["end"]), "text": str(cue["text"])}
+        around = []
+        if data.get("previousEnd") is not None:
+            around.append({"start": float(data["previousEnd"]) - 1, "end": float(data["previousEnd"]), "text": ""})
+        around.append(cue)
+        if data.get("nextStart") is not None:
+            around.append({"start": float(data["nextStart"]), "end": float(data["nextStart"]) + 1, "text": ""})
+        english = [{"start": cue["start"], "end": cue["end"], "text": str(data["english"])}] if data.get("english") else []
+        episode = {"show": data.get("title"), "episode": data.get("episode"), "mediaId": data.get("mediaId")}
+        self._library.link_title(data.get("title"), data.get("mediaId"))
+        item = self._cut_line(str(clip), {"japanese": around, "english": english}, cue, 0.0, episode)
+        if "error" in item:
+            return item
+        # The line remembers the episode itself; the clip is kept beside it for Previous / Next line.
+        clip_from = float(data.get("clipFrom") or 0)
+        kept_clip = f"{item['file'].rsplit('.', 1)[0]}.mkv"
+        item.update({"video": video, "start": start, "offset": 0.0, "clip": kept_clip, "clipFrom": clip_from,
+                     "clipLength": float(data.get("clipLength") or 0) or None,
+                     "time": float(data.get("savedAt") or time.time() * 1000) / 1000,
+                     "keptLines": self._keep_lines(video, {"japanese": data.get("japanese") or [], "english": data.get("englishLines") or []})})
+        with self.lock:
+            at = next((n for n, old in enumerate(self.history) if old.get("time", 0) <= item["time"]), len(self.history))
+            self.history.insert(at, item)
+            write_json(HISTORY_FILE, self.history)
+        return {"sentence": item["sentence"], "audio": item["audio"] is not None, "english": bool(item["english"]), "clip": kept_clip}
 
     def _cut_line(self, path, found, cue, offset, episode):
         """Cuts the picture, GIF and audio for one subtitle line, and returns its history entry."""
@@ -1375,9 +1770,20 @@ class Api:
         if not item or item.get("source") != "anime":
             return {"error": "That line is gone."}
         path = item.get("video")
-        if not path or not Path(path).exists():
-            return {"error": "The episode file has moved or been deleted, so its other lines can't be cut."}
-        found = self._subtitles_for({"path": path, "mediaId": item.get("mediaId"), "episode": item.get("episode")})
+        source, shift = path, 0.0  # where the new line is cut from, and how far its times move to fit that
+        if str(path or "").startswith("http"):
+            # Saved while streaming in Kotatsu: cut from the stream while Kotatsu still has it open, else from the clip.
+            playing = self._bridge.now_playing()
+            reachable = bool(playing and playing.get("streamUrl") == path)
+        else:
+            reachable = bool(path and Path(path).exists())
+        if not reachable:
+            clip = CLIPS / item["clip"] if item.get("clip") else None
+            if not clip or not clip.exists():
+                return {"error": "This episode was streaming and isn't open in Kotatsu any more, so its other lines can't be cut."
+                        if str(path or "").startswith("http") else "The episode file has moved or been deleted, so its other lines can't be cut."}
+            source, shift = str(clip), -float(item.get("clipFrom") or 0)
+        found = self._lines_of(item)
         lines = found["japanese"]
         if not lines:
             return {"error": "No Japanese subtitles found for this episode any more."}
@@ -1387,9 +1793,18 @@ class Api:
         if not 0 <= at + step < len(lines):
             return {"error": "That's the first line of the episode." if step < 0 else "That's the last line of the episode."}
         episode = {"show": item.get("show"), "episode": item.get("episode"), "mediaId": item.get("mediaId")}
-        new = self._cut_line(path, found, lines[at + step], offset, episode)
+        wanted = lines[at + step]
+        if shift and not (0 <= wanted["start"] + offset + shift and wanted["end"] + offset + shift <= (item.get("clipLength") or 1e9)):
+            return {"error": f"The episode has closed, so only lines within {CLIP_AROUND} seconds of this one can be cut."}
+        new = self._cut_line(source, found, wanted, offset + shift, episode)
         if "error" in new:
             return new
+        if shift:  # cut from the clip: the line still belongs to the episode itself
+            new.update({"video": path, "start": new["start"] - shift, "offset": offset})
+        for key in ("clip", "clipFrom", "clipLength"):
+            if key in item:
+                new[key] = item[key]
+        new["keptLines"] = item.get("keptLines") or self._keep_lines(path, found)
         with self.lock:
             if item in self.history:
                 self.history[self.history.index(item)] = new
@@ -1407,6 +1822,7 @@ class Api:
             if result.get("reused"):
                 return result
         except Exception as problem:  # a bad message must never take the listener down
+            error_log.note("Save Discord line", problem)
             result = {"error": f"Couldn't save the message: {problem}"}
         if self._window:
             self._window.evaluate_js(f"window.discordSaved && window.discordSaved({json.dumps(result)})")
@@ -1426,7 +1842,7 @@ class Api:
         picture = discord.picture(text, author, str(data.get("channel") or ""), str(data.get("server") or ""), discord.avatar(data.get("avatar")))
         name = time.strftime("%Y%m%d_%H%M%S") + f"_{int(time.time() * 1000) % 1000:03}.png"
         (CAPTURES / name).write_bytes(picture)
-        item = {"file": name, "sentence": text.replace("\n", ""), "plain": text, "speaker": None, "time": time.time(),
+        item = {"file": name, "sentence": text.replace("\n", ""), "plain": text, "speaker": None, "time": float(data.get("savedAt") or time.time()),
                 "box_starts": [0], "box_files": [name], "source": "discord", "author": author,
                 "channel": data.get("channel"), "server": data.get("server"), "messageId": data.get("id"),
                 "sent": data.get("time"), "message": data.get("message")}
@@ -1442,7 +1858,7 @@ class Api:
                            "channel": self.current.get("channel"), "author": self.current.get("author")})
         if self.current and self.current.get("source") == "manga":
             result.update({"source": "manga", "file": self.current.get("file"), "show": self.current.get("show"),
-                           "chapter": self.current.get("chapter"), "page": self.current.get("page")})
+                           "chapter": self.current.get("chapter"), "page": self.current.get("page"), "bookPage": self.current.get("bookPage")})
         if self.current and self.current.get("source") == "anime":
             result.update({"source": "anime", "english": self.current.get("english", ""), "file": self.current.get("file"),
                            "episode": self.current.get("episode"), "start": self.current.get("start"),
@@ -1516,8 +1932,82 @@ class Api:
     def settings_info(self):
         return {"igdb": bool(self.settings.get("igdbClientId") and self.settings.get("igdbClientSecret")),
                 "game": self.settings.get("currentGame", "Koto Battle"), "openAnki": self.settings.get("openAnki", True),
-                "console": ntr.CONSOLE_IP,
+                "console": ntr.CONSOLE_IP, "consoleKind": self.settings.get("consoleKind", "2ds"),
                 "ankiFound": bool(anki.find_anki()), "ankiStartup": anki.starts_with_windows()}
+
+    def settings_pictures(self):
+        """For Settings: the newest saved picture from anime, games and manga, and the latest question to Claude."""
+        found = {}
+        for source in ("anime", "game", "manga"):
+            with self.lock:
+                item = next((h for h in self.history if h.get("source", "game") == source and (CAPTURES / h["file"]).exists()), None)
+            found[source] = item and (source == "manga" and self._whole_page(item) or {"picture": self._small_picture(item["file"])})
+            sound = CAPTURES / item["audio"] if source == "anime" and item and item.get("audio") else None
+            if sound and sound.exists():
+                found[source].update({"audio": "data:audio/mpeg;base64," + base64.b64encode(sound.read_bytes()).decode("ascii"),
+                                      "lead": [seanime.LEAD_IN, seanime.LEAD_OUT]})
+        with self.lock:
+            line, history = next(reversed(self.chats.items()), ("", []))
+            line = line.removeprefix("book:")  # asked on the phone, about a bubble
+            about = [h for h in self.history if line and line in h["sentence"] and (CAPTURES / h["file"]).exists()]
+            newest = next((h for h in self.history if (CAPTURES / h["file"]).exists()), None)
+        asked = next((n for n in range(len(history) - 2, -1, -1) if history[n][0] == "Learner"), None)
+        about.sort(key=lambda h: h["sentence"] != line)  # the line itself before a longer one it's part of
+        behind = (about[:1] if asked is not None else []) + ([newest] if newest else [])
+        picture = next(filter(None, (self._small_picture(h["file"]) for h in behind)), None)
+        found["claude"] = {"picture": picture} if picture else None
+        if asked is not None:
+            found["claude"] = {"picture": picture, "line": line, "question": history[asked][1], "answer": history[asked + 1][1]}
+        return found
+
+    def _whole_page(self, item):
+        """The book page a manga line was read from and where its bubble is, if both are still there."""
+        with self.books.lock:
+            page = self.books.pages.get(item.get("bookPage")) or {}
+            bubble = next((b for b in books.live_bubbles(page) if b["id"] == item.get("lineId")), None)
+        if page.get("deleted") or not bubble:
+            return None
+        picture = self._small_picture(self.books.photo_path(page["id"]))
+        return picture and {"picture": picture, "box": bubble["box"][:4]}
+
+    def _small_picture(self, name):
+        """A small copy of a saved picture. Pictures of a console's own screen are small already. The last few are remembered."""
+        path = CAPTURES / name  # a book page's photo comes with its whole path
+        try:
+            name = (name, path.stat().st_mtime_ns)  # a page that was turned is a new picture
+        except OSError:
+            return None
+        if name not in self._small:
+            try:
+                data = path.read_bytes()
+                image = Image.open(io.BytesIO(data))
+                if max(image.size) > 640:
+                    image.thumbnail((SMALL_PICTURE, SMALL_PICTURE))
+                    buffer = io.BytesIO()
+                    image.convert("RGB").save(buffer, "JPEG", quality=85)
+                    data = buffer.getvalue()
+            except Exception:  # Pillow raises many kinds for a damaged picture
+                return None
+            self._small = {**dict(list(self._small.items())[-5:]), name: self._picture_url(data)}
+        return self._small[name]
+
+    def settings_card(self, note=None):
+        """The card beside the settings. With a note, the same card again, after its fields were changed."""
+        return self._random_card(note)
+
+    def phone_app(self):
+        """Settings > Manga Scanner: a QR code the phone scans to download the app from this PC over Wi-Fi."""
+        address = thor.wifi_address()
+        if not address:
+            return {"error": "This PC isn't on a home Wi-Fi network right now."}
+        if not os.path.exists(thor.PHONE_APK):
+            return {"error": "The phone app hasn't been built yet."}
+        if not self.thor.open():
+            return {"error": "Something else on this PC is using the phone app's port. Restart the PC and try again."}
+        import segno
+        link = f"http://{address}:{thor.DOOR_PORT}/phone/app.apk"
+        qr = segno.make(link, error="m").svg_inline(scale=5, border=2, dark="#0C0C0E", light="#FFFFFF")
+        return {"link": link, "qr": qr}
 
     def save_igdb_key(self, client_id, secret):
         """Stored only in user-data/settings.json, which git ignores."""
@@ -1584,6 +2074,28 @@ class Api:
     def _game_tag(self, name):
         return anki.GAME_TAG if name == "Koto Battle" else "game::" + re.sub(r"[^\w]+", "_", name).strip("_")
 
+    def _why_not_new(self, option):
+        """Why a word isn't one to learn: "grammar" or "name" (not worth counting), "card", "known" or "common"
+        (you know it), or None if it's new."""
+        word, surface = option["word"], option["surface"]
+        if option["grammar"]:
+            return "grammar"
+        if word in self.dictionary.names:
+            return "name"
+        if len(word) < 2 and not re.search(KANJI, word):
+            return "grammar"  # one kana on its own is nearly always grammar
+        if len(surface) <= 2 and not re.search(KANJI, surface) and re.search(KANJI, word):
+            return "grammar"  # a guess at kanji for one or two kana, often from a misread letter
+        if is_grammar_word(word, option) or (len(word) <= 2 and not re.search(KANJI, word)):
+            return "grammar"  # particles, set phrases and short kana like か, かな, では and んだ
+        if option["deck"]:
+            return "card"
+        if option["known"]:
+            return "known"
+        if self.dictionary._frequency(word) >= VERY_COMMON:
+            return "common"  # words like この and する that you already know
+        return None
+
     def _learn_next(self, items, limit=10):
         """Words met most often in saved lines that have no card yet and aren't marked as known."""
         counts, seen = {}, {}
@@ -1601,75 +2113,53 @@ class Api:
             for entry, surface in self._line_words[item["file"]]:
                 option = self._option(entry, surface)
                 word = option["word"]
-                if option["deck"] or option["known"] or option["grammar"] or word in self.dictionary.names:
+                if self._why_not_new(option):
                     continue
-                if len(word) < 2 and not re.search(r"[一-鿿]", word):
-                    continue  # one kana on its own is nearly always grammar
-                if len(surface) <= 2 and not re.search(KANJI, surface) and re.search(KANJI, word):
-                    continue  # a guess at kanji for one or two kana, often from a misread letter
-                if is_grammar_word(word, option) or (len(word) <= 2 and not re.search(KANJI, word)):
-                    continue  # particles, set phrases and short kana like か, かな, では and んだ
-                if self.dictionary._frequency(word) >= VERY_COMMON:
-                    continue  # words like この and する that you already know
                 counts[word] = counts.get(word, 0) + 1
                 seen.setdefault(word, {"file": item["file"], "option": option, "word": word, "reading": option["reading"] if option["reading"] != word else "",
                                        "meaning": "; ".join(option["senses"][0]["gloss"][:2]) if option["senses"] else ""})
         ranked = sorted(counts, key=lambda w: -counts[w])[:limit]
         return [{**seen[w], "count": counts[w]} for w in ranked]
 
-    def today(self, most=6, days=30):
-        """The most recent sessions, newest first, even if none were today: one per show episode or game per day,
-        with their lines and the cards made from them."""
+    def today(self):
+        """What's beside the saved lines: how Anki is doing, and the words worth learning next."""
         with self.lock:
-            all_items = list(self.history)
-        since = time.time() - days * 86400
-        items = [dict(item) for item in all_items if item.get("time", 0) >= since]
-        added = self._notes(f'note:"{anki.NOTE_TYPE}" added:{days}')
-        sessions = {}
-        for item in items:
-            day = time.strftime("%Y-%m-%d", time.localtime(item["time"]))
-            if item.get("source") == "manga":
-                key = ("manga:" + str(item.get("show")), item.get("chapter"), day)
-                title, sub, kind = item.get("show") or "Manga", f"Chapter {item['chapter']}" if item.get("chapter") else "", "manga"
-            elif item.get("source") == "discord":
-                key = ("discord:" + str(item.get("channel")), None, day)
-                title, sub, kind = "Discord", f"#{item['channel']}" if item.get("channel") else "", "discord"
-            elif item.get("source") == "anime":
-                key = (self._show_key(item), item.get("episode"), day)
-                title, sub, kind = item.get("show") or "Anime", f"Episode {item['episode']}" if item.get("episode") else "", "anime"
-            else:
-                key = ("game:" + self._game_name(item), None, day)
-                title, sub, kind = self._game_name(item), "New 2DS XL", "game"
-            session = sessions.setdefault(key, {"title": title, "sub": sub, "kind": kind, "lines": [], "first": item["time"], "last": 0, "words": []})
-            session["lines"].append(item)
-            session["first"] = min(session["first"], item["time"])
-            session["last"] = max(session["last"], item["time"])
-        for (show_key, _, _), session in sessions.items():
-            tag = show_key.split(":", 1)[1]
-            for note in added:
-                made = note["noteId"] / 1000  # a note's id is when it was made
-                if not session["first"] - 3600 <= made <= session["last"] + 3 * 3600 or                         time.strftime("%Y-%m-%d", time.localtime(made)) != time.strftime("%Y-%m-%d", time.localtime(session["last"])):
-                    continue  # each card belongs to the session it was made in
-                tags = note["tags"]
-                if session["kind"] == "anime" and (f"anilist::{tag}" in tags or anki.show_tag(session["title"]) in tags):
-                    session["words"].append(self._note_word(note)["word"])
-                elif session["kind"] == "game" and self._game_tag(session["title"]) in tags:
-                    session["words"].append(self._note_word(note)["word"])
-                elif session["kind"] == "manga" and anki.manga_tag(session["title"]) in tags:
-                    session["words"].append(self._note_word(note)["word"])
-                elif session["kind"] == "discord" and "yomicord" in tags:
-                    session["words"].append(self._note_word(note)["word"])
-        today, yesterday = time.strftime("%Y-%m-%d"), time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400))
-        out = []
-        for session in sorted(sessions.values(), key=lambda s: -s["last"])[:most]:
-            lines = session["lines"]
-            day = time.strftime("%Y-%m-%d", time.localtime(session["last"]))
-            day_label = "Today" if day == today else "Yesterday" if day == yesterday else time.strftime("%A %d %B", time.localtime(session["last"])).replace(" 0", " ")
-            out.append({"title": session["title"], "sub": f"{session['sub']} · {len(lines)} line{'s' if len(lines) != 1 else ''}".strip(" ·"),
-                        "kind": session["kind"], "day": day_label, "when": time.strftime("%H:%M", time.localtime(session["last"])),
-                        "clips": [{"picture": self._capture_url(i, prefer_gif=True), "sentence": i["sentence"], "file": i["file"]} for i in lines[:3]],
-                        "words": session["words"][:12]})
-        return {"sessions": out, "stats": self.deck_stats(), "learnNext": self._learn_next(all_items)}
+            items = list(self.history)
+        return {"stats": self.deck_stats(), "learnNext": self._learn_next(items)}
+
+    # ----- The goal, set in Kotatsu -----
+
+    def goal(self):
+        """The manga whose words you're learning, as Kotatsu last sent it, and whether Kotatsu is open to add to it."""
+        when, goal = self._goal
+        return {"heard": when > 0, "open": time.time() - when < GOAL_STALE, "goal": {k: v for k, v in goal.items() if k != "add"} if goal else None}
+
+    def _keep_goal(self, goal):
+        """Kotatsu sends it every 20 seconds. Only its own address on this PC is ever asked to add the words."""
+        if goal is not None and (not isinstance(goal, dict) or not re.fullmatch(r"http://127\.0\.0\.1:\d{1,5}/api/goal/add", str(goal.get("add")))
+                                 or not isinstance(goal.get("next"), list) or not isinstance(goal.get("added"), list)):
+            return {"error": "That isn't a goal."}
+        if goal and not str(goal.get("cover") or "").startswith("https://"):
+            goal["cover"] = None
+        self._goal = (time.time(), goal)
+        return {"ok": True}
+
+    def goal_press(self, what):
+        """Adds today's words of the goal to Anki, or takes them back. Kotatsu does it, the same as with its own button."""
+        goal = self._goal[1]
+        if what not in ("add", "undo") or not goal:
+            return {"error": "There's no goal set in Kotatsu."}
+        import urllib.request
+        address = goal["add"][:-3] + what
+        try:
+            request = urllib.request.Request(address, data=b"{}", headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(request, timeout=300) as response:
+                answer = json.loads(response.read())
+        except (OSError, ValueError):
+            return {"error": "Kotatsu didn't answer. Open it and try again."}
+        if answer.get("goal"):
+            self._goal = (time.time(), {**goal, **answer["goal"]})
+        return {"error": answer["error"]} if answer.get("error") else {"ok": True}
 
     def library_items(self):
         """The shelf: every show and game mined from, plus Discord and dictionary lookups."""
@@ -1866,25 +2356,29 @@ class Api:
         answers = [r["ease"] for card in reviews.values() for r in card if r["id"] >= since and r.get("type") == 1]
         return round(sum(ease > 1 for ease in answers) / len(answers) * 100) if answers else None
 
-    def _random_card(self):
-        """A different card with a picture or GIF each time the Anki tab opens."""
+    def _random_card(self, note_id=None):
+        """A different card with a picture or GIF each time the Anki tab opens, or the one asked for."""
         try:
-            ids = anki.ask("findNotes", query=f'note:"{anki.NOTE_TYPE}" "{anki.FIELDS["image"]}:*<img*"')
+            ids = [note_id] if note_id else anki.ask("findNotes", query=f'note:"{anki.NOTE_TYPE}" "{anki.FIELDS["image"]}:*<img*"')
+            note = anki.ask("notesInfo", notes=[random.choice(ids)])[0] if ids else None
         except (OSError, RuntimeError):
             return None
-        if not ids:
+        if not note:
             return None
-        note = anki.ask("notesInfo", notes=[random.choice(ids)])[0]  # Anki answered findNotes, so it's open
         word = self._note_word(note)
         name = re.search(r'src="([^"]+)"', note["fields"].get(anki.FIELDS["image"], {}).get("value", ""))
-        try:
-            data = base64.b64decode(anki.ask("retrieveMediaFile", filename=name[1])) if name else None
+        sound = re.search(r"\[sound:([^\]]+)\]", note["fields"].get(anki.FIELDS["audio"], {}).get("value", ""))
+        try:  # a file that's missing comes back as false
+            data = base64.b64decode(anki.ask("retrieveMediaFile", filename=name[1]) or "") if name else None
+            audio = anki.ask("retrieveMediaFile", filename=sound[1]) if sound else None
         except (OSError, RuntimeError, ValueError):
-            data = None
+            data = audio = None
+        translation = html.unescape(re.sub(r"<[^>]+>", "", note["fields"].get(anki.FIELDS["translation"], {}).get("value", "")))
         sentence = note["fields"].get(anki.FIELDS["sentence"], {}).get("value", "")
         source = next((t[7:].replace("_", " ") for t in note["tags"] if t.startswith("anime::")), None) or \
             ("Koto Battle" if anki.GAME_TAG in note["tags"] else next((t[6:].replace("_", " ") for t in note["tags"] if t.startswith("game::")), ""))
-        return {**word, "picture": self._picture_url(data), "sentence": sentence, "source": source}
+        return {**word, "picture": self._picture_url(data), "sentence": sentence, "source": source, "translation": translation,
+                "audio": f"data:audio/mpeg;base64,{audio}" if audio else None}
 
     def _episode_example(self, word, reading):
         """Searches the subtitles of watched episodes, and the other episodes in their folders, for a line with this word.
@@ -2123,25 +2617,29 @@ class Api:
         picture = picture_path.read_bytes()
         choice = self.settings.get("cardAudio", "line")
         line_audio = None
-        if item.get("source") == "anime" and item.get("audio") and choice in ("line", "both") and (CAPTURES / item["audio"]).exists():
+        # Anime lines and lines from the Thor have the line's own sound; both follow the card audio choice.
+        if item.get("audio") and choice in ("line", "both") and (CAPTURES / item["audio"]).exists():
             line_audio = (CAPTURES / item["audio"]).read_bytes()
-        with_word = not grammar and (item.get("source") != "anime" or choice in ("word", "both"))
+        with_word = not grammar and (not item.get("audio") or choice in ("word", "both"))
         audio = self._audio_for(option) if with_word else None
         sentence = item["sentence"]
         translation = item.get("english") or self._translation_of(sentence) or ""
         note = anki.build_note(deck, option["word"], option["reading"], option["senses"], sentence, option.get("surface", ""),
                                picture, audio, translation, line_audio, self._tags_for(item))
+        return self._put_in_anki(note, option["word"], deck)
+
+    def _put_in_anki(self, note, word, deck):
         try:
             note_id = anki.ask("addNote", note=note)
         except OSError:
             return {"error": "Can't reach Anki. Please open it and try again."}
         except RuntimeError as problem:
-            return {"error": f"{option['word']} is already in {deck}." if "duplicate" in str(problem) else str(problem)}
+            return {"error": f"{word} is already in {deck}." if "duplicate" in str(problem) else str(problem)}
         with self.lock:
             self.deck.refresh()
             self.deck_refreshed = time.time()
             self._stats = None
-        return {"note": note_id, "word": option["word"], "deck": deck}
+        return {"note": note_id, "word": word, "deck": deck}
 
     def add_grammar_from_capture(self, file, point):
         senses = [{"gloss": [point["meaning"]]}, {"gloss": [f"In this line: {point['explanation']}"]},
@@ -2194,15 +2692,556 @@ class Api:
             return self.grammar_for_capture(data.get("file"))
         return {"error": "Unknown request."}
 
+    # ----- The words of an episode, for Kotatsu -----
+
+    def words_request(self, path, data, gone=lambda: False):
+        """Kotatsu's requests about an episode's words."""
+        try:
+            if path == "/goal":
+                return self._keep_goal(data.get("goal"))
+            if path == "/words":
+                with self._counting:  # one at a time: together they'd both be slower
+                    return self._episode_words(data)
+            if path == "/manga-read":
+                return self._read_manga_page(data, gone)
+            if path == "/word-known":
+                word = data.get("word")
+                if not isinstance(word, str) or not word.strip() or not isinstance(data.get("known"), bool):
+                    return {"error": "No word came through."}
+                changed = self.set_known_words([word], data["known"])
+                return {"word": word, "known": data["known"], "changed": bool(changed)}
+            if path == "/word-card-undo":
+                return self._undo_episode_word(data.get("note"))
+            result = self._add_episode_word(data)
+            if "note" in result:
+                self._episode_cards.add(result["note"])
+            return result
+        except Exception as problem:  # a bad request must never take the listener down
+            error_log.note(f"Episode words {path}", problem)
+            return {"error": f"Couldn't finish that: {problem}", **({"code": "failed"} if path == "/manga-read" else {})}
+
+    def _keep_word_lists(self):
+        """Makes the first count quick. Without the lists, counts work the slower way."""
+        if self.dictionary._forms is None:
+            try:
+                self.dictionary._keep_lists()
+            except Exception as problem:
+                error_log.note("Word lists", problem)
+
+    def _let_reading_go_first(self):
+        """A count stops here while the app is reading a line, which holds the lock, so it isn't slowed down."""
+        with self.lock:
+            pass
+
+    def _episode_words(self, data):
+        """How many different words these lines have, how many you know, and the new ones, most used first."""
+        if not self.deck.connected and not self.deck.index:
+            return {"error": "Can't reach Anki. Please open it and try again."}  # every word would look new
+        lines = [line for line in data.get("lines") or [] if str(line.get("text") or "").strip()]
+        with self.lock:
+            yours = set(self.dictionary.names)
+        # The episode's own names are only for this count, and never saved.
+        names = yours | episode.names_in([line["text"] for line in lines], self.dictionary)
+        found, spelling = {}, {}  # a word is one word however it's spelled, and so are two entries spelled the same
+        for line, entry, surface in episode.words_in(lines, self.dictionary, names, self._let_reading_go_first):
+            entry = self._usual_entry(entry)  # the same words as the easy list, so one ticked there is known here
+            option = self._option(entry, surface)
+            why = "name" if option["word"] in names else self._why_not_new(option)
+            if why in ("grammar", "name"):
+                continue
+            word = found.setdefault(spelling.setdefault(entry["id"], option["word"]), {"option": option, "line": line, "count": 0, "known": False})
+            word["count"] += 1
+            word["known"] = word["known"] or why is not None
+        new = sorted((word for word in found.values() if not word["known"]), key=lambda word: -word["count"])
+        return {"total": len(found), "known": len(found) - len(new), "words": [
+            {"word": word["option"]["word"], "reading": word["option"]["reading"],
+             "meaning": "; ".join(word["option"]["senses"][0]["gloss"][:2]), "count": word["count"],
+             "surface": word["option"]["surface"], "text": subtitles.tidy(word["line"]["text"]).replace("\n", ""),
+             "start": word["line"].get("start"), "end": word["line"].get("end")} for word in new]}
+
+    def _add_episode_word(self, data):
+        """A card for a word from an episode's list: with the line's picture and sound if Kotatsu sent them,
+        otherwise the word and its sentence."""
+        word, reading = str(data.get("word") or ""), str(data.get("reading") or "")
+        surface, sentence = str(data.get("surface") or ""), str(data.get("text") or "").replace("\n", "")
+        options = [self._option(entry, surface) for entry in self.dictionary.lookup(word) if reading in entry["kana"]]
+        option = next((option for option in options if option["word"] == word), None)
+        if not option or not sentence:
+            return {"error": "No word came through."}
+        option["reading"] = reading
+        picture = base64.b64decode(str(data.get("picture") or "").split(",")[-1])
+        if picture:
+            try:
+                Image.open(io.BytesIO(picture)).verify()
+            except Exception:
+                return {"error": "The line's picture didn't come through."}
+        sound = base64.b64decode(str(data.get("audio") or "").split(",")[-1])
+        manga = data.get("source") == "manga"
+        # The same choice as other anime cards: the line, the word, or both. A manga card always has the word,
+        # and so does one added from a show's page, where there is no line to hear.
+        choice = self.settings.get("cardAudio", "line")
+        line_audio = sound if sound and choice in ("line", "both") and not manga else None
+        audio = (self._audio_for(option) or self._spoken(reading)) if manga or not line_audio or choice in ("word", "both") else None
+        translation = str(data.get("english") or "") or self._translation_of(sentence) or ""
+        tags = self._tags_for({"source": "manga" if manga else "anime", "show": data.get("title"), "mediaId": data.get("mediaId")})
+        deck = self._deck()
+        return self._put_in_anki(anki.build_note(deck, word, reading, option["senses"], sentence, surface, picture, audio,
+                                                 translation, line_audio, tags), word, deck)
+
+    def _undo_episode_word(self, note):
+        """Takes back a card /word-card made. Any other note is refused, so nothing else in Anki can be deleted this way."""
+        with self.lock:  # taken off the list first, so of several undos at once only one does it
+            if type(note) is not int or note not in self._episode_cards:
+                return {"error": "That card wasn't just added from an episode."}
+            self._episode_cards.discard(note)
+        result = self.delete_note(note) if anki.is_open(remember=0) else {"error": "Can't reach Anki. Please open it and try again."}
+        if "error" in result:
+            self._episode_cards.add(note)
+            return result
+        return {"note": note, "removed": True}
+
+    def _read_manga_page(self, data, gone):
+        """The speech on one page of a chapter: each bubble's text and where it is, in reading order. Kotatsu hangs up when
+        a game or video goes full screen, so that's looked for before every bubble."""
+        def carry_on():
+            if gone():
+                raise manga_page.CantRead("stopped", "Stopped.")
+            if time.monotonic() > end:
+                raise manga_page.CantRead("slow", "That page took too long to read.")
+
+        def ask(picture):
+            carry_on()
+            return self.manga_reader._read_sure(picture)
+
+        try:
+            page, end = manga_page.open_page(data.get("picture")), float("inf")
+            while not self._page_turn.acquire(timeout=0.2):  # one page at a time
+                carry_on()
+            try:
+                carry_on()  # before the reader's first load, which can't be stopped
+                try:
+                    self.manga_reader._wait(READER_SECONDS, download=False)
+                except RuntimeError as problem:
+                    if self.manga_reader.state == "loading":
+                        raise manga_page.CantRead("loading", str(problem)) from None
+                    raise manga_page.CantRead("reader", "The manga reader isn't ready on this PC. Read a bubble in Anki Card Miner once, then try again.") from None
+                end = time.monotonic() + PAGE_SECONDS
+                carry_on()
+                bubbles = manga_page.read_page(page, ask, carry_on)
+                carry_on()
+                return {"bubbles": bubbles}
+            finally:
+                self._page_turn.release()
+        except manga_page.CantRead as problem:
+            return {"error": str(problem), "code": problem.code}
+
+    # ----- AYN Thor -----
+
+    def set_console_kind(self, kind):
+        """Which console Save line reads: the New 2DS XL (through NTR) or the AYN Thor (through its own app)."""
+        kind = "thor" if kind == "thor" else "2ds"
+        with self.lock:
+            self.settings["consoleKind"] = kind
+            write_json(SETTINGS_FILE, self.settings)
+        self.stream = self.thor_stream if kind == "thor" else self.ntr_stream
+        self.live.stream = self.stream
+        if kind == "thor":
+            self.ntr_stream.stop()  # frees NTR's video port for other programs
+        self.last_start = 0
+        threading.Thread(target=self.check_connection, daemon=True).start()
+        return {"consoleKind": kind}
+
+    def _read_thor(self):
+        """Save line on the PC: the Thor app reads its top screen and sends the line here."""
+        if not self.thor.there():
+            return {"error": "Can't find the Thor. Open Anki Card Miner on it, on the same Wi-Fi as this PC."}
+        try:
+            data = self.thor.ask("/read", timeout=10)
+        except (OSError, ValueError) as problem:
+            error_log.note("Thor read", problem)
+            return {"error": "The Thor didn't answer. Try again in a moment."}
+        saved = self._save_thor_line(data)
+        if "error" not in saved:
+            return self.open_capture(saved["file"])
+        picture = self._thor_picture(data)
+        if picture is None:
+            return saved
+        # Nothing Japanese was read, but keep the picture so the text can be typed in.
+        with self.lock:
+            self.current = {"picture": picture, "tiles": [], "lines": [], "image": None, "file": None}
+            self.last_words, self.pending = [], []
+        return {"speaker": None, "sentence": "", "unsure": [], "plain": "", "words": [], "segments": [],
+                "picture": data_url(picture), "canArea": False, "notice": "No Japanese found on the Thor's screen. Type it below."}
+
+    def _thor_picture(self, data):
+        """The Thor's top screen as a PNG, made smaller for cards. None if it didn't come through."""
+        try:
+            image = Image.open(io.BytesIO(base64.b64decode(str(data.get("picture") or "").split(",")[-1]))).convert("RGB")
+        except Exception as problem:
+            error_log.note("Thor picture", problem)
+            return None
+        image.thumbnail((seanime.PICTURE_WIDTH, seanime.PICTURE_WIDTH))
+        out = io.BytesIO()
+        image.save(out, "PNG")
+        return out.getvalue()
+
+    def _save_thor_line(self, data):
+        text = thor_text(data.get("text"))
+        if not re.search(r"[぀-ヿ一-鿿]", text):
+            return {"error": "No Japanese was read on the Thor's top screen."}
+        line_id = str(data.get("lineId") or "")[:80]
+        with self.lock:
+            for item in self.history[:100]:
+                if line_id and item.get("lineId") == line_id:
+                    return {"file": item["file"], "sentence": item["sentence"], "again": True}
+        picture = self._thor_picture(data)
+        if picture is None:
+            return {"error": "The Thor's picture didn't come through."}
+        name = time.strftime("%Y%m%d_%H%M%S") + f"_{int(time.time() * 1000) % 1000:03}.png"
+        (CAPTURES / name).write_bytes(picture)
+        audio = self._thor_audio(data.get("audio"), name.rsplit(".", 1)[0] + ".mp3")
+        game = " ".join(str(data.get("game") or "").split())[:120] or self._game_name()
+        saved_at = float(data.get("savedAt") or time.time() * 1000) / 1000
+        speaker, sentence = thor_speaker(text)
+        item = {"file": name, "sentence": sentence, "plain": text, "speaker": speaker, "time": saved_at,
+                "box_starts": [0], "box_files": [name], "source": "game", "device": "thor", "game": game,
+                "audio": audio, "lineId": line_id or None}
+        with self.lock:
+            at = next((n for n, old in enumerate(self.history) if old.get("time", 0) <= saved_at), len(self.history))
+            self.history.insert(at, item)
+            write_json(HISTORY_FILE, self.history)
+        return {"file": name, "sentence": item["sentence"], "audio": bool(audio)}
+
+    def _thor_audio(self, wav, name):
+        """The game's sound around the line, recorded by the Thor, kept as MP3 like anime lines."""
+        if not wav:
+            return None
+        try:
+            data = base64.b64decode(str(wav).split(",")[-1])
+        except ValueError:
+            return None
+        folder = Path(tempfile.mkdtemp())
+        try:
+            (folder / "line.wav").write_bytes(data)
+            done = subtitles.run(["ffmpeg", "-y", "-v", "error", "-i", str(folder / "line.wav"), "-ac", "1",
+                                  "-c:a", "libmp3lame", "-b:a", "96k", str(CAPTURES / name)], timeout=60)
+            return name if done.returncode == 0 and (CAPTURES / name).exists() else None
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def thor_request(self, path, data):
+        """What the Thor app asks for. Its lines show up in the Game tab's Lines, filed under the game."""
+        if path == "/thor/hello":
+            # The Thor makes cards itself (through AnkiDroid), with the same note type, decks and fields as here.
+            setup = {"noteType": anki.NOTE_TYPE, "deck": self._deck(), "grammarDeck": anki.GRAMMAR_DECK,
+                     "fields": dict(anki.FIELDS), "cardAudio": self.settings.get("cardAudio", "line")}
+            return {"app": "ankicardminer", "game": self._game_name(), "deck": self._deck(), "pc": socket.gethostname(),
+                    "setup": setup, "names": sorted(self.dictionary.names), "books": self.books.version(),
+                    "appVersion": thor.phone_apk_version()}  # newer than the phone's or Thor's: it updates itself
+        if path.startswith("/book/"):
+            return self.book_request(path, data)
+        if path == "/thor/game":
+            return self.set_game(data.get("name"))
+        if path == "/thor/lookup":
+            text = thor_text(data.get("text"))
+            return {"rows": self._rows_for_text(text) if text else [], "deck": self._deck()}
+        if path == "/thor/translation":
+            text = str(data.get("text") or "").replace("\n", "").strip()
+            return {"translation": self._translation_of(text) if text else None}
+        if path == "/thor/line":
+            result = self._save_thor_line(data)
+            if "error" not in result and not result.get("again") and self._window:
+                try:
+                    self._window.evaluate_js(f"window.thorSaved && window.thorSaved({json.dumps(result)})")
+                except Exception:
+                    pass
+            return result
+        if path == "/thor/add":
+            if data.get("point"):
+                return self.add_grammar_from_capture(data.get("file"), data["point"])
+            return self.add_from_capture(data.get("file"), data.get("option") or {})
+        if path == "/thor/ask":
+            return self._ask_about_bubble(data)
+        if path == "/thor/fixline":
+            return self._fix_line(data)
+        if path == "/thor/grammar":
+            if data.get("sentence"):  # a line kept on the Thor: Claude's points, which the Thor checks against AnkiDroid
+                sentence = str(data["sentence"])[:500]
+                if sentence not in self.grammar:
+                    try:
+                        points = self._ask_grammar(sentence)
+                    except ai.AiError as problem:
+                        return {"error": str(problem)}
+                    with self.lock:
+                        self.grammar[sentence] = points
+                        write_json(GRAMMAR_FILE, self.grammar)
+                return {"found": self.grammar[sentence]}
+            return self.grammar_for_capture(data.get("file"))
+        if path == "/thor/undo":
+            return {"undone": self.delete_note(data.get("note"))}
+        return None
+
+    # ----- Book pages: photos of a physical manga -----
+
+    def _books_changed(self):
+        if self._window:
+            try:
+                self._window.evaluate_js("window.booksChanged && window.booksChanged()")
+            except Exception:
+                pass
+
+    def book_shelf(self):
+        """Every book with its pages (small pictures), and how many pages are still to mine."""
+        shelf = self.books.shelf()
+        for book in shelf:
+            for page in book["pages"]:
+                thumb = self.books.thumb(page["id"])
+                page["thumb"] = "data:image/jpeg;base64," + base64.b64encode(thumb).decode("ascii") if thumb else None
+                page["read"] = len(books.live_bubbles(page))
+                page.pop("bubbles", None)
+                page.pop("spots", None)
+        self._fill_covers()
+        return {"books": shelf, "toMine": self.books.to_mine(), "reader": self.manga_reader.state}
+
+    def book_cards(self):
+        """How many Anki cards each book has given (its manga:: tag), for the shelf. Asked after the shelf shows."""
+        counts = {}
+        for book in self.books.shelf():
+            try:
+                counts[book["id"]] = len(anki.ask("findNotes", query=f'"tag:{anki.manga_tag(book["title"])}"') or [])
+            except Exception:
+                return {}
+        return counts
+
+    def _fill_covers(self):
+        """Looks up cover art for books that have none yet, in the background (once at a time)."""
+        if getattr(self, "_covers_busy", False) or not self.books.books_without_cover():
+            return
+        self._covers_busy = True
+
+        def work():
+            changed = False
+            try:
+                for book in self.books.books_without_cover():
+                    cover = books.find_cover(book["title"])
+                    if cover is None:
+                        break  # AniList can't be reached: tried again the next time the shelf shows
+                    changed = bool(self.books.set_cover(book["id"], cover)) or changed
+            finally:
+                self._covers_busy = False
+            if changed:
+                self._books_changed()
+
+        threading.Thread(target=work, name="book covers", daemon=True).start()
+
+    def book_new(self, title):
+        book = self.books.add_book(title)
+        self._fill_covers()
+        return book or {"error": "Type the book's name."}
+
+    def book_rename(self, book_id, title):
+        book = self.books.rename_book(book_id, title)
+        self._fill_covers()
+        return book or {"error": "Type the book's name."}
+
+    def book_delete(self, book_id):
+        return {"deleted": self.books.delete_book(book_id)}
+
+    def book_add_photos(self, book_id):
+        """Opens a file picker for photos of pages, and adds each one to the book in the order chosen."""
+        if not self._window:
+            return {"error": "No window."}
+        chosen = self._window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True,
+                                                 file_types=("Photos (*.jpg;*.jpeg;*.png;*.webp)", "All files (*.*)"))
+        return self._add_photo_files(book_id, chosen or [])
+
+    def _add_photo_files(self, book_id, paths):
+        added, refused = [], 0
+        for path in sorted(paths):
+            try:
+                page = self.books.add_photo(book_id, Path(path).read_bytes(), taken=os.path.getmtime(path) * 1000)
+            except Exception:
+                page = None
+            if page:
+                added.append(page["id"])
+            else:
+                refused += 1
+        if added:
+            self.manga_reader.start()
+        return {"added": added, "refused": refused}
+
+    def book_page(self, page_id):
+        with self.books.lock:
+            page = dict(self.books.pages.get(page_id) or {})
+        path = self.books.photo_path(page_id)
+        if not page or page.get("deleted"):
+            return {"error": "That page is gone."}
+        if not path.exists():
+            return {"error": "This page's photo hasn't arrived from the phone yet."}
+        book = self.books.books.get(page["book"]) or {}
+        self.manga_reader.start()
+        page["bubbles"] = books.live_bubbles(page)
+        return {**page, "title": book.get("title", ""), "photo": "data:image/jpeg;base64," + base64.b64encode(path.read_bytes()).decode("ascii"),
+                "reader": self.manga_reader.state}
+
+    def book_set_page(self, page_id, number=None, done=None):
+        page = self.books.set_page(page_id, number, done)
+        return page or {"error": "That page is gone."}
+
+    def book_turn_page(self, page_id):
+        """Turns a sideways photo a quarter turn clockwise (the phone follows when it next syncs)."""
+        page = self.books.turn_page(page_id, 90)
+        if not page:
+            return {"error": "That page is gone."}
+        self._books_changed()
+        return self.book_page(page_id)
+
+    def book_delete_page(self, page_id):
+        return {"deleted": self.books.delete_page(page_id)}
+
+    def book_read(self, page_id, left, top, right=None, bottom=None):
+        """A tap on a bubble (left, top), or a box dragged around one: reads it and saves it as a manga line."""
+        image = self.books.photo(page_id)
+        with self.books.lock:
+            page = dict(self.books.pages.get(page_id) or {})
+        if image is None or not page:
+            return {"error": "That page is gone."}
+        if right is None:
+            # Tapping a bubble that was read before opens that line again.
+            for bubble in books.live_bubbles(page):
+                l, t, r, b = bubble["box"]
+                if l <= left <= r and t <= top <= b:
+                    return self._open_bubble(page, bubble, image)
+            box = books.find_bubble(image, left, top)
+            if box is None:
+                return {"error": "No speech bubble there. Drag a box around it instead."}
+        else:
+            box = [min(left, right), min(top, bottom), max(left, right), max(top, bottom)]
+            if (box[2] - box[0]) * image.width < 12 or (box[3] - box[1]) * image.height < 12:
+                return {"error": "Drag a bigger box around the bubble."}
+        try:
+            text = self.manga_reader.read(books.crop(image, box, pad=0.04))
+        except RuntimeError as problem:
+            return {"error": str(problem)}
+        if not re.search(r"[぀-ヿ一-鿿]", text):
+            return {"error": "No Japanese found there. Drag a box around just the bubble."}
+        bubble = self.books.add_bubble(page_id, box, text)
+        return self._open_bubble(page, bubble, image)
+
+    def _open_bubble(self, page, bubble, image):
+        book = self.books.books.get(page["book"]) or {}
+        saved = self._save_book_line({"lineId": bubble["id"], "page": page["id"], "text": bubble["text"], "title": book.get("title", ""),
+                                      "number": page.get("number"), "picture": books.card_picture(image, bubble["box"]),
+                                      "savedAt": bubble.get("at")})
+        if "error" in saved:
+            return saved
+        self.open_page = page["id"]
+        result = self.open_capture(saved["file"])
+        return {**result, "file": saved["file"], "bubble": bubble, "bookPage": page["id"]}
+
+    def book_back(self):
+        return {"page": self.open_page}
+
+    def _book_cover(self, book_id):
+        """The book's first page, kept once as its Library cover."""
+        name = f"manga_cover_book_{re.sub(r'[^0-9A-Za-z]+', '_', book_id)}.jpg"
+        if not (CAPTURES / name).exists():
+            shelf = next((b for b in self.books.shelf() if b["id"] == book_id), None)
+            thumb = self.books.thumb(shelf["pages"][0]["id"]) if shelf and shelf["pages"] else None
+            if not thumb:
+                return None
+            (CAPTURES / name).write_bytes(thumb)
+        return name
+
+    def _save_book_line(self, data):
+        """A bubble read from a book page, here or on the phone. It becomes a manga line, filed under the book."""
+        text = "\n".join(line.strip() for line in str(data.get("text") or "").strip().splitlines() if line.strip())
+        if not re.search(r"[぀-ヿ一-鿿]", text):
+            return {"error": "No Japanese was found in that bubble."}
+        line_id = str(data.get("lineId") or "")[:80]
+        with self.lock:
+            item = next((h for h in self.history if line_id and h.get("lineId") == line_id), None)
+            if item:
+                if data.get("fixed") and item.get("plain") != text:  # the text was fixed on the phone
+                    item.update({"sentence": text.replace("\n", ""), "plain": text})
+                    write_json(HISTORY_FILE, self.history)
+                return {"file": item["file"], "sentence": item["sentence"], "again": True}
+        picture = data.get("picture")
+        if isinstance(picture, str):
+            try:
+                picture = base64.b64decode(picture.split(",")[-1])
+                Image.open(io.BytesIO(picture)).verify()
+            except Exception:
+                return {"error": "The bubble's picture didn't come through."}
+        if not picture:
+            return {"error": "The bubble's picture didn't come through."}
+        name = time.strftime("%Y%m%d_%H%M%S") + f"_{int(time.time() * 1000) % 1000:03}.png"
+        (CAPTURES / name).write_bytes(picture)
+        with self.books.lock:
+            page = dict(self.books.pages.get(str(data.get("page") or "")) or {})
+        cover = self._book_cover(page["book"]) if page.get("book") else None
+        saved_at = float(data.get("savedAt") or time.time() * 1000) / 1000
+        item = {"file": name, "sentence": text.replace("\n", ""), "plain": text, "speaker": None, "time": saved_at,
+                "box_starts": [0], "box_files": [name], "source": "manga", "device": "book",
+                "show": str(data.get("title") or "")[:120], "chapter": None, "page": data.get("number"),
+                "bookPage": page.get("id"), "lineId": line_id or None, "cover": cover}
+        with self.lock:
+            at = next((n for n, old in enumerate(self.history) if old.get("time", 0) <= saved_at), len(self.history))
+            self.history.insert(at, item)
+            write_json(HISTORY_FILE, self.history)
+        return {"file": name, "sentence": item["sentence"]}
+
+    def book_request(self, path, data):
+        """The phone app's book pages: swapping changes, photos, and bubbles read there."""
+        if path == "/book/sync":
+            if self.books.merge(data.get("books"), data.get("pages")):
+                self._books_changed()
+            mine_books, mine_pages = self.books.records()
+            return {"books": mine_books, "pages": mine_pages, "version": self.books.version(), "need": self.books.missing_photos()}
+        if path == "/book/photo":
+            try:
+                done = self.books.take_photo(str(data.get("id")), base64.b64decode(str(data.get("photo") or "")))
+            except Exception as problem:
+                error_log.note("Phone photo", problem)
+                done = False
+            if done:
+                self.manga_reader.start()
+                self._books_changed()
+            return {"taken": done}
+        if path == "/book/get-photo":
+            photo = self.books.photo_base64(str(data.get("id")))
+            return {"photo": photo} if photo else {"error": "No photo here."}
+        if path == "/book/line":
+            result = self._save_book_line(data)
+            if "error" not in result and not result.get("again"):
+                self._books_changed()
+                if self._window:
+                    try:
+                        self._window.evaluate_js(f"window.mangaSaved && window.mangaSaved({json.dumps(result)})")
+                    except Exception:
+                        pass
+            return result
+        if path == "/book/read":
+            # The phone asks for manga-ocr while the PC is on; it reads with its own reader otherwise.
+            try:
+                image = Image.open(io.BytesIO(base64.b64decode(str(data.get("picture") or "").split(",")[-1]))).convert("RGB")
+            except Exception:
+                return {"error": "The bubble's picture didn't come through."}
+            try:
+                return {"text": self.manga_reader.read(image, wait=20)}
+            except RuntimeError as problem:
+                return {"error": str(problem)}
+        return None
+
     # ----- History -----
 
     def get_history(self, query="", source="game"):
-        """The newest captures from the game or from anime, or those matching a search. All of them are searched."""
+        """The newest captures from one source or from "all", or those matching a search. All of them are searched."""
         with self.lock:
             query = "".join(query.split())
             items = []
             for item in self.history:
-                if item.get("source", "game") != source:
+                if source not in ("all", item.get("source") or "game"):
                     continue
                 if query and query not in item["sentence"] and query not in item.get("english", ""):
                     continue
@@ -2221,6 +3260,8 @@ class Api:
             self.history.remove(item)
             for file in {item["file"], *item.get("box_files", []), *filter(None, [item.get("audio"), item.get("gif")])}:
                 (CAPTURES / file).unlink(missing_ok=True)
+            if item.get("clip") and not any(other.get("clip") == item["clip"] for other in self.history):
+                (CLIPS / item["clip"]).unlink(missing_ok=True)
             write_json(HISTORY_FILE, self.history)
             # A chat goes with its capture, unless another capture has that same text.
             orphaned = [sentence for sentence in self.chats if sentence in item["sentence"]
@@ -2292,12 +3333,13 @@ class Api:
                 lines = [[letter for letter in item["sentence"]]]
                 if item.get("speaker"):
                     lines.insert(0, [letter for letter in item["speaker"]])
-            if item.get("source") in ("discord", "manga"):
+            if item.get("source") in ("discord", "manga") or item.get("device") == "thor":
+                # Exact text (or read on the Thor itself), so there are no letters to check against the picture.
                 lines = [[letter if letter.strip() else None for letter in line] for line in (item.get("plain") or item["sentence"]).split("\n")]
                 self.current = {"picture": picture, "file": name, "tiles": [], "lines": lines, "image": None, "box_starts": [0],
                                 "box_pictures": [picture], "box_files": [name], "source": item.get("source"), "server": item.get("server"),
                                 "channel": item.get("channel"), "author": item.get("author"),
-                                "show": item.get("show"), "chapter": item.get("chapter"), "page": item.get("page")}
+                                "show": item.get("show"), "chapter": item.get("chapter"), "page": item.get("page"), "bookPage": item.get("bookPage")}
                 self.pending = []
                 result = self._analyse(lines, [])
                 result["picture"] = data_url(picture)
@@ -2403,6 +3445,10 @@ def main():
         threading.Thread(target=api.open_anki, daemon=True).start()
         api.start_auto_connect()
         api.start_seanime()
+        # Once Set up AYN Thor.bat has run, a newer Thor app goes onto the Thor by itself over Wi-Fi.
+        import thor_link
+        threading.Thread(target=thor_link.keep_updated, name="thor updates", daemon=True).start()
+        window.events.loaded += api._keep_word_lists  # on a thread of its own, and only now, so the window opens as fast
         webview.start(set_window_icon, (APP_TITLE,))
 
 

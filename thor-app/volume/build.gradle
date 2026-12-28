@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The Thor's volume slider in Cocoon's look: a small separate app with no icon, so it can be updated or removed by itself.
+// It targets Android 5.1 on purpose, like mousetoggle: only apps that old may change AYN's own system settings.
+def keystoreFile = rootProject.file('keystore.properties')
+def keystore = new Properties()
+if (keystoreFile.exists()) keystoreFile.withInputStream { keystore.load(it) }
+
+android {
+    namespace 'app.ankicardminer.thor.volume'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'app.ankicardminer.thor.volume'
+        minSdk 33
+        //noinspection ExpiredTargetSdkVersion
+        targetSdk 22
+        versionCode 5
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        thor {
+            if (keystore['storeFile']) {
+                storeFile rootProject.file(keystore['storeFile'])
+                storePassword keystore['storePassword']
+                keyAlias keystore['keyAlias']
+                keyPassword keystore['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        debug { signingConfig signingConfigs.thor }
+        release { signingConfig signingConfigs.thor; minifyEnabled false }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint { disable 'ExpiredTargetSdkVersion' }
+}

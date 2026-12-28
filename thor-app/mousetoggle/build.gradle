@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application'
+}
+
+// A tiny separate app for the Thor's instant mouse toggle (MouseToggle). It targets Android 5.1 on purpose: Android
+// only lets apps that old write AYN's own system setting (global_gamepad_to_mouse_mode); the main app targets 13 and
+// is refused. Signed with the same key as the main app.
+def keystoreFile = rootProject.file('keystore.properties')
+def keystore = new Properties()
+if (keystoreFile.exists()) keystoreFile.withInputStream { keystore.load(it) }
+
+android {
+    namespace 'app.ankicardminer.thor.mouse'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'app.ankicardminer.thor.mouse'
+        minSdk 22
+        //noinspection ExpiredTargetSdkVersion
+        targetSdk 22
+        versionCode 2
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        thor {
+            if (keystore['storeFile']) {
+                storeFile rootProject.file(keystore['storeFile'])
+                storePassword keystore['storePassword']
+                keyAlias keystore['keyAlias']
+                keyPassword keystore['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        debug { signingConfig signingConfigs.thor }
+        release { signingConfig signingConfigs.thor; minifyEnabled false }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint { disable 'ExpiredTargetSdkVersion' }
+}

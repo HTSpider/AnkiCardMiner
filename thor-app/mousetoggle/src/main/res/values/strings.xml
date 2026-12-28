@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mouse_toggle_description">Press Select + Start together to switch the Virtual Mouse on or off at once. Select on its own is ignored outside games.</string>
+</resources>

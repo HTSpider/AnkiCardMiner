@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Thor Hub</title>
+<style>
+  :root {
+    --bg: #0b0c0f;
+    --side: #101217;
+    --raise: #16181e;
+    --raise-2: #1c1f26;
+    --line: rgba(255,255,255,.07);
+    --line-2: rgba(255,255,255,.11);
+    --text: #eef0f3;
+    --dim: #9298a3;
+    --faint: #5d626c;
+    --accent: #5b8cff;
+    --accent-2: #7aa2ff;
+    --accent-soft: rgba(91,140,255,.13);
+    --good: #3ecf8e;
+    --bad: #ff6b6b;
+    --ease: cubic-bezier(.2,.8,.2,1);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text); overflow: hidden; user-select: none;
+    font: 13.5px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+  }
+  svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.10); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-thumb:hover { background-color: rgba(255,255,255,.18); }
+  .off { display: none !important; }
+
+  /* ================= frame ================= */
+  .app { display: grid; grid-template-columns: 88px minmax(0, 1fr); height: 100vh; }
+  aside { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 22px 8px; min-width: 0; }
+  .charge { text-align: center; color: var(--dim); font-size: 13px; } .charge b { display: block; color: var(--text); font-size: 14px; font-variant-numeric: tabular-nums; } .charge b.low { color: var(--bad); }
+
+  nav { display: flex; flex-direction: column; gap: 10px; }
+  nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 66px; border-radius: 10px;
+    background: none; border: 0; color: var(--dim); font: 600 13px/1 inherit; font-family: inherit; cursor: pointer; transition: background-color .15s, color .15s; }
+  nav button:hover { background: rgba(255,255,255,.04); color: var(--text); }
+  nav button.here { background: var(--raise-2); color: var(--text); }
+  nav button.here svg { color: var(--accent-2); }
+  nav button:disabled { opacity: .35; pointer-events: none; }
+  .grow { flex: 1; }
+
+  main { position: relative; min-width: 0; overflow: hidden; }
+  .pane { position: absolute; inset: 0; overflow-y: auto; opacity: 0; pointer-events: none; transform: translateY(6px);
+    transition: opacity .22s ease, transform .3s var(--ease); }
+  .pane.here { opacity: 1; pointer-events: auto; transform: none; }
+  .pane-in { min-height: 100%; display: flex; flex-direction: column; }
+
+  /* ================= controls ================= */
+  button.btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;
+    font-weight: 500; font-size: 13px; line-height: 1; font-family: inherit; color: var(--text); cursor: pointer;
+    background: var(--raise-2); border: 1px solid var(--line-2); border-radius: 10px; padding: 0 17px; min-height: 42px;
+    transition: transform .12s var(--ease), background-color .15s, border-color .15s, opacity .15s;
+  }
+  button.btn:hover { background: #242832; }
+  button.btn:active, nav button:active, .screen-face:active { transform: scale(.97); transition-duration: 50ms; }
+  button.btn.primary { background: var(--accent); border-color: transparent; color: #0b0c0f; font-weight: 600; }
+  button.btn.primary:hover { background: var(--accent-2); }
+  button.btn.quiet { background: transparent; border-color: transparent; color: var(--dim); }
+  button.btn.quiet:hover { background: rgba(255,255,255,.05); color: var(--text); }
+  button.btn.icon { padding: 0 12px; min-width: 42px; }
+  button.btn.big { min-height: 50px; padding: 0 26px; font-size: 15px; border-radius: 12px; }
+  button:disabled { opacity: .35; pointer-events: none; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .segmented { display: inline-flex; padding: 3px; background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 11px; position: relative; }
+  .segmented button { position: relative; z-index: 1; border: 0; background: none; color: var(--dim); font-weight: 500; font-size: 12.5px; line-height: 1; font-family: inherit;
+    padding: 0 15px; height: 36px; border-radius: 8px; cursor: pointer; display: inline-flex; gap: 0; align-items: center; transition: color .2s; }
+  .segmented button.here { color: var(--text); }
+  .segmented .thumb { position: absolute; z-index: 0; top: 3px; bottom: 3px; border-radius: 8px; background: var(--raise-2);
+    box-shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 2px 8px rgba(0,0,0,.35); transition: left .32s var(--ease), width .32s var(--ease); }
+  .segmented svg { width: 15px; height: 15px; }
+
+  input[type=text], textarea {
+    font: inherit; color: var(--text); background: var(--raise); border: 1px solid var(--line-2); border-radius: 10px;
+    padding: 10px 12px; user-select: text; transition: border-color .15s, background-color .15s;
+  }
+  input[type=text]:focus, textarea:focus { outline: none; border-color: rgba(91,140,255,.6); background: #181b22; }
+  ::placeholder { color: var(--faint); }
+  .muted { color: var(--dim); }
+  .small { font-size: 12px; }
+  kbd { font-weight: 500; font-size: 11px; line-height: 1; font-family: inherit; color: inherit; opacity: .7; border: 1px solid currentColor; border-radius: 5px; padding: 2px 5px; }
+
+  /* ================= screens: one slim bar, then the Thor as big as fits ================= */
+  #pane-screens { overflow: hidden; }
+  .player { height: 100%; display: flex; flex-direction: column; container-type: inline-size; }
+  .playbar { flex: none; height: 68px; display: flex; align-items: center; gap: 14px; padding: 0 16px 0 22px; border-bottom: 1px solid var(--line); }
+  .playbar > * { flex-shrink: 0; } .playbar .btn.icon + .btn.icon { margin-left: -10px; }
+  .playbar .volume { display: flex; align-items: center; gap: 12px; color: var(--dim); }
+  .playbar .volume input { width: 150px; accent-color: var(--accent); cursor: pointer; }
+  .textbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 16px 10px 22px; border-bottom: 1px solid var(--line); } .textbar[hidden] { display: none; }
+  .textbar textarea { flex: 1; min-width: 0; resize: none; line-height: 1.45; } .textbar .btn { flex: none; }
+  #textBtn[aria-expanded=true] { color: var(--accent-2); background: var(--accent-soft); }
+  #delay { min-width: 52px; color: var(--dim); font-variant-numeric: tabular-nums; } #delay:empty { display: none; }
+  @container (max-width: 1000px) { .playbar { gap: 10px; padding: 0 8px 0 14px; } .playbar .words { display: none; } .playbar .volume input { width: 90px; } }
+  @container (max-width: 700px) { .playbar { gap: 6px; } .playbar .btn { padding-inline: 12px; } .playbar .btn.icon + .btn.icon { margin-left: -8px; } #delay { display: none; } .playbar .volume svg { display: none; } .playbar .segmented button { padding: 0 8px; } .playbar .volume input { width: 60px; } }
+  #recBtn.on { color: var(--bad); background: rgba(255,107,107,.1); }
+  #recBtn.on svg circle:last-child { animation: blink 1s steps(2) infinite; }
+  .rec-time { font-size: 12px; font-variant-numeric: tabular-nums; }
+  .rec-time:empty { display: none; }
+  @keyframes blink { 50% { opacity: .2; } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .thor { flex: 1; min-height: 0; min-width: 0; display: grid; place-items: center; overflow: hidden; background: #000; }
+  .screen-face { display: grid; place-items: center; width: 100%; border: 0; padding: 0; cursor: pointer; background: var(--raise); color: var(--text); font-family: inherit; transition: background-color .15s; }
+  .screen-face.top { aspect-ratio: 16 / 9; }
+  .screen-face.bottom { aspect-ratio: 1240 / 1080; width: 64%; margin: 0 auto; }
+  body:not(.only-top):not(.only-bottom) .screen-face.bottom { margin-top: 6px; } body:not(.only-top):not(.only-bottom) .screen-face.bottom .go { display: none; }
+  .screen-face:hover { background: #1a1d24; }
+  .screen-face .go { display: inline-flex; align-items: center; gap: 10px; height: 50px; padding: 0 28px 0 22px; border-radius: 12px; background: var(--accent); color: #0b0c0f; font-size: 15px; font-weight: 600; }
+  /* what's chosen (or playing) shapes the Thor */
+  body.only-top #faceBottom, body.only-bottom #faceTop { display: none; }
+  body.only-bottom .screen-face.bottom { width: 100%; }
+
+  .live-only { display: none !important; }
+  body.playing .live-only { display: inline-flex !important; }
+  body.playing .screen-face { cursor: default; background: #000; }
+  body.playing .screen-face .go { display: none; }
+  body.full .app { grid-template-columns: 0 minmax(0, 1fr); } body.full aside { display: none; } body.full main { grid-column: 2; }
+  body.playing .screen-face:active { transform: none; }
+  .screen-face.starting::after { content: ""; position: absolute; width: 26px; height: 26px; border-radius: 50%;
+    border: 2.5px solid rgba(255,255,255,.15); border-top-color: var(--accent-2); animation: spin .8s linear infinite; }
+
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+  /* ================= text ================= */
+
+  /* ================= files ================= */
+  #pane-files { overflow: hidden; } #pane-files .pane-in { height: 100%; min-height: 0; }
+  .files { flex: 1; display: flex; flex-direction: column; min-height: 0; }  /* only the list scrolls */
+  .files .tools { display: flex; align-items: center; gap: 10px; height: 68px; flex: none; padding: 0 22px 0 24px; border-bottom: 1px solid var(--line); }
+  .crumbs { display: flex; align-items: center; gap: 2px; flex: 1; min-width: 0; overflow: hidden; }
+  .crumbs button { background: none; border: 0; color: var(--dim); font: inherit; font-family: inherit; padding: 10px; border-radius: 8px; cursor: pointer; white-space: nowrap; font-size: 15px; }
+  .crumbs button:hover { background: rgba(255,255,255,.05); color: var(--text); }
+  .crumbs button:last-child { color: var(--text); font-weight: 600; }
+  .crumbs .sep { color: var(--faint); }
+  .entries { flex: 1; overflow-y: auto; padding: 10px 22px; }
+  .entry { display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 0 12px; border-radius: 9px; font-size: 15px; transition: background-color .12s; }
+  .entry .open { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -12px; border: 0; border-radius: 9px; background: none; cursor: pointer; }
+  .entry .open svg { color: var(--dim); } .entry .open:hover { background: rgba(255,255,255,.06); }
+  .entry:hover { background: rgba(255,255,255,.04); }
+  .entry.picked { background: var(--accent-soft); }
+  .entry svg { color: var(--faint); }
+  .entry.folder svg { color: #f2c45f; }
+  .entry .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .entry .tick { color: var(--accent-2); opacity: 0; transition: opacity .12s; }
+  .entry.picked .tick { opacity: 1; }
+  .files .foot { display: flex; align-items: center; gap: 10px; padding: 12px 22px 12px 34px; border-top: 1px solid var(--line); flex: none; }
+  .files .foot .btn { flex: none; } #pickedText { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .when-picked, .when-moving, .files.picking .when-none, .files.moving-files .when-none { display: none !important; }
+  .files.picking .when-picked, .files.moving-files .when-moving { display: inline-flex !important; }
+  .files.moving-files .entry:not(.folder) { opacity: .4; pointer-events: none; }
+  .files.moving-files .entry.taken { opacity: .4; pointer-events: none; }
+  #ask { margin: auto; width: min(460px, calc(100vw - 48px)); padding: 24px; border: 1px solid var(--line-2); border-radius: 16px; background: var(--raise); color: var(--text); }
+  #ask::backdrop { background: rgba(0,0,0,.6); }
+  #ask h2 { margin: 0 0 14px; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+  #askNames { max-height: 190px; overflow-y: auto; color: var(--dim); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+  #ask p { margin: 14px 0 22px; font-size: 14px; }
+  #ask .row { justify-content: flex-end; }
+  #askYes { background: var(--bad); color: #0b0c0f; }
+  .empty { height: 100%; min-height: 160px; display: grid; place-items: center; text-align: center; color: var(--faint); }
+  .empty svg { width: 34px; height: 34px; stroke-width: 1.3; margin-bottom: 8px; }
+
+
+  /* ================= connect ================= */
+  .welcome { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 100%; }
+  .welcome .hero { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 40px clamp(34px, 6vw, 110px); border-right: 1px solid var(--line); }
+  .welcome .hero img { width: 72px; height: 72px; border-radius: 16px; }
+  .welcome .hero h1 { margin: 26px 0 10px; font: 600 34px/1.15 "Segoe UI Variable Display", "Segoe UI", system-ui; letter-spacing: -0.02em; }
+  .welcome .hero p { color: var(--dim); margin: 0 0 28px; font-size: 16px; max-width: 42ch; }
+  .ways { display: flex; flex-direction: column; justify-content: center; padding: 34px clamp(28px, 4vw, 70px); }
+  .way { padding: 26px 0; } .way + .way { border-top: 1px solid var(--line); }
+  .way h3 { margin: 0 0 12px; font-size: 18px; font-weight: 600; }
+  .way ol { margin: 0 0 14px; padding-left: 20px; color: var(--dim); font-size: 15px; } .way ol li + li { margin-top: 6px; }
+  .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(1turn); } }
+
+  /* ================= toast & drop ================= */
+  #toast {
+    position: fixed; left: calc(50% + 44px); bottom: 22px; z-index: 9; max-width: min(640px, calc(100% - 130px));
+    display: flex; align-items: center; gap: 10px; padding: 11px 16px; border-radius: 13px;
+    background: rgba(30,33,40,.86); border: 1px solid rgba(255,255,255,.09);
+    backdrop-filter: blur(22px) saturate(160%); box-shadow: 0 18px 40px -12px rgba(0,0,0,.75);
+    transform: translate(-50%, 160%); opacity: 0; transition: transform .42s var(--ease), opacity .3s ease;
+  }
+  #toast.show { transform: translate(-50%, 0); opacity: 1; }
+  body.moving #toast { bottom: 140px; }
+  body.moving .pane { padding-bottom: 130px; }
+  /* The Thor's picture lies over the page, so while it plays messages show in the bar above it */
+  body.playing.on-screens #toast { top: 12px; bottom: auto; transform: translate(-50%, -200%); } body.playing.on-screens #toast.show { transform: translate(-50%, 0); }
+  .pane { transition: opacity .22s ease, transform .3s var(--ease), padding-bottom .35s var(--ease); }
+  #toast .mark { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+  #toast.good .mark { background: var(--good); } #toast.bad .mark { background: var(--bad); }
+  #toast.busy .mark { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  #drop { position: fixed; inset: 12px 12px 12px 100px; z-index: 8; border-radius: 18px; border: 2px dashed var(--accent);
+    background: rgba(91,140,255,.09); backdrop-filter: blur(6px); display: grid; place-items: center;
+    font: 600 18px/1.2 "Segoe UI Variable Display", system-ui; color: #d3e0ff; opacity: 0; pointer-events: none; transition: opacity .15s; }
+  #drop.show { opacity: 1; }
+
+  /* ================= transfer progress ================= */
+  #xfer {
+    position: fixed; left: calc(50% + 44px); bottom: 22px; z-index: 9; width: min(560px, calc(100% - 130px));
+    padding: 14px 16px 13px; border-radius: 16px;
+    background: rgba(28,31,38,.9); border: 1px solid rgba(255,255,255,.09);
+    backdrop-filter: blur(22px) saturate(160%); box-shadow: 0 22px 50px -16px rgba(0,0,0,.8);
+    transform: translate(-50%, 150%); opacity: 0; transition: transform .45s var(--ease), opacity .3s ease;
+  }
+  #xfer.show { transform: translate(-50%, 0); opacity: 1; }
+  #xfer .line1 { display: flex; align-items: center; gap: 12px; }
+  #xfer .badge { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none;
+    background: var(--accent-soft); color: var(--accent-2); }
+  #xfer .badge svg { width: 17px; height: 17px; stroke-width: 2; }
+  #xfer.pull .badge svg { transform: rotate(180deg); }
+  #xfer .who { flex: 1; min-width: 0; }
+  #xfer .file { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #xfer .where { color: var(--dim); font-size: 12px; }
+  #xfer .pct { font: 600 20px/1 "Segoe UI Variable Display", "Segoe UI", system-ui; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  #xfer .pct small { font-size: 12px; color: var(--dim); font-weight: 500; margin-left: 1px; }
+  #xfer .track { position: relative; height: 6px; margin: 12px 0 9px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; }
+  #xfer .fill { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 6px; overflow: hidden;
+    background: linear-gradient(90deg, #4a7bff, #7aa2ff); transition: width .5s linear; }
+  #xfer .fill::after { content: ""; position: absolute; inset: 0; animation: sheen 1.6s linear infinite;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent); transform: translateX(-100%); }
+  @keyframes sheen { to { transform: translateX(100%); } }
+  #xfer.finished .fill { background: var(--good); }
+  #xfer.finished .fill::after { display: none; }
+  #xfer .line3 { display: flex; justify-content: space-between; gap: 12px; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+  #xfer .line3 b { color: var(--text); font-weight: 600; }
+  #xfer .stop { padding: 7px 11px; font-size: 12px; }
+
+  /* ================= smaller windows ================= */
+  .pane { container-type: inline-size; }
+  @media (max-width: 1000px) {
+    .welcome { grid-template-columns: minmax(0, 1fr); align-content: start; }
+    .welcome .hero { border-right: 0; border-bottom: 1px solid var(--line); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; }
+    .pane { transform: none; }
+  }
+</style>
+</head>
+<body class="only-top">
+<svg style="display:none">
+  <symbol id="i-screens" viewBox="0 0 24 24"><rect x="4" y="2.5" width="16" height="9" rx="1.8"/><rect x="6" y="13.5" width="12" height="8" rx="1.8"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></symbol>
+  <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8 8M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12h13M12 6l6 6-6 6"/></symbol>
+  <symbol id="i-pc" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.6"/><path d="M8 20h8M12 16v4"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3.5M7.5 8L12 3.5 16.5 8M5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-spk" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+  <symbol id="i-go" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.6 16a5 5 0 0 1 6.8 0"/><circle cx="12" cy="19.3" r=".9" fill="currentColor"/></symbol>
+  <symbol id="i-bin" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10.2 10.5v5.5M13.8 10.5v5.5"/></symbol>
+  <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="M3 18.5V6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h7.5A1.5 1.5 0 0 1 20 9v1.5M3 18.5l2.6-7A1.5 1.5 0 0 1 7 10.5h14l-2.7 8a1.5 1.5 0 0 1-1.4 1H4.5A1.5 1.5 0 0 1 3 18.5z"/></symbol>
+</svg>
+
+<div class="app">
+  <!-- ============ sidebar ============ -->
+  <aside>
+    <nav id="nav">
+      <button data-pane="screens"><svg><use href="#i-screens"/></svg>Screens</button>
+      <button data-pane="files"><svg><use href="#i-folder"/></svg><span id="filesPct">Files</span></button>
+    </nav>
+    <div class="grow"></div>
+    <div class="charge"><b id="batText"></b><span id="stateText">Not connected</span></div>
+  </aside>
+
+  <main>
+    <!-- ============ connect ============ -->
+    <section class="pane" id="pane-setup">
+      <div class="welcome">
+        <div class="hero">
+          <img src="thor_hub.png" alt="">
+          <h1>Connect your Thor</h1>
+          <p>Keep the Thor and this PC on the same Wi-Fi. After the first time, it connects by itself.</p>
+          <button class="btn primary big" id="connectBtn" onclick="connect()"><svg><use href="#i-wifi"/></svg>Connect</button>
+        </div>
+        <div class="ways">
+          <div class="way">
+            <h3>With the cable, once</h3>
+            <ol>
+              <li>Plug the Thor into this PC with USB debugging on, or run Set up AYN Thor.bat.</li>
+              <li>Press <b>Connect</b>. When it says so, unplug it.</li>
+            </ol>
+          </div>
+          <div class="way">
+            <h3>Without a cable</h3>
+            <ol>
+              <li>On the Thor: Developer options › <b>Wireless debugging</b> › <b>Pair device with pairing code</b>.</li>
+              <li>Type what it shows:</li>
+            </ol>
+            <div class="row">
+              <input type="text" id="pairAddress" placeholder="Address and port" aria-label="Pairing address" style="flex:1; min-width:150px">
+              <input type="text" id="pairCode" placeholder="Code" aria-label="Pairing code" maxlength="6" style="width:92px">
+              <button class="btn" onclick="pair()">Pair</button>
+            </div>
+          </div>
+          <div class="way">
+            <h3>With its address</h3>
+            <div class="row">
+              <input type="text" id="address" placeholder="Address and port" aria-label="The Thor's address" style="flex:1; min-width:150px">
+              <button class="btn" onclick="connectTo()">Connect</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ screens ============ -->
+    <section class="pane" id="pane-screens">
+      <div class="player">
+        <div class="playbar">
+          <div class="segmented" id="which">
+            <span class="thumb"></span>
+            <button data-which="top" class="here">Top</button>
+            <button data-which="both">Both</button>
+            <button data-which="bottom">Bottom</button>
+          </div>
+          <button class="btn primary live-only" onclick="stopPlay()">Stop</button>
+          <span class="grow"></span>
+          <div class="volume" title="Volume">
+            <svg><use href="#i-spk"/></svg>
+            <input type="range" id="volume" min="0" max="15" value="0" aria-label="Volume" oninput="volumeMoved(this.value)">
+          </div>
+          <input type="checkbox" id="sound" checked hidden>
+          <div class="segmented" id="where">
+            <span class="thumb"></span>
+            <button data-pc=""><span class="words">Sound on&nbsp;</span>Thor</button>
+            <button data-pc="1" class="here"><span class="words">Sound on&nbsp;</span>PC</button>
+          </div>
+          <span id="delay"></span>
+          <button class="btn quiet icon" id="textBtn" title="Send text" aria-label="Send text" aria-expanded="false" onclick="toggleText()"><svg><use href="#i-key"/></svg></button>
+          <button class="btn quiet icon" title="Screenshot" aria-label="Screenshot" onclick="shot()"><svg><use href="#i-cam"/></svg></button>
+          <button class="btn quiet icon" id="recBtn" title="Record" aria-label="Record" onclick="recordToggle()"><svg><use href="#i-rec"/></svg><span class="rec-time" id="recTime"></span></button>
+          <button class="btn quiet icon" title="Full screen" aria-label="Full screen" onclick="fullScreen()"><svg><use href="#i-full"/></svg></button>
+        </div>
+        <div class="textbar" id="textbar" hidden>
+          <textarea id="clipText" rows="2" placeholder="Type or paste text…" aria-label="Text for the Thor"></textarea>
+          <button class="btn quiet" onclick="typeText()" title="Types it into the open text box on the Thor. Plain English text only.">Type it</button>
+          <button class="btn primary" onclick="copyText()"><svg><use href="#i-send"/></svg>Copy to Thor</button>
+        </div>
+
+        <div class="thor">
+          <div class="shell">
+            <button class="screen-face top" id="faceTop" onclick="playing || play(chosen)"><span class="go"><svg><use href="#i-play"/></svg>Play</span></button>
+            <button class="screen-face bottom" id="faceBottom" onclick="playing || play(chosen)"><span class="go"><svg><use href="#i-play"/></svg>Play</span></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ files ============ -->
+    <section class="pane" id="pane-files">
+      <div class="pane-in">
+        <div class="files">
+          <div class="tools">
+            <div class="crumbs" id="crumbs"></div>
+            <button class="btn quiet" onclick="newFolder()">New folder</button>
+            <button class="btn" onclick="send(true)">Send folder</button>
+            <button class="btn primary" onclick="send(false)"><svg><use href="#i-up"/></svg>Send files</button>
+          </div>
+          <div class="entries" id="list"></div>
+          <div class="foot">
+            <span class="muted small" id="pickedText"></span>
+            <span class="grow"></span>
+            <button class="btn quiet when-moving" onclick="stopMoving()">Cancel</button>
+            <button class="btn primary when-moving" id="moveHere" onclick="moveHere()">Move here</button>
+            <button class="btn quiet when-picked" onclick="askDelete()"><svg><use href="#i-bin"/></svg>Delete</button>
+            <button class="btn when-picked" onclick="startMoving()"><svg><use href="#i-go"/></svg>Move</button>
+            <button class="btn quiet when-none" onclick="call('open_from_thor')"><svg><use href="#i-folder-open"/></svg>Open “From Thor”</button>
+            <button class="btn when-picked" id="getBtn" onclick="getPicked()"><svg><use href="#i-down"/></svg>Copy to PC</button>
+            <button class="btn primary when-picked" id="shareBtn" onclick="sharePicked()" title="Copies them to this PC, ready to paste into Discord, an email or a folder with Ctrl+V"><svg><use href="#i-share"/></svg>Share</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <dialog id="ask" aria-labelledby="askTitle">
+      <h2 id="askTitle"></h2>
+      <div id="askNames"></div>
+      <p id="askSize"></p>
+      <div class="row">
+        <button class="btn" autofocus onclick="$('ask').close()">Cancel</button>
+        <button class="btn" id="askYes">Delete</button>
+      </div>
+    </dialog>
+
+  </main>
+</div>
+
+<div id="drop">Drop to send to the Thor</div>
+<div id="xfer" role="status" aria-live="polite">
+  <div class="line1">
+    <div class="badge"><svg><use href="#i-up"/></svg></div>
+    <div class="who"><div class="file" id="xferFile"></div><div class="where" id="xferWhere"></div></div>
+    <div class="pct" id="xferPct">0<small>%</small></div>
+    <button class="btn quiet stop" id="xferStop" onclick="stopTransfer()">Cancel</button>
+  </div>
+  <div class="track"><div class="fill" id="xferFill"></div></div>
+  <div class="line3"><span id="xferAmount"></span><span id="xferTime"></span></div>
+</div>
+<div id="toast"><span class="mark"></span><span id="toastText"></span></div>
+
+<script>
+const HOME = "/sdcard";
+let folder = HOME + "/Download", picked = new Set(), moving = [], state = {}, toastTimer, screens = [[0, "1920x1080"], [4, "1240x1080"]];
+const $ = id => document.getElementById(id);
+const icon = name => `<svg><use href="#i-${name}"/></svg>`;
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const remember = (k, v) => { try { v === undefined ? null : localStorage.setItem(k, v); return localStorage.getItem(k); } catch (e) { return null; } };
+
+function call(name, ...args) {
+  if (!window.pywebview) return Promise.resolve({ ok: false, message: "Still starting…" });
+  return window.pywebview.api[name](...args).catch(e => ({ ok: false, message: String(e) }));
+}
+function tell(text, kind) {
+  const t = $("toast");
+  clearTimeout(toastTimer);
+  if (!text) { t.classList.remove("show"); return; }
+  $("toastText").textContent = text;
+  t.className = "show " + (kind || "");
+  if (kind !== "busy") toastTimer = setTimeout(() => t.classList.remove("show"), kind === "bad" ? 9000 : 4500);
+}
+const busy = text => tell(text, "busy");
+function done(r, reload) { if (r && r.message !== undefined) tell(r.message, r.ok ? "good" : "bad"); if (reload) openFolder(folder); }
+function currentFolder() { return folder; }
+
+// Which buttons get used, counted on this PC only (see Hub.used). Never a file's name or anything typed.
+document.addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (b && !b.closest("#list, #crumbs")) call("used", b.id || b.getAttribute("aria-label") || b.textContent.trim());
+}, true);
+
+// ---------- panes ----------
+function go(name) {
+  document.body.classList.toggle("on-screens", name === "screens");
+  document.querySelectorAll(".pane").forEach(p => p.classList.toggle("here", p.id === "pane-" + name));
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("here", b.dataset.pane === name));
+  if (name !== "setup") remember("pane", name);
+  if (name === "files" && state.connected) openFolder(folder);
+  if (name === "screens") { if (state.connected) readVolume(); requestAnimationFrame(() => { fitShell(); moveThumbs(); }); }
+  placeSoon();
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => go(b.dataset.pane));
+
+// ---------- the Thor's state ----------
+function drawHeader(s) {
+  const on = !!s.connected;
+  $("stateText").textContent = !on ? "Not connected" : s.charging ? "Charging" : "Connected";
+  $("batText").textContent = on && s.battery != null ? `${s.battery}%` : "";
+  $("batText").classList.toggle("low", on && s.battery < 20);
+}
+
+function show(s) {
+  state = s;
+  drawHeader(s);
+  document.querySelectorAll("nav button").forEach(b => b.disabled = !s.connected);
+  $("connectBtn").innerHTML = icon("wifi") + "Connect";
+  if (s.saved && !$("address").value) $("address").value = s.saved;
+  if (s.message) tell(s.message, s.connected ? "good" : "bad");
+  if (s.scrcpy === false) tell("scrcpy isn't installed, so screens won't open. Run: winget install Genymobile.scrcpy", "bad");
+  if (s.connected) {
+    drawScreens(s.displays || screens);
+    go(remember("pane") === "files" ? "files" : "screens");
+    keepSound(false);
+  } else {
+    go("setup");
+  }
+}
+
+function drawScreens(list) {
+  screens = list;
+  const two = list.length > 1;
+  $("faceBottom").classList.toggle("off", !two);
+  $("which").querySelectorAll("[data-which=both], [data-which=bottom]").forEach(b => b.disabled = !two);
+  if (!two && chosen !== "top") choose("top");
+}
+
+// ---------- screens ----------
+
+// The sound starts on this PC every time Thor Hub opens, and comes back after a drop, until "Sound on Thor" is pressed.
+let soundWanted = true, soundBusy = 0, soundTries = 0;
+function drawSound(on) {
+  $("sound").checked = on;
+  $("where").querySelectorAll("button").forEach(b => b.classList.toggle("here", !!b.dataset.pc === on));
+  moveThumb($("where"));
+}
+$("where").querySelectorAll("button").forEach(b => b.onclick = () => { const on = !!b.dataset.pc; if (on !== $("sound").checked) { drawSound(on); soundSwitched(on); } });
+function soundSwitched(on) {
+  soundWanted = on; soundTries = 0;
+  if (on) busy("Bringing the Thor's sound to this PC…");
+  soundPc(on).then(r => {
+    if (soundWanted !== on) return;
+    if (!r.ok) { soundWanted = false; drawSound(false); }
+    done(r); setTimeout(readVolume, 1500);
+  });
+}
+function soundPc(on) { soundBusy++; return call("sound_pc", on).then(r => { soundBusy--; return r; }); }
+// Starts the sound when it should be on this PC and isn't. Three tries, then the switch says it's on the Thor.
+function keepSound(on) {
+  if (on) { soundTries = 0; return; }
+  if (!soundWanted || soundBusy || bringing) return;
+  soundPc(true).then(r => {
+    if (!soundWanted) return;
+    if (r.ok) setTimeout(readVolume, 1500);
+    else if (++soundTries >= 3) { soundWanted = false; drawSound(false); tell(r.message, "bad"); }
+  });
+}
+// ---------- playing inside this window ----------
+let playing = "", chosen = "top", placeTimer, bringing = "", drops = [];
+function faces() { return { top: $("faceTop"), bottom: $("faceBottom") }; }
+// Top / Both / Bottom: shapes the Thor before playing, switches screens while playing.
+function choose(which) {
+  chosen = which;
+  document.body.classList.toggle("only-top", which === "top");
+  document.body.classList.toggle("only-bottom", which === "bottom");
+  const seg = $("which");
+  seg.querySelectorAll("button").forEach(b => b.classList.toggle("here", b.dataset.which === which));
+  requestAnimationFrame(() => { fitShell(); moveThumb(seg); placeSoon(); });
+}
+function setPlaying(which) {
+  playing = which;
+  document.body.classList.toggle("playing", !!which);
+  if (which) choose(which); else requestAnimationFrame(() => { fitShell(); moveThumbs(); placeSoon(); });
+}
+function moveThumbs() { moveThumb($("which")); moveThumb($("where")); }
+function moveThumb(seg) {
+  const btn = seg.querySelector("button.here"), thumb = seg.querySelector(".thumb");
+  if (!btn || !btn.offsetWidth) return;
+  thumb.style.left = btn.offsetLeft + "px"; thumb.style.width = btn.offsetWidth + "px";
+}
+// The Thor as big as the space allows, shaped like what's chosen.
+function fitShell() {
+  const box = document.querySelector(".thor"), roomW = box.clientWidth, roomH = box.clientHeight;
+  if (!roomW || !roomH) return;
+  const width = chosen === "top" ? roomH * 16 / 9 : chosen === "bottom" ? roomH * 1240 / 1080 : (roomH - 6) / (9 / 16 + 0.64 * 1080 / 1240);
+  document.querySelector(".shell").style.width = Math.floor(Math.min(roomW, width)) + "px";
+}
+function fullScreen() { call("full_screen"); document.body.classList.toggle("full"); }
+document.addEventListener("keydown", e => { if (e.key === "F11" || (e.key === "Escape" && document.body.classList.contains("full"))) { e.preventDefault(); fullScreen(); } });
+// The real screens lie over the drawn ones; Thor Hub moves them whenever the page moves.
+function placeScreens() {
+  if (!window.pywebview) return;
+  const shown = !!playing && $("pane-screens").classList.contains("here") && !document.hidden;
+  const rects = {};
+  for (const [name, el] of Object.entries(faces())) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 2) rects[name] = [r.left, r.top, r.width, r.height];
+  }
+  call("place", rects, window.innerWidth, shown);
+}
+function placeSoon() { cancelAnimationFrame(placeTimer); placeTimer = requestAnimationFrame(placeScreens); setTimeout(placeScreens, 400); }
+window.addEventListener("resize", () => { fitShell(); placeSoon(); moveThumbs(); });
+document.addEventListener("visibilitychange", placeSoon);
+new ResizeObserver(() => { fitShell(); placeSoon(); }).observe(document.querySelector(".thor"));
+
+async function play(which) {
+  bringing = "";
+  setPlaying(which);
+  Object.values(faces()).forEach(f => f.classList.add("starting"));
+  busy(which === "both" ? "Starting both screens…" : `Starting the ${which} screen…`);
+  soundBusy++;
+  const r = await call("play", which, soundWanted, screens);
+  soundBusy--;
+  Object.values(faces()).forEach(f => f.classList.remove("starting"));
+  if (!r.ok) { setPlaying(""); return done(r); }
+  if (r.message === "Playing.") tell(""); else tell(r.message, "good");
+  placeSoon(); setTimeout(readVolume, 1500);
+}
+async function stopPlay() {
+  bringing = "";
+  setPlaying("");
+  done(await call("stop", soundWanted));
+  setTimeout(readVolume, 1200);
+}
+// The picture stopped by itself: bring it back once the Thor answers, for about a minute. Stop or another choice ends it.
+async function playStopped(reason) {
+  const which = playing, now = Date.now();
+  drops = drops.filter(t => now - t < 60000).concat(now);
+  if (!which || drops.length > 4) { bringing = ""; setPlaying(""); return tell(reason, "bad"); }
+  const mine = bringing = which + now;
+  Object.values(faces()).forEach(f => f.classList.add("starting"));
+  busy("The Thor dropped off. Bringing the picture back…");
+  let r = { ok: false };
+  while (bringing === mine && !r.ok && Date.now() - now < 60000) {
+    soundBusy++;
+    r = await call("play", which, soundWanted, screens);
+    soundBusy--;
+    if (!r.ok) await new Promise(next => setTimeout(next, 1500));
+  }
+  if (bringing !== mine) { if (r.ok && !playing) call("stop", soundWanted); return; }
+  bringing = "";
+  Object.values(faces()).forEach(f => f.classList.remove("starting"));
+  if (!r.ok) { setPlaying(""); return tell(reason, "bad"); }
+  tell("The picture is back.", "good");
+  placeSoon(); setTimeout(readVolume, 1500);
+}
+function shownScreen() { const s = screens[chosen === "bottom" ? 1 : 0]; return s && s[0]; }
+function shot() {
+  const id = shownScreen(); if (id == null) return;
+  busy("Taking a screenshot…"); call("screenshot", id).then(done);
+}
+let recStarted = 0, recTimer;
+async function recordToggle() {
+  const btn = $("recBtn");
+  if (btn.classList.contains("on")) {
+    btn.classList.remove("on"); clearInterval(recTimer); $("recTime").textContent = "";
+    const r = await call("record_stop");
+    if (r.ok) { tell(r.message, "good"); call("show_file", r.path); } else done(r);
+    return;
+  }
+  const id = shownScreen(); if (id == null) return;
+  busy("Starting the recording…");
+  const r = await call("record", id, $("sound").checked && !playing);
+  if (!r.ok) return done(r);
+  tell("");
+  btn.classList.add("on"); btn.title = "Stop recording"; recStarted = Date.now();
+  const tick = () => { const s = Math.floor((Date.now() - recStarted) / 1000); $("recTime").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  tick(); recTimer = setInterval(tick, 1000);
+}
+$("which").querySelectorAll("button").forEach(b => b.onclick = () => { if (b.dataset.which === chosen) return; if (playing) play(b.dataset.which); else choose(b.dataset.which); });
+
+// ---------- the whole sound delay, next to Sound on PC ----------
+function drawDelay(d) {
+  $("delay").textContent = d && d.total != null ? d.total + " ms" : "";
+  $("delay").title = d && d.total != null ? `Sound delay. Measured: ${d.thor} ms on the Thor, ${d.pc} ms in Thor Hub. Worked out: ${d.about} ms for Wi-Fi and the rest of the way.` : "";
+}
+setInterval(() => call("sound_delay").then(drawDelay).catch(() => {}), 2000);
+
+// ---------- volume ----------
+let volumeTimer, volumeDragged = 0, volumeWhere = "thor";
+function drawVolume(v) {
+  if (!v || Date.now() - volumeDragged < 3000) return;  // don't jump back while it's being moved
+  volumeWhere = v.where;
+  document.querySelector(".playbar .volume").title = v.where === "pc" ? "Volume on this PC" : "Volume on the Thor";
+  $("volume").max = v.most; $("volume").value = v.level;
+}
+function readVolume() { setTimeout(() => call("volume").then(r => r.ok && drawVolume(r.volume)), 250); }
+function volumeMoved(level) {
+  volumeDragged = Date.now();
+  clearTimeout(volumeTimer);
+  volumeTimer = setTimeout(() => call("set_volume", +level, volumeWhere).then(r => { if (!r.ok) done(r); }), 60);
+}
+
+// ---------- connecting ----------
+async function connect() { $("connectBtn").innerHTML = '<span class="spin"></span>Looking for the Thor…'; busy("Connecting…"); show(await call("connect")); started = true; }
+async function connectTo() { busy("Connecting…"); show(await call("connect_to", $("address").value)); }
+async function pair() { busy("Pairing…"); show(await call("pair", $("pairAddress").value, $("pairCode").value)); }
+
+// ---------- text ----------
+async function copyText() {
+  const text = $("clipText").value;
+  if (!text) return tell("Type or paste some text first.", "bad");
+  busy("Copying…"); done(await call("copy_text", text));
+}
+async function typeText() {
+  const text = $("clipText").value;
+  if (!text) return tell("Type or paste some text first.", "bad");
+  busy("Typing on the Thor…"); done(await call("type_text", text));
+}
+// Opens under the bar and pushes the Thor's screens down: they're real windows, so nothing on the page can lie over them.
+function toggleText() {
+  const open = $("textbar").hidden = !$("textbar").hidden;
+  $("textBtn").setAttribute("aria-expanded", String(!open));
+  if (!open) $("clipText").focus();
+}
+$("clipText").addEventListener("keydown", e => { if (e.key === "Enter" && e.ctrlKey) { e.preventDefault(); copyText(); } if (e.key === "Escape") { e.stopPropagation(); toggleText(); } });
+
+// ---------- files ----------
+async function openFolder(path) {
+  const r = await call("folder", path);
+  if (!r.ok) return done(r);
+  folder = path; picked.clear(); pickedChanged();
+  const parts = path.split("/").filter(Boolean).slice(1);
+  const crumbs = [`<button data-to="${HOME}">Thor</button>`];
+  parts.forEach((p, i) => crumbs.push(`<span class="sep">›</span><button data-to="${esc(HOME + "/" + parts.slice(0, i + 1).join("/"))}">${esc(p)}</button>`));
+  $("crumbs").innerHTML = crumbs.join("");
+  $("crumbs").querySelectorAll("button").forEach(b => b.onclick = () => openFolder(b.dataset.to));
+  $("crumbs").scrollLeft = 9999;  // a long path keeps the folder you're in on screen
+  const list = $("list");
+  list.innerHTML = r.items.length ? "" : `<div class="empty"><div>${icon("folder")}<div>Empty folder</div><div class="small">Drop files here to send them</div></div></div>`;
+  for (const item of r.items) {
+    const row = document.createElement("div");
+    row.className = "entry" + (item.folder ? " folder" : "");
+    row.innerHTML = `${icon(item.folder ? "folder" : "file")}<span class="nm">${esc(item.name)}</span><span class="tick">${icon("check")}</span>${item.folder ? `<button class="open" aria-label="Open ${esc(item.name)}">${icon("go")}</button>` : ""}`;
+    const full = path.replace(/\/$/, "") + "/" + item.name;
+    if (moving.includes(full)) row.classList.add("taken");
+    row.onclick = () => { if (moving.length) return item.folder && openFolder(full); picked.has(full) ? picked.delete(full) : picked.add(full); row.classList.toggle("picked"); pickedChanged(); };
+    if (item.folder) { row.ondblclick = () => openFolder(full); row.querySelector(".open").onclick = e => { e.stopPropagation(); openFolder(full); }; }
+    list.appendChild(row);
+  }
+}
+function pickedChanged() {
+  const files = document.querySelector(".files");
+  files.classList.toggle("picking", !!picked.size && !moving.length);
+  files.classList.toggle("moving-files", !!moving.length);
+  $("moveHere").disabled = moving.some(p => parent(p) === folder);
+  $("pickedText").textContent = moving.length ? `Moving ${things(moving)}` : picked.size ? `${picked.size} picked` : "";
+}
+const nameOf = path => path.split("/").pop(), parent = path => path.slice(0, path.lastIndexOf("/"));
+const things = paths => paths.length === 1 ? nameOf(paths[0]) : `${paths.length} things`;
+function startMoving() { moving = [...picked]; openFolder(folder); }
+function stopMoving() { moving = []; openFolder(folder); }
+async function moveHere() {
+  const what = moving; moving = [];
+  busy(`Moving ${things(what)}…`);
+  done(await call("move", what, folder), true);
+}
+async function askDelete() {
+  const what = [...picked];
+  $("askTitle").textContent = `Delete ${things(what)} from the Thor?`;
+  $("askNames").innerHTML = what.length > 1 ? what.map(p => `<div>${esc(nameOf(p))}</div>`).join("") : "";
+  const last = "It can’t be brought back.";
+  $("askSize").textContent = last;
+  $("askYes").onclick = async () => { $("ask").close(); busy(`Deleting ${things(what)}…`); done(await call("delete", what), true); };
+  $("ask").showModal();
+  const s = await call("sizes", what);
+  if (s.size && picked.size === what.length) $("askSize").textContent = `${s.size}. ${last}`;
+}
+async function send(folders) { done(await call("send", folder, folders), true); }
+async function getPicked() { done(await call("pull", [...picked])); }
+async function sharePicked() { done(await call("share", [...picked])); }
+async function newFolder() {
+  const name = prompt("New folder name:");
+  if (!name || /[\/\\]/.test(name)) return;
+  done(await call("make_folder", folder + "/" + name), true);
+}
+
+// Files dragged in from Explorer: Python does the copying (only it gets the real paths).
+let dragDepth = 0;
+const isFiles = e => [...(e.dataTransfer?.types || [])].includes("Files");
+document.addEventListener("dragenter", e => { if (!isFiles(e)) return; e.preventDefault(); if (state.connected) { dragDepth++; $("drop").classList.add("show"); } });
+document.addEventListener("dragleave", e => { if (!isFiles(e)) return; if (--dragDepth <= 0) { dragDepth = 0; $("drop").classList.remove("show"); } });
+document.addEventListener("dragover", e => { if (isFiles(e)) e.preventDefault(); });
+document.addEventListener("drop", e => { if (!isFiles(e)) return; e.preventDefault(); dragDepth = 0; $("drop").classList.remove("show"); if (state.connected) go("files"); });
+
+// ---------- live transfer progress (Python calls progress() about twice a second) ----------
+const bytes = n => {
+  const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return (i < 2 ? n.toFixed(0) : n >= 100 ? n.toFixed(0) : n.toFixed(1)) + " " + u[i];
+};
+function timeLeft(s) {
+  if (!isFinite(s) || s < 0) return "working it out…";
+  if (s < 10) return "a few seconds left";
+  if (s < 60) return `${Math.round(s / 5) * 5} s left`;
+  if (s < 3600) { const m = Math.round(s / 60); return `about ${m} min left`; }
+  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
+  return `about ${h} h ${m} min left`;
+}
+let xfer = null;
+function progress(p) {
+  const card = $("xfer");
+  if (!p) {
+    if (xfer) { card.classList.add("finished"); $("xferStop").classList.add("off"); }
+    setTimeout(() => { card.classList.remove("show"); document.body.classList.remove("moving"); $("filesPct").textContent = "Files"; }, xfer ? 700 : 0);
+    xfer = null;
+    return;
+  }
+  const now = performance.now();
+  if (!xfer) {
+    xfer = { samples: [], start: now, speed: 0 };
+    card.className = "show" + (p.verb === "Copying" ? " pull" : "");
+    document.body.classList.add("moving");
+    $("xferStop").classList.remove("off"); $("xferStop").disabled = false; $("xferStop").textContent = "Cancel";
+  }
+  // Speed over the last ~6 seconds, so it's steady but still follows real changes.
+  xfer.samples.push([now, p.done]);
+  while (xfer.samples.length > 2 && now - xfer.samples[0][0] > 6000) xfer.samples.shift();
+  const [t0, d0] = xfer.samples[0];
+  if (now - t0 > 800) {
+    const speed = (p.done - d0) / ((now - t0) / 1000);
+    xfer.speed = xfer.speed ? xfer.speed * 0.6 + speed * 0.4 : speed;
+  }
+  const frac = p.total ? Math.min(1, p.done / p.total) : 0;
+  $("xferFill").style.width = (frac * 100).toFixed(2) + "%";
+  $("xferPct").innerHTML = `${Math.floor(frac * 100)}<small>%</small>`;
+  $("filesPct").textContent = Math.floor(frac * 100) + "%";
+  $("xferFile").textContent = p.name;
+  $("xferFile").title = p.name;
+  const what = p.verb === "Copying" ? "Copying to this PC" : `Sending to ${p.place}`;
+  $("xferWhere").textContent = p.count > 1 ? `${what} · file ${p.index} of ${p.count}` : what;
+  $("xferAmount").innerHTML = `<b>${bytes(p.done)}</b> of ${bytes(p.total)} · ${bytes(Math.max(0, p.total - p.done))} to go`;
+  $("xferTime").textContent = xfer.speed > 0
+    ? `${bytes(xfer.speed)}/s · ${timeLeft((p.total - p.done) / xfer.speed)}`
+    : "Starting…";
+}
+function stopTransfer() {
+  $("xferStop").disabled = true; $("xferStop").textContent = "Stopping…";
+  call("cancel_transfer");
+}
+
+// ---------- keeping up with the Thor ----------
+let misses = 0, started = false;
+async function pulse() {
+  if (!started || (document.hidden && !soundWanted) || !window.pywebview) return;  // minimised counts as hidden, and the sound must still come back
+  const p = await call("pulse");
+  if (!p || p.skip) return;
+  if (p.connected) {
+    misses = 0;
+    if (!state.connected || p.fresh) { show(Object.assign(await call("status"), { message: p.message })); return; }
+    Object.assign(state, p);
+    drawHeader(state);
+    drawVolume(p.volume);
+    keepSound(p.sound);
+  } else if (state.connected && ++misses >= 2) {
+    show(Object.assign(await call("status"), { message: p.message }));
+  }
+}
+setInterval(pulse, 6000);
+
+go("setup");
+window.addEventListener("pywebviewready", connect);
+</script>
+</body>
+</html>

@@ -9,6 +9,8 @@ import time
 import urllib.parse
 import urllib.request
 
+import error_log
+
 ANKI_URL = "http://127.0.0.1:8765"
 GAME_TAG = "koto-battle"
 # The note type, decks and fields, chosen in Settings. These are the values used when nothing has been chosen.
@@ -60,11 +62,18 @@ def guess_fields(names, keep=None):
 
 def ask(action, _timeout=20, **params):
     body = json.dumps({"action": action, "version": 6, "params": params}).encode("utf-8")
-    with urllib.request.urlopen(ANKI_URL, body, timeout=_timeout) as response:
-        reply = json.load(response)
-    if reply["error"]:
-        raise RuntimeError(reply["error"])
-    return reply["result"]
+    try:
+        with urllib.request.urlopen(ANKI_URL, body, timeout=_timeout) as response:
+            reply = json.load(response)
+        if reply["error"]:
+            raise RuntimeError(reply["error"])
+        return reply["result"]
+    except Exception as problem:
+        # Anki being closed only matters when a card was being added; "version" is just the check that it's open.
+        closed = isinstance(getattr(problem, "reason", problem), ConnectionRefusedError)
+        if action != "version" and not (closed and action != "addNote") and "duplicate" not in str(problem):
+            error_log.note(f"Anki {action}", problem)
+        raise
 
 
 _seen = [0.0, False]  # when Anki was last checked, and whether it answered
@@ -267,9 +276,9 @@ def build_note(deck, word, reading, senses, sentence, surface, picture_png, audi
     note["fields"] = {name: value for name, value in note["fields"].items() if name}
     first = tag[0] if isinstance(tag, list) else tag
     prefix = "koto_battle" if first == GAME_TAG else "anime" if first.startswith("anime") else "game"
-    stamp = hashlib.md5(picture_png).hexdigest()[:12]
-    kind = "gif" if picture_png.startswith(b"GIF8") else "png"  # anime lines can bring a GIF instead
-    if FIELDS["image"]:
+    if picture_png and FIELDS["image"]:  # a word added from an episode's list can come without one
+        stamp = hashlib.md5(picture_png).hexdigest()[:12]
+        kind = "gif" if picture_png.startswith(b"GIF8") else "png"  # anime lines can bring a GIF instead
         note["picture"] = [{
             "data": base64.b64encode(picture_png).decode("ascii"),
             "filename": f"{prefix}_{stamp}.{kind}",

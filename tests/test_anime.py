@@ -31,6 +31,9 @@ app.CAPTURES = temp / "captures"
 app.CAPTURES.mkdir()
 app.HISTORY_FILE = app.CAPTURES / "history.json"
 app.SUBTITLE_CACHE = temp / "subtitles"
+app.KEPT_LINES = app.SUBTITLE_CACHE / "lines"
+app.QUEUE = temp / "queue"
+app.CLIPS = temp / "clips"
 
 JAPANESE = """1
 00:00:01,000 --> 00:00:03,000
@@ -200,6 +203,79 @@ check("A GIF goes on the card as a .gif", gif_note["picture"][0]["filename"].end
 api.delete_capture(history[0]["file"])
 check("Deleting a line removes its picture, GIF and audio", not any(app.CAPTURES.glob("*.*g*")) and not any(app.CAPTURES.glob("*.mp3")),
       [f.name for f in app.CAPTURES.iterdir()])
+
+# ----- Previous / Next line with lines that only Kotatsu had -----
+api._subtitles.clear()
+for beside in episode.parent.glob(episode.stem + ".*"):
+    if beside.suffix == ".srt":
+        beside.unlink()
+kotatsu_lines = {"japanese": subtitles.parse_timed(JAPANESE), "english": subtitles.parse_timed(ENGLISH)}
+api._stream_subtitles = lambda url: {**kotatsu_lines, "japaneseFrom": "Kotatsu", "englishFrom": "Kotatsu"}
+post("/status", {**playing, "playbackType": "kotatsu", "subsUrl": "http://kotatsu/subs", "hasJapanese": True, "subtitleShift": 0})
+check("Kotatsu's own lines count as found", api.anime_status()["japaneseFrom"] == "Kotatsu", api.anime_status())
+result = api.save_anime_line()
+check("Line saved with Kotatsu's lines", result.get("sentence") == "一緒に行こうよ！", result)
+api._bridge.status = None  # Kotatsu's player has closed
+api._stream_subtitles = lambda url: {"japanese": [], "english": [], "japaneseFrom": None, "englishFrom": None}
+history = api.get_history("", "anime")
+shifted = api.shift_anime_line(history[0]["file"], -1)
+check("Previous line works after Kotatsu closes", shifted.get("sentence") == "今日はいい天気ですね。", shifted.get("error"))
+again = api.shift_anime_line(shifted["file"], 1)
+check("Next line works after Kotatsu closes", again.get("sentence") == "一緒に行こうよ！", again.get("error"))
+api.delete_capture(again["file"])
+
+# ----- A line saved in Kotatsu while the app was closed -----
+app.QUEUE.mkdir()
+shutil.copy(episode, app.QUEUE / "one.mkv")
+(app.QUEUE / "one.json").write_text(json.dumps({
+    "kind": "line", "clip": "one.mkv", "cue": {"start": 4.0, "end": 6.5, "text": "一緒に行こうよ！"}, "previousEnd": 3.0,
+    "nextStart": None, "english": "Let's go together!", "englishLines": kotatsu_lines["english"],
+    "japanese": [{**c, "start": c["start"] + 900, "end": c["end"] + 900} for c in kotatsu_lines["japanese"]],
+    "video": "http://127.0.0.1:1/raw/gone", "start": 904.0, "title": "Test Show", "episode": 3, "mediaId": None, "savedAt": 1700000000000,
+    "clipFrom": 900.0, "clipLength": 10.0}), encoding="utf-8")
+api._add_queued(app.QUEUE / "one.json")
+history = api.get_history("", "anime")
+check("Waiting line is added", len(history) == 1 and history[0]["sentence"] == "一緒に行こうよ！", history)
+check("Waiting files are cleared", not any(app.QUEUE.iterdir()), [f.name for f in app.QUEUE.iterdir()])
+item = next(h for h in api.history if h["file"] == history[0]["file"])
+check("It keeps its episode, time and audio", item["start"] == 904.0 and item["episode"] == 3 and item["audio"] and item["gif"]
+      and item["english"] == "Let's go together!" and item["time"] == 1700000000, item)
+(app.QUEUE / "two.json").write_text(json.dumps({"kind": "line", "clip": "gone.mkv", "cue": {"start": 1, "end": 2, "text": "あ"}}), encoding="utf-8")
+api._add_queued(app.QUEUE / "two.json")
+check("A waiting line without its clip is dropped", not any(app.QUEUE.iterdir()) and len(api.get_history("", "anime")) == 1)
+check("The waiting line's clip is kept", item.get("clip") and (app.CLIPS / item["clip"]).exists(), item.get("clip"))
+moved = api.shift_anime_line(item["file"], -1)
+check("Previous line is cut from the clip once the episode has gone", moved.get("sentence") == "今日はいい天気ですね。", moved.get("error"))
+item = api.history[0]
+check("It still belongs to the episode", item["video"] == "http://127.0.0.1:1/raw/gone" and abs(item["start"] - 901.0) < 0.01 and item.get("clip"), item)
+clip_name = item["clip"]
+api.delete_capture(item["file"])
+check("Deleting the line removes its clip", not (app.CLIPS / clip_name).exists())
+
+# ----- A line saved in Seanime while the app was closed -----
+api._subtitles.clear()
+(app.QUEUE / "1_seanime.json").write_text(json.dumps({"kind": "seanime", "path": str(episode), "currentTime": 5.0, "paused": True,
+                                                       "playbackType": "localfile", "title": "Test Show", "episode": 1, "mediaId": None,
+                                                       "savedAt": 1700000100}), encoding="utf-8")
+api._add_queued(app.QUEUE / "1_seanime.json")
+history = api.get_history("", "anime")
+check("A Seanime line saved while closed is added", history and history[0]["sentence"] == "一緒に行こうよ！", history[:1])
+check("Its waiting file is cleared", not any(app.QUEUE.iterdir()), [f.name for f in app.QUEUE.iterdir()])
+if history:
+    api.delete_capture(history[0]["file"])
+
+# ----- A line saved from a stream keeps a clip -----
+streamed = {"file": "stream_line.png", "source": "anime", "sentence": "一緒に行こうよ！", "video": "http://127.0.0.1:1/raw/s",
+            "start": 4.0, "offset": 0.0, "show": "Test Show", "episode": 1, "mediaId": None, "time": time.time(),
+            "keptLines": api._keep_lines("http://127.0.0.1:1/raw/s", kotatsu_lines)}
+(app.CAPTURES / "stream_line.png").write_bytes((app.CAPTURES.parent / "x").read_bytes() if (app.CAPTURES.parent / "x").exists() else b"")
+api.history.insert(0, streamed)
+api._keep_clip(streamed, str(episode), 4.0, 6.5)
+check("A clip around the streamed line is kept", streamed.get("clip") and (app.CLIPS / streamed["clip"]).exists()
+      and streamed["clipFrom"] == 0 and streamed["clipLength"] > 6, streamed)
+moved = api.shift_anime_line("stream_line.png", -1)
+check("Previous line works after the stream has closed", moved.get("sentence") == "今日はいい天気ですね。", moved.get("error"))
+api.delete_capture(api.history[0]["file"])
 
 # ----- Backups keep anime media out of the daily zips -----
 import backup

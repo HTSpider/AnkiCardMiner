@@ -92,6 +92,16 @@ check("The lookup sends back the words", any(r["text"] == "晩御飯" and r["opt
 item = api.history[0]
 check("Discord cards say who sent them and where", api._tags_for(item) == ["yomicord", "discord", "discord::from::Kenta", "discord::in::雑談"], api._tags_for(item))
 check("DM cards only say who sent them", api._tags_for({**item, "channel": "Direct message"}) == ["yomicord", "discord", "discord::from::Kenta"])
+app.QUEUE = temp / "queue"
+app.QUEUE.mkdir(exist_ok=True)
+(app.QUEUE / "1_discord.json").write_text(_json.dumps({"kind": "discord", "text": "明日は雨が降るらしいよ", "author": "Kenta", "channel": "雑談",
+                                                        "id": "456", "savedAt": 1793760100}), encoding="utf-8")
+api._add_queued(app.QUEUE / "1_discord.json")
+waited = next((h for h in api.history if h.get("messageId") == "456"), None)
+check("A message saved while the app was closed is added", waited and waited["sentence"] == "明日は雨が降るらしいよ" and waited["time"] == 1793760100, waited)
+check("Its waiting file is cleared", not any(app.QUEUE.iterdir()))
+if waited:
+    api.delete_capture(waited["file"])
 check("Anime cards keep their show tags", api._tags_for({"source": "anime", "show": "Cyberpunk: Edgerunners 2", "mediaId": 195539})
       == ["anime::Cyberpunk_Edgerunners_2", "anilist::195539"])
 check("Game cards keep the game's tag", api._tags_for({"game": "Koto Battle"}) == ["koto-battle"])

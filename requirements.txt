@@ -1,3 +1,9 @@
 pillow
 numpy
 pywebview
+# The QR code for the phone app (Settings > Phone app).
+segno
+# Reads speech bubbles on book pages. Install torch first from https://download.pytorch.org/whl/cpu to get the small CPU version.
+manga-ocr
+# Thor Hub's volume slider sets the screen window's volume on the PC.
+pycaw

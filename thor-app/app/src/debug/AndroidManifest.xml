@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Test builds only: a pretend game for the top screen, so the app can be tested in the emulator. -->
+        <activity
+            android:name=".TestGameActivity"
+            android:exported="true"
+            android:taskAffinity="app.ankicardminer.thor.testgame"
+            android:screenOrientation="landscape"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
+        <!-- Test builds only: a note type like the user's in the emulator's AnkiDroid. -->
+        <receiver android:name=".TestAnkiSetup" android:exported="true" />
+    </application>
+</manifest>

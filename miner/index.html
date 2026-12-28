@@ -39,6 +39,7 @@ select, textarea, input { background: var(--panel-2); border: 1px solid var(--li
 .point-head .tag { margin-left: auto; }
 .point .why { color: var(--muted); margin-top: 3px; }
 .your-card { font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+.casual { font-size: 13px; color: var(--accent); margin-bottom: 4px; }
 .point .sample { margin-top: 3px; }
 .point .sample small { color: var(--muted); font-size: 12px; display: block; }
 .point-actions { margin-top: 8px; display: flex; gap: 6px; }
@@ -62,11 +63,7 @@ select, textarea, input { background: var(--panel-2); border: 1px solid var(--li
 .bubble.problem { color: var(--amber); border: 1px solid var(--line); }
 .ask-row { display: flex; gap: 6px; }
 .ask-row input { flex: 1; min-width: 0; font-size: 13px; }
-.row .here { grid-column: 3 / -1; color: var(--muted); font-size: 12px; margin-top: -6px; }
 #popup li.picked { font-weight: 600; }
-.settings-form { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; font-size: 13px; }
-.settings-form label { display: flex; flex-direction: column; gap: 4px; }
-.settings-form label.check { flex-direction: row; align-items: center; gap: 8px; }
 .settings-actions { display: flex; gap: 8px; }
 textarea { width: 100%; height: 112px; resize: none; font-size: 16px; flex-shrink: 0; }
 .hint { font-size: 12px; color: var(--muted); line-height: 1.5; }
@@ -79,7 +76,6 @@ textarea { width: 100%; height: 112px; resize: none; font-size: 16px; flex-shrin
 #sentence .seg-word.hi { background: #5a4a1e; }
 #sentence .unsure { outline: 2px solid var(--amber); border-radius: 2px; }
 #translation { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; cursor: pointer; font-size: 14px; line-height: 1.5; text-align: left; width: 100%; }
-.row.hi { background: var(--panel-2); }
 #gameWrap { position: relative; line-height: 0; flex-shrink: 0; user-select: none; }
 #gameWrap.area { cursor: crosshair; }
 #gameWrap img { -webkit-user-drag: none; }
@@ -87,10 +83,6 @@ textarea { width: 100%; height: 112px; resize: none; font-size: 16px; flex-shrin
 #teachBar { display: none; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
 #teachBar span { flex: 1 1 200px; line-height: 1.5; }
 #teachBar button { padding: 3px 12px; font-size: 13px; }
-.cap { position: relative; }
-.cap .remove { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; padding: 0; line-height: 1; border-radius: 6px; font-size: 13px; color: var(--muted); background: var(--panel); opacity: 0; }
-.cap:hover .remove, .cap .remove:focus { opacity: 1; }
-.cap .remove:hover { color: var(--red); border-color: var(--red); }
 .tag.grammar { color: var(--muted); }
 #popup .own { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 #popup .own label { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
@@ -142,16 +134,8 @@ textarea { width: 100%; height: 112px; resize: none; font-size: 16px; flex-shrin
 .seg button:first-child { border-radius: 8px 0 0 8px; } .seg button:last-child { border-radius: 0 8px 8px 0; border-left: 0; }
 .seg button.on { background: var(--text); color: var(--bg); }
 #rows { overflow-y: auto; flex: 1; min-height: 0; }
-.row { display: grid; grid-template-columns: 110px 100px 1fr auto; gap: 10px; align-items: baseline; padding: 8px 4px; border-bottom: 1px solid var(--line); cursor: default; }
-.row:hover { background: var(--panel-2); }
-.row .w { font-size: 18px; font-weight: 600; } .row .r { color: var(--muted); font-size: 13px; }
-.row .m { font-size: 13px; line-height: 1.4; }
 .tag { font-size: 12px; white-space: nowrap; }
 .tag.in { color: var(--green); } .tag.new { color: var(--accent); } .tag.known { color: var(--muted); } .tag.name { color: var(--amber); }
-#history { overflow-y: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
-.cap { display: grid; grid-template-columns: 62px 1fr; gap: 8px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 6px; cursor: pointer; text-align: left; }
-.cap img { width: 62px; image-rendering: pixelated; border-radius: 6px; }
-.cap div { font-size: 13px; line-height: 1.4; overflow: hidden; }
 #popup { position: fixed; display: none; width: 340px; max-height: 70vh; overflow-y: auto; background: #1a1d25; border: 1px solid #3a4150;
   border-radius: 14px; padding: 12px 14px; box-shadow: 0 12px 40px rgba(0,0,0,.6); z-index: 10; }
 #popup .status { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
@@ -167,15 +151,6 @@ textarea { width: 100%; height: 112px; resize: none; font-size: 16px; flex-shrin
 #popup .others h4 { margin: 0 0 6px; font-size: 12px; color: var(--muted); font-weight: 400; }
 #popup .other { display: block; width: 100%; text-align: left; margin-bottom: 4px; font-size: 13px; padding: 5px 8px; }
 #popup .other small { color: var(--muted); margin-left: 6px; }
-/* Each mode shows only its own buttons. */
-body.game .anime-only, body.anime .game-only { display: none !important; }
-body.anime #game { aspect-ratio: 16/9; image-rendering: auto; }
-body.anime .cap img { image-rendering: auto; }
-.anime-info { font-size: 13px; line-height: 1.7; }
-.anime-info .ok { color: var(--green); } .anime-info .bad { color: var(--red); } .anime-info .warn { color: var(--amber); }
-#playLine { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
-#playLine svg { width: 15px; height: 15px; }
-
 /* ----- The redesign: a top bar of tabs, a slim list, the open line, and its words full width ----- */
 body { grid-template-rows: auto 1fr; }
 .topbar { display: flex; align-items: center; gap: 10px; padding: 0 20px; height: 56px; border-bottom: 1px solid var(--line); }
@@ -192,57 +167,11 @@ button.pill { cursor: pointer; }
 .soon h2 { color: var(--text); margin: 0 0 6px; font-size: 22px; }
 .soon p { max-width: 52ch; margin: 0 auto; line-height: 1.6; }
 
-.miner { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 0; position: relative; overflow: hidden; }
-.slimlist { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
-.listhead { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 14px 6px; }
-.listhead b { font-size: 15px; white-space: nowrap; }
-.listhead input { width: 100%; min-width: 0; font-size: 13px; padding: 6px 10px; }
-#history { overflow-y: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; padding-bottom: 8px; }
-.day { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); padding: 10px 14px 4px; }
-.cap { display: grid; grid-template-columns: 96px 1fr; gap: 10px; align-items: center; padding: 7px 14px; cursor: pointer; position: relative; border: 0; border-radius: 0; background: none; }
-.cap:hover { background: var(--panel); }
-.cap.on { background: var(--panel-2); box-shadow: inset 3px 0 0 var(--accent); }
-.cap img { width: 96px; height: 54px; border-radius: 7px; object-fit: cover; image-rendering: pixelated; background: #000; }
-body.anime .cap img { image-rendering: auto; }
-.cap .cap-text { min-width: 0; }
-.cap b { display: block; font-size: 13.5px; font-variant-numeric: tabular-nums; }
-.cap span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cap .remove { top: 50%; transform: translateY(-50%); right: 8px; }
-.listfoot { margin: 8px 14px 12px; font-size: 13px; }
-.gamename { margin: 0 14px 4px; font-size: 12.5px; padding: 4px 10px; text-align: left; color: var(--muted); }
-.empty-list { margin: 10px 14px; border: 1px dashed var(--line); border-radius: 10px; padding: 14px; font-size: 12.5px; color: var(--muted); text-align: center; line-height: 1.5; }
-
-#liveNone { font-size: 12px; color: var(--muted); }
-
-.open { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
-.lineband { display: grid; grid-template-columns: minmax(280px, 40%) 1fr; gap: 24px; padding: 20px 26px; border-bottom: 1px solid var(--line); align-items: start; flex-shrink: 0; }
-#gameWrap { border-radius: 12px; overflow: hidden; background: #000; }
-#game { width: 100%; max-height: 34vh; aspect-ratio: 160/144; object-fit: contain; image-rendering: pixelated; border-radius: 0; display: block; }
-body.anime #game { aspect-ratio: 16/9; image-rendering: auto; object-fit: cover; }
-.said { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-#lineMeta { font-size: 12px; color: var(--muted); }
-#lineMeta:empty { display: none; }
-#sentence { font-size: 27px; line-height: 1.65; border-bottom: 0; padding-bottom: 0; }
-.said .ctl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
-.said .ctl button { font-size: 14px; }
-#translation { width: auto; flex: 1; min-width: 180px; font-size: 13px; color: var(--muted); border-style: dashed; padding: 7px 12px; }
-#translation.shown { color: var(--text); border-style: solid; }
-#editBody textarea { height: 90px; }
-.wordsarea { padding: 12px 26px 0; min-height: 0; flex: 1; display: flex; flex-direction: column; }
-.wordsarea .tools { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; flex-wrap: wrap; }
-.wordsarea .tools .count { font-size: 13px; color: var(--muted); }
-.wordsarea .tools button, .wordsarea .tools select { font-size: 13px; padding: 5px 11px; }
-.askbtn { color: var(--accent); }
-#rows { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 16px; }
-.row { grid-template-columns: 150px 140px 1fr auto; gap: 14px; padding: 9px 4px; }
-.row .w { font-size: 19px; } .row .m { font-size: 14px; }
-
 .ask { position: absolute; top: 0; right: 0; bottom: 0; width: min(420px, 90%); background: var(--panel); border-left: 1px solid var(--line);
   box-shadow: -12px 0 40px rgba(0,0,0,.45); padding: 16px; display: flex; flex-direction: column; gap: 10px; transform: translateX(105%); transition: transform .18s ease; z-index: 8; }
 .ask.open { transform: none; }
 .ask .ask-head #askClose { width: 28px; height: 28px; padding: 0; font-size: 16px; }
 @media (prefers-reduced-motion: reduce) { .ask { transition: none; } }
-@media (max-width: 1000px) { .lineband { grid-template-columns: 1fr; } .miner { grid-template-columns: 200px minmax(0, 1fr); } }
 [hidden] { display: none !important; }
 
 /* ----- Today, Library and Anki ----- */
@@ -250,8 +179,6 @@ body.anime #game { aspect-ratio: 16/9; image-rendering: auto; object-fit: cover;
 .hub-title { font-size: 26px; margin: 0 0 16px; line-height: 1.2; }
 .hub-date { font-size: 13px; color: var(--muted); }
 .hub-loading, .hub-empty { color: var(--muted); font-size: 14px; padding: 20px 0; }
-.hub-cols { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; }
-.hub-side { display: flex; flex-direction: column; gap: 14px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
 .panel-h { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
 .panel-h b { font-size: 16px; }
@@ -266,19 +193,6 @@ body.anime #game { aspect-ratio: 16/9; image-rendering: auto; object-fit: cover;
 .split i { display: block; height: 100%; }
 .legend { display: flex; gap: 12px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
 .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
-.ringrow { display: flex; gap: 18px; align-items: center; }
-.ring { width: 100px; height: 100px; border-radius: 50%; display: grid; place-items: center; position: relative; flex-shrink: 0; }
-.ring::after { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: var(--panel); }
-.ring span { position: relative; z-index: 1; text-align: center; line-height: 1.15; font-size: 11px; color: var(--muted); }
-.ring b { display: block; font-size: 24px; color: var(--text); font-variant-numeric: tabular-nums; }
-
-.sess { position: relative; padding: 0 0 20px 26px; }
-.sess::before { content: ""; position: absolute; left: 6px; top: 12px; bottom: 0; width: 2px; background: var(--line); }
-.sess:last-child::before { display: none; }
-.sess .node { position: absolute; left: 0; top: 5px; width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--bg); }
-.sess .hd { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
-.sess .hd b { font-size: 15px; }
-.sess .hd .when { margin-left: auto; font-size: 12px; color: var(--muted); }
 .strip { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
 .clip { width: 230px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; cursor: pointer; text-align: left; padding: 0; }
 .clip:hover { border-color: var(--accent); }
@@ -286,10 +200,6 @@ body.anime #game { aspect-ratio: 16/9; image-rendering: auto; object-fit: cover;
 .clip.game img { object-fit: contain; image-rendering: pixelated; }
 .clip .tx { padding: 8px 10px; font-size: 13px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
-.shelf-filters { display: flex; gap: 6px; margin-bottom: 18px; flex-wrap: wrap; }
-.shelf-filters button { font-size: 13px; padding: 5px 13px; border-radius: 99px; }
-.shelf-filters button.on { background: var(--text); color: var(--bg); border-color: var(--text); }
-.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 18px; }
 .tile { text-align: left; background: none; border: 0; padding: 0; cursor: pointer; }
 .tile.static { cursor: default; }
 .tile .art { width: 100%; aspect-ratio: 3 / 4.2; border-radius: 12px; overflow: hidden; position: relative; background: var(--panel-2); display: grid; place-items: center; }
@@ -352,25 +262,96 @@ body.anime #game { aspect-ratio: 16/9; image-rendering: auto; object-fit: cover;
 .minicard .mn { font-size: 14px; margin-top: 4px; }
 .example-pick img { display: block; width: 100%; border-radius: 10px; max-height: 260px; object-fit: cover; background: #000; }
 .example-pick .tx { font-size: 18px; line-height: 1.6; margin: 10px 0 4px; }
-@media (max-width: 1100px) { .hub-cols, .page-body { grid-template-columns: 1fr; } .anki-grid { grid-template-columns: 1fr 1fr; } .anki-right { grid-column: 1 / -1; } }
+@media (max-width: 1100px) { .page-body { grid-template-columns: 1fr; } .anki-grid { grid-template-columns: 1fr 1fr; } .anki-right { grid-column: 1 / -1; } }
 
 /* ----- Cleaner top bar ----- */
 .topbar .brand { margin-right: 18px; }
 .topbar .brand i { width: 30px; height: 30px; font-size: 16px; border-radius: 9px; }
-.topbar .status { font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
-.topbar .status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-.topbar .status.ok::before { background: var(--green); }
-.topbar .status.bad { color: var(--red); } .topbar .status.bad::before { background: var(--red); }
-.iconbtn { width: 32px; height: 32px; padding: 0; border-radius: 9px; font-size: 16px; display: grid; place-items: center; }
-
-/* Anime: Save line at the top of the list */
-
-/* Settings */
-.settings-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
-.settings-grid .settings-form { margin-top: 0; }
-.settings-grid .settings-actions { align-items: center; flex-wrap: wrap; }
-.settings-grid #usagePill.warn { color: var(--amber); }
-@media (max-width: 1100px) { .settings-grid { grid-template-columns: 1fr 1fr; } }
+/* Settings: five picture tiles down the side, and the open one fills the rest of the window */
+#settingsView { display: grid; grid-template: minmax(0, 1fr) / 250px minmax(0, 1fr); padding: 0; overflow: hidden; }
+#settingsView .ok { color: var(--green); } #settingsView .bad { color: var(--red); } #settingsView .warn { color: var(--amber); }
+#settingsView img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center bottom; }
+#settingsView img.pixels { image-rendering: pixelated; }
+#settingsView :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+#settingsNav { display: grid; grid-template-rows: repeat(5, minmax(0, 1fr)); border-right: 1px solid var(--line); min-height: 0; }
+#settingsNav button { position: relative; border: 0; border-radius: 0; padding: 0; overflow: hidden; background: #1a2136; min-height: 0; }
+#settingsNav button:focus-visible { outline-offset: -4px; }
+#settingsNav button + button { border-top: 2px solid var(--bg); }
+#settingsNav button[data-section="claude"] { background: linear-gradient(90deg, #0f1320, #1a2136); }
+#settingsNav button::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(10,11,16,.84) 66px, transparent 125px), linear-gradient(90deg, rgba(10,11,16,.86), rgba(10,11,16,.12)); }
+#settingsNav .on::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--accent); z-index: 2; }
+#settingsNav img { position: absolute; inset: 0; opacity: .55; }
+#settingsNav .on img { opacity: 1; }
+#settingsNav [data-pic="anime"] { height: 130%; } /* the line drawn along the bottom stays out of the tile's name */
+#settingsNav span { position: absolute; left: 20px; right: 12px; bottom: 15px; z-index: 1; text-align: left; }
+#settingsNav b { display: block; font-size: 19px; color: #c3c8d3; }
+#settingsNav .on b { color: #fff; }
+#settingsNav small { display: block; font-size: 13px; color: #a9b0be; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set-cards { display: grid; grid-template: minmax(0, 1fr) / minmax(380px, 30vw) minmax(0, 1fr); }
+.set-rows { padding: 26px 34px 8px; display: flex; flex-direction: column; border-right: 1px solid var(--line); overflow-y: auto; }
+.set-rows h2 { margin: 0 0 14px; font-size: 26px; letter-spacing: -.015em; }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; flex: 1; min-height: 52px; border-bottom: 1px solid #20242d; font-size: 15.5px; }
+.set-row:last-child { border: 0; }
+.set-row > span { color: #b6bcc9; flex: none; }
+.pick { appearance: none; field-sizing: content; min-width: 0; max-width: 100%; border: 0; border-radius: 4px; padding: 4px 20px 4px 0; cursor: pointer; text-align-last: right; text-overflow: ellipsis;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' fill='none' stroke='%238f96a6' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E") no-repeat right center; }
+select.pick:hover:enabled { color: var(--accent); }
+.pick:disabled { opacity: .5; cursor: default; color: inherit; }
+.pick option { background: var(--panel-2); color: var(--text); }
+.sw { appearance: none; flex: none; width: 44px; height: 26px; margin: 0; padding: 0; border: 0; border-radius: 99px; background: #3a4150; position: relative; cursor: pointer; }
+.sw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .12s; }
+.sw:checked { background: var(--accent); } .sw:checked::after { left: 21px; }
+.sw:disabled { opacity: .5; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .sw::after { transition: none; } }
+.go { border: 0; font-weight: 600; padding: 9px 16px; white-space: nowrap; }
+.lnk { border: 0; background: none; padding: 0; color: var(--accent); white-space: nowrap; }
+.set-pic { position: relative; min-height: 0; overflow: hidden; background: #1a2136; }
+.set-card { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; min-width: 0; background: #1b1e25; }
+.set-card .set-pic .pick { position: absolute; right: 20px; top: 18px; max-width: 50%; background-color: rgba(13,15,20,.78); background-position: right 13px center; border-radius: 9px; padding: 8px 33px 8px 13px; font-size: 14px; }
+.card-row { display: grid; grid-template-columns: minmax(0, 1fr) 210px; align-items: center; padding: 0 34px; column-gap: 24px; }
+.card-row + .card-row { border-top: 1px solid #282c36; }
+.card-row .pick { width: 100%; height: 100%; text-align-last: left; color: var(--muted); font-size: 14px; }
+.card-row > div { margin: 11px 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.card-row [data-part="sentence"] { font-size: 25px; line-height: 1.5; }
+.card-row [data-part="sentence"] b { font-weight: inherit; background: #2c3a5c; color: #cfdcff; border-radius: 6px; padding: 1px 6px; }
+.card-row [data-part="translation"] { font-size: 16px; color: #b6bcc9; }
+.card-row [data-part="word"] { font-size: 42px; font-weight: 700; line-height: 1.2; -webkit-line-clamp: 1; }
+.card-row [data-part="reading"] { font-size: 18px; color: #b6bcc9; }
+.card-row [data-part="meaning"] { font-size: 19px; }
+.card-row > div.none { font-size: 16px; font-weight: 400; color: var(--muted); }
+.wave { display: block; fill: var(--accent); width: 300px; max-width: 100%; height: 30px; }
+.set-stage { display: grid; grid-template-rows: minmax(0, 1fr) auto auto; }
+.set-stage > .band { grid-row: 3; }
+.set-stage [data-pic="manga"], .set-stage [data-pic="claude"] { position: absolute; inset: 0; }
+#settingsView .set-stage [data-pic="manga"] { filter: brightness(.8); } /* a white page would glare */
+#settingsView .set-stage [data-pic="claude"] { height: 130%; } /* the line drawn along the bottom stays out from behind the answer */
+.timing { padding: 20px 30px; background: var(--panel); display: flex; align-items: center; justify-content: space-between; gap: 26px; font-size: 15.5px; }
+.timing .bar { flex: 1; height: 44px; position: relative; overflow-x: clip; }
+.timing .wave { width: 100%; max-width: none; height: 44px; fill: #5b6478; }
+.timing em { position: absolute; top: -3px; bottom: -3px; border: 2px solid var(--accent); border-radius: 9px; background: rgba(122,162,255,.16); }
+.step { display: inline-flex; align-items: center; gap: 4px; }
+.step button { border: 0; width: 32px; height: 32px; padding: 0; font-size: 17px; }
+.step input { width: 52px; border: 0; background: none; padding: 4px 0; text-align: right; font-variant-numeric: tabular-nums; appearance: textfield; }
+.step input::-webkit-inner-spin-button { display: none; }
+.step i { font-style: normal; margin-right: 8px; }
+.band { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); border-top: 1px solid var(--line); }
+.band > * { min-width: 0; min-height: 86px; padding: 18px 22px; display: flex; align-items: center; justify-content: space-between; gap: 14px; font-size: 15.5px; }
+.band > * + * { border-left: 1px solid var(--line); }
+.band > * > span:first-child { color: #b6bcc9; min-width: 0; }
+.band > * > span:first-child:not(:has(#subsFound)) { flex: none; }
+#consoleIpRow { gap: 8px; } #consoleIp { padding: 6px 8px; } /* room for the longest address */
+.band > label:has(#aiQuick, #aiStrong) { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; } /* a long model name goes under its label */
+.band small { display: block; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.band .v { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px 14px; min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.band input:not(.sw) { min-width: 0; width: 100%; max-width: 230px; }
+#phoneQr svg { display: block; border-radius: 8px; }
+.talk { position: relative; height: 100%; padding: 40px 60px; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 18px; font-size: 20px; line-height: 1.6; }
+img:not([hidden]) + .talk { background: linear-gradient(90deg, rgba(10,11,16,.9), rgba(10,11,16,.6)); }
+.talk p { margin: 0; max-width: 76ch; white-space: pre-wrap; flex-shrink: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 12; }
+.talk .said { max-width: 100%; font-size: 34px; font-weight: 600; line-height: 1.4; -webkit-line-clamp: 2; }
+.talk .asked { -webkit-line-clamp: 3; background: var(--accent); color: #0b1020; border-radius: 16px 16px 16px 4px; padding: 0 8px; border: 10px solid var(--accent); } /* a border, so a cut line can't show under the last one */
+@media (max-height: 940px) { .talk p:last-child { -webkit-line-clamp: 8; } }
+@media (max-width: 1100px) { #settingsView { grid-template-columns: 170px minmax(0, 1fr); } .set-cards { grid-template-columns: minmax(330px, 1fr) minmax(0, 1fr); } .card-row { grid-template-columns: minmax(0, 1fr) 130px; padding: 0 20px; } }
 
 /* Anki: everything fits without scrolling */
 #ankiView { overflow: hidden; padding-top: 18px; }
@@ -395,120 +376,243 @@ body.anime #game { aspect-ratio: 16/9; image-rendering: auto; object-fit: cover;
 .leech .acts { grid-column: 2; grid-row: 1 / span 2; flex-direction: column; gap: 4px; align-items: stretch; }
 .leech .acts button { padding: 3px 10px; font-size: 11.5px; }
 .leech .top .lp { margin-left: 8px; }
-.wchip.learn { display: inline-flex; align-items: center; gap: 2px; padding-right: 4px; }
-.learn-add { margin-left: 6px; width: 22px; height: 22px; padding: 0; border-radius: 6px; font-size: 14px; line-height: 1; color: var(--accent); }
-.wchip.added { border-color: #2c5c49; } .wchip.added .learn-add { color: var(--green); }
-.made { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
-.made-label { font-size: 12px; color: var(--muted); margin-right: 4px; }
 .clip .tx { max-height: calc(3em + 16px); }
-body.discord .anime-only, body.discord .game-only, body.discord .manga-only { display: none !important; }
-body.manga .anime-only, body.manga .game-only, body.manga .discord-only { display: none !important; }
-body.manga #game { image-rendering: auto; object-fit: contain; }
-body.manga .cap img { image-rendering: auto; object-fit: cover; }
-body.discord #game { aspect-ratio: 16/9; image-rendering: auto; object-fit: contain; }
-body.discord .cap img { image-rendering: auto; object-fit: cover; }
-
-/* The same top-left block in every miner */
-.source { padding: 12px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 9px; }
-.source-head { display: flex; align-items: center; gap: 8px; min-height: 26px; }
-.source-head select { margin-left: auto; font-size: 12px; padding: 3px 6px; }
-.source-state { background: none; border: 0; padding: 0; text-align: left; font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 7px; }
-.source-state::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
-.source-state.ok { color: var(--text); } .source-state.ok::before { background: var(--green); }
-.source-state.warn::before { background: var(--amber); } .source-state.bad::before { background: var(--red); }
-button.source-state:hover { border: 0; color: var(--text); }
-.source .scr { position: relative; border-radius: 8px; overflow: hidden; background: #000; border: 1px solid var(--line); height: 126px; display: grid; place-items: center; }
-.source .scr img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
-.source .scr img:not([src]) { display: none; }
-.capture { width: 100%; padding: 10px; font-size: 15px; border-radius: 10px; }
-.capture-hint { border: 1px dashed var(--line); color: var(--muted); font-size: 12.5px; line-height: 1.45; text-align: center; padding: 9px 10px; }
-body.anime .discord-only, body.game .discord-only { display: none !important; }
-body.anime .manga-only, body.game .manga-only, body.discord .manga-only { display: none !important; }
-#translation { flex: 1 1 100%; text-align: left; }
+/* Book pages: photos of a physical manga */
+#pagesView { display: flex; flex-direction: column; }
+#pagesView[hidden] { display: none; }
+.pages-head { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.pages-head .hub-title { margin: 0; }
+.book { margin-bottom: 16px; }
+.book .panel-h { align-items: center; }
+.book .panel-h b { cursor: text; }
+.book .panel-h .cover { width: 34px; height: 48px; object-fit: cover; border-radius: 4px; flex: none; }
+.book .panel-h button { font-size: 13px; padding: 4px 12px; }
+.pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; }
+.pg { padding: 0; background: var(--panel-2); border-radius: 10px; overflow: hidden; text-align: left; position: relative; }
+.pg img { display: block; width: 100%; aspect-ratio: 3 / 4.2; object-fit: cover; background: #000; }
+.pg .wait { width: 100%; aspect-ratio: 3 / 4.2; display: grid; place-items: center; color: var(--muted); font-size: 12px; padding: 10px; text-align: center; }
+.pg .lbl { display: flex; gap: 6px; padding: 6px 9px; font-size: 12px; color: var(--muted); }
+.pg .lbl b { color: var(--text); font-weight: 600; }
+.pg .chip { position: absolute; left: 7px; top: 7px; font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--amber); color: #0b1020; }
+.pg .chip.done { background: var(--green); }
+#pageView { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; }
+#pageView[hidden] { display: none; }
+.page-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.page-bar b { font-size: 17px; }
+.page-bar label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.page-bar input { width: 64px; padding: 4px 8px; }
+.page-bar button.done { background: #12261f; border-color: #2c5c49; color: var(--green); font-weight: 600; }
+.page-photo { flex: 1; min-height: 0; display: grid; place-items: center; }
+.page-photo .frame { position: relative; max-width: 100%; cursor: crosshair; user-select: none; touch-action: none; }
+.page-photo img { display: block; max-width: 100%; max-height: calc(100vh - 170px); border-radius: 8px; }
+.page-photo .bx { position: absolute; border: 2px solid var(--green); background: #3ecf8e1a; border-radius: 6px; pointer-events: none; }
+.page-photo .bx.reading { border-color: var(--accent); background: #7aa2ff22; animation: pulse 1s ease-in-out infinite; }
+.page-photo .bx.drag { border-color: var(--accent); background: #7aa2ff22; border-style: dashed; }
+@keyframes pulse { 50% { opacity: .45; } }
 #undoBar { display: none; align-items: center; gap: 10px; font-size: 13px; }
 #undoBar span { flex: 1; }
 #undoBar button { padding: 3px 14px; font-size: 13px; }
-.learn-know { margin-left: 2px; width: 22px; height: 22px; padding: 0; border-radius: 6px; font-size: 12px; line-height: 1; color: var(--muted); }
-.learn-know:hover { color: var(--green); }
+/* Words you already know: 20 cards filling the window */
+#easyBox { background: var(--bg); padding: 26px 34px; }
+#easyBox.open { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; align-items: stretch; justify-content: stretch; }
+#easyBox.open ~ #toasts { z-index: 21; }
+.easy-head { display: flex; align-items: center; gap: 16px; }
+.easy-head h2 { margin: 0; font-size: 28px; letter-spacing: -.02em; flex: 1; }
+.easy-head span { color: var(--muted); font-size: 14px; }
+.easy-head button, .easy-foot button { border: 0; }
+.easy-bar { height: 3px; background: #232833; margin-top: 18px; }
+.easy-bar i { display: block; height: 100%; background: var(--accent); }
+#easyWords { display: grid; grid-template: repeat(4, minmax(0, 1fr)) / repeat(5, minmax(0, 1fr)); gap: 14px; padding: 20px 0; min-height: 0; }
+#easyWords button { position: relative; border: 0; background: var(--panel); border-radius: 14px; min-width: 0; min-height: 0; padding: 8px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+#easyWords button:hover { background: var(--panel-2); }
+#easyWords b { font-size: clamp(32px, 4.6vh, 46px); font-weight: 500; line-height: 1.2; white-space: nowrap; }
+#easyWords em { font-style: normal; font-size: 17px; line-height: 1.2; min-height: 20px; color: #b6bcc9; }
+#easyWords small { font-size: 16px; color: #b6bcc9; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#easyWords [aria-pressed="true"] { background: #14271f; }
+#easyWords [aria-pressed="true"]:hover { background: #193227; }
+#easyWords [aria-pressed="true"] b { color: var(--green); }
+#easyWords [aria-pressed="true"]::after { content: "✓"; position: absolute; right: 14px; top: 10px; color: var(--green); font-size: 17px; }
+.easy-foot { display: flex; justify-content: space-between; }
+.easy-foot button { padding: 12px 20px; border-radius: 11px; }
 .wchip[data-card] { cursor: default; }
 .wchip[data-card]:hover { border-color: var(--accent); }
 .page-body.words-only { grid-template-columns: 1fr; }
 .page-body.words-only > div:first-child { display: none; }
 .page-body.words-only .wl { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); column-gap: 24px; }
+/* ----- Lines: every saved line as a picture, and the open one with its words beside it ----- */
+body { grid-template-rows: 60px minmax(0, 1fr); }
+:root { --pane: #11141a; --raise: #1b1f28; --soft: #c3c8d3; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.topbar { height: 60px; padding: 0 28px; }
+.topbar .brand { margin-right: 24px; }
+.topbar .brand i { width: 34px; height: 34px; font-size: 17px; border-radius: 9px; }
+.tabs { gap: 34px; } .tabs button { font-size: 16px; font-weight: 600; }
+.topbar .status { border: 0; background: none; padding: 10px 0; font-size: 14px; color: var(--muted); }
+.topbar .status:hover { color: var(--text); } .topbar .status.bad { color: var(--red); }
+.wall h2, .miner h2, .shelf-head h2 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -.01em; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--raise); font-size: 15px; font-weight: 600; white-space: nowrap; }
+.btn:hover { background: #252a36; } .btn.small { min-height: 36px; padding: 0 12px; font-size: 13px; }
+.btn.primary:hover { background: #90b2ff; }
+.btn svg, .ic svg { width: 18px; height: 18px; flex: none; }
+.ic { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--soft); }
+.ic:hover { background: var(--raise); color: var(--text); }
+.seg { padding: 3px; border-radius: 11px; background: var(--raise); }
+.seg button, .seg button:first-child, .seg button:last-child { height: 38px; padding: 0 15px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 14px; font-weight: 600; }
+.seg button:hover { color: var(--text); } .seg button.on { background: #2f3542; color: var(--text); }
+
+.wall { display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 22vw, 420px); min-height: 0; }
+.wall-main { display: flex; flex-direction: column; min-height: 0; }
+.wall-bar { display: flex; align-items: center; gap: 14px; padding: 24px 28px 0; flex-wrap: wrap; }
+.wall-bar input, .wall-bar select { height: 44px; border: 0; background-color: var(--raise); border-radius: 10px; padding: 0 14px; }
+.wall-bar input { width: 240px; }
+#wall { flex: 1; min-height: 0; overflow-y: auto; padding: 0 28px 40px; }
+.day { margin: 26px 0 14px; color: var(--muted); font-size: 14px; }
+.lines { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 26px 18px; }
+.cap { position: relative; min-width: 0; }
+.cap .pick-line { display: block; width: 100%; padding: 0; border: 0; border-radius: 10px; background: none; text-align: left; }
+.cap img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 10px; background: #000; }
+.cap[data-kind="game"] img { image-rendering: pixelated; object-fit: contain; }
+.cap .pick-line:hover img { filter: brightness(1.12); }
+.cap b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 11px 0 3px; font-size: 18px; line-height: 1.5; font-weight: 600; }
+.cap .from { display: block; color: var(--muted); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cap .remove { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: rgba(13,15,20,.82); color: var(--text); line-height: 1; opacity: 0; }
+.cap:hover .remove, .cap .remove:focus-visible { opacity: 1; } .cap .remove:hover { color: var(--red); }
+.empty-list { margin: 26px 0; color: var(--muted); font-size: 15px; }
+.source-state { border: 0; background: none; padding: 10px 0; color: var(--muted); font-size: 14px; max-width: 340px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.source-state:hover { color: var(--text); } .source-state.ok { color: var(--soft); } .source-state.warn { color: var(--amber); } .source-state.bad { color: var(--red); }
+#screen.off { display: none; }
+.wall-side { border-left: 1px solid var(--line); background: var(--pane); padding: 28px; overflow-y: auto; }
+.wall-side .scr { aspect-ratio: 5/3; margin-bottom: 28px; border-radius: 10px; overflow: hidden; background: #000; }
+.wall-side .scr img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+.today { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 16px 0 36px; }
+.today b { display: block; font-size: 30px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.today span { color: var(--muted); font-size: 14px; }
+#learnNext { margin-top: 14px; }
+.w-row { display: flex; align-items: center; gap: 6px; min-height: 68px; border-top: 1px solid var(--line); }
+.w-row[hidden] { display: none; }
+.w-row > div { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; padding: 8px 0; }
+.w-row b { flex: none; font-size: 24px; font-weight: 600; } .w-row span { min-width: 0; color: var(--soft); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.w-row .learn-know { margin-right: -12px; } .w-row.added .learn-add { color: var(--green); opacity: 1; } .w-row.added .learn-know { visibility: hidden; }
+
+.miner { position: relative; display: grid; grid-template-columns: clamp(230px, 15.6vw, 300px) minmax(0, 1fr) clamp(400px, 32vw, 620px); min-height: 0; overflow: hidden; }
+.slimlist { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--pane); }
+.listhead { display: flex; align-items: center; gap: 6px; padding: 14px 12px 8px 8px; }
+#history { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 20px; }
+#history .pick-line { display: flex; align-items: center; gap: 12px; padding: 10px; }
+#history .pick-line:hover { background: #171b23; } #history .cap.on .pick-line { background: var(--raise); }
+#history .pick-line:hover img { filter: none; }
+#history .cap img { flex: none; width: 84px; border-radius: 6px; } #history .cap b { margin: 0; font-size: 14px; font-weight: 500; line-height: 1.45; }
+#history .cap .remove { top: 50%; transform: translateY(-50%); }
+.line { display: flex; flex-direction: column; align-items: stretch; min-width: 0; min-height: 0; overflow-y: auto; padding: 24px 32px 32px; }
+#gameWrap { width: 100%; border-radius: 14px; overflow: hidden; background: #000; margin-bottom: 22px; }
+#game { display: block; width: 100%; max-height: 54vh; aspect-ratio: 16/9; object-fit: contain; }
+body.manga #gameWrap, body.discord #gameWrap, .cap[data-kind="manga"] img { background: var(--raise); } body.anime #game { object-fit: cover; } body.game #game { image-rendering: pixelated; }
+body:not(.anime) .anime-only, body:not(.game) .game-only { display: none !important; }
+#lineMeta { font-size: 14px; color: var(--muted); } #lineMeta:empty { display: none; }
+#boxPicker { margin: 10px 0 0; }
+#sentence { margin: 6px 0; padding: 0; border: 0; font-size: 34px; line-height: 1.6; font-weight: 600; }
+#sentence.all { max-height: none; font-size: 26px; }
+#sentence .seg-word:hover { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 3px; text-underline-offset: 9px; }
+#translation { align-self: flex-start; min-height: 44px; padding: 8px 0; border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1.5; text-align: left; width: auto; }
+#translation:hover, #translation.shown { color: var(--soft); }
+.ctl { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
+#editBody { margin-top: 16px; } #editBody .btn { align-self: flex-start; }
+.wordsarea { display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 24px 28px 0; border-left: 1px solid var(--line); background: var(--pane); }
+.wordsarea .tools { display: flex; align-items: center; gap: 14px; margin: 0 0 20px; }
+.wordsarea .notes { display: flex; gap: 14px; margin: -8px 0 10px; color: var(--muted); font-size: 14px; } .wordsarea .notes:not(:has(span:not(:empty))) { display: none; } .notes span { margin: 0 !important; }
+#rows { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 24px; scrollbar-gutter: stable; margin-right: -18px; padding-right: 8px; }
+.row { display: flex; align-items: center; gap: 14px; min-height: 96px; border-top: 1px solid var(--line); }
+.row.hi .k { color: var(--accent); }
+.row .k { flex: none; width: 128px; font-size: 27px; font-weight: 600; line-height: 1.7; cursor: pointer; overflow-wrap: anywhere; }
+.row rt { font-size: 12px; font-weight: 500; color: var(--muted); }
+.row .m { flex: 1; min-width: 0; color: var(--soft); font-size: 15px; line-height: 1.45; } .row .m > div { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; } .row .m small { display: block; color: var(--muted); font-size: 13px; margin-top: 3px; }
+.row .tag { font-size: 14px; color: var(--muted); display: inline-flex; align-items: center; gap: 7px; } .row .tag.in { color: var(--green); } .row .tag svg { width: 18px; height: 18px; }
+.row .more { margin-right: -8px; }
+@media (max-width: 1600px) { .wordsarea { padding: 24px 20px 0; } .wordsarea .tools { gap: 10px; } .wordsarea .seg button:nth-child(n) { padding: 0 12px; } .wordsarea .tools .btn { padding: 0 14px; } .row .k { width: 100px; font-size: 24px; } .row { gap: 10px; } .row .add { padding: 0 14px; } #sentence { font-size: 30px; } }
+@media (max-width: 1100px) { .miner { grid-template-columns: minmax(0, 1fr) minmax(380px, 44%); } .slimlist { display: none; } .wall { grid-template-columns: minmax(0, 1fr); } .wall-side { display: none; } }
+
+/* ----- Library ----- */
+#libraryView { padding: 28px 28px 40px; }
+.goal { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 26px; align-items: center; padding-bottom: 28px; margin-bottom: 26px; border-bottom: 1px solid var(--line); }
+.goal:not(:has(img)) { grid-template-columns: minmax(0, 1fr) auto; }
+.goal img { display: block; width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 10px; }
+.goal h1 { margin: 0 0 4px; font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
+.goal span { color: var(--muted); } .goal .meter { height: 6px; margin: 16px 0 10px; border-radius: 9px; background: var(--raise); overflow: hidden; } .goal .meter i { display: block; height: 100%; border-radius: 9px; background: var(--accent); }
+.shelf-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 22px; }
+.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 28px 20px; }
+.tile .art { aspect-ratio: 2/3; border-radius: 10px; }
+.tile .t { margin-top: 11px; font-size: 16px; font-weight: 600; } .tile .s { font-size: 14px; }
+.page-head { margin: -28px -28px 0; }
 </style>
 </head>
 <body>
 <header class="topbar">
   <span class="brand" title="Anki Card Miner"><i>語</i></span>
   <nav class="tabs" id="tabs">
-    <button type="button" data-tab="today">Recent</button>
+    <button type="button" data-tab="lines">Lines</button>
     <button type="button" data-tab="library">Library</button>
-    <button type="button" data-tab="anime">Anime</button>
-    <button type="button" data-tab="manga">Manga</button>
-    <button type="button" data-tab="game">Game</button>
-    <button type="button" data-tab="discord">Discord</button>
     <button type="button" data-tab="anki">Anki</button>
     <button type="button" data-tab="settings">Settings</button>
   </nav>
   <span class="spacer"></span>
-  <span class="status" id="animePill">Anki</span>
-  <button class="iconbtn" id="reload" title="Check Anki again for which words are already in your decks" aria-label="Refresh decks">↻</button>
+  <button class="status" id="reload"></button>
 </header>
-<main class="miner" id="minerView">
+<main class="wall" id="linesView">
+  <div class="wall-main">
+    <div class="wall-bar">
+      <span class="seg" id="sources"><button data-source="all">All</button><button data-source="anime">Anime</button><button data-source="manga">Manga</button><button data-source="game">Game</button><button data-source="discord">Discord</button></span>
+      <input id="search" type="search" placeholder="Search lines" aria-label="Search lines">
+      <span class="spacer"></span>
+      <button class="source-state" id="seanimePill" data-for="anime" title="Anime settings">Anime…</button>
+      <button class="source-state" id="viewerPill" data-for="game" title="Change the game in Settings">Console…</button>
+      <select id="screen" data-for="game" aria-label="Which screen of the console to read"><option value="top">Top</option><option value="bottom">Bottom</option></select>
+      <button class="btn" id="bookPagesBtn" data-for="manga">Book pages</button>
+      <button class="btn primary" id="saveLineBtn" data-for="all anime game">Save line</button>
+    </div>
+    <div id="wall"></div>
+  </div>
+  <aside class="wall-side">
+    <div class="scr" hidden><img id="liveFrame" alt="The console's screen right now"></div>
+    <h2>Anki today</h2>
+    <div id="todayAnki"></div>
+    <h2>Learn next</h2>
+    <div id="learnNext"></div>
+  </aside>
+</main>
+<main class="miner" id="minerView" hidden>
   <aside class="slimlist">
-    <div class="source game-only">
-      <div class="source-head"><button class="source-state" id="viewerPill" title="Change the game in Settings">Console…</button>
-        <select id="screen" title="Which screen of the console to read"><option value="top">Top</option><option value="bottom">Bottom</option></select></div>
-      <div class="scr"><img id="liveFrame" alt="The console's screen right now"><span id="liveNone">No picture from the console yet</span></div>
-      <button class="primary capture" id="readBtn" title="Reads the text box on the console's screen">Save line</button>
-    </div>
-    <div class="source anime-only">
-      <div class="source-head"><button class="source-state" id="seanimePill" title="Anime settings">Anime…</button></div>
-      <button class="primary capture" id="saveLineBtn" title="Saves the line being spoken right now in Kotatsu or Seanime">Save line</button>
-    </div>
-    <div class="source manga-only">
-      <div class="source-head"><span class="source-state ok">Kotatsu: ready</span></div>
-      <div class="capture capture-hint">In Kotatsu, read a manga in Japanese and press Save bubble, then drag a box around a speech bubble</div>
-    </div>
-    <div class="source discord-only">
-      <div class="source-head"><span class="source-state ok">YomiCord: ready</span></div>
-      <div class="capture capture-hint">In Discord, right-click a message and choose Look up with YomiCord</div>
-    </div>
-    <div class="listhead"><b id="listTitle">Lines</b><input id="search" placeholder="Search lines"></div>
+    <div class="listhead"><button class="ic" id="allLines" aria-label="Back to all lines"></button><h2>Lines</h2><span class="spacer"></span><button class="btn small" id="backToPage" hidden>Back to page</button></div>
     <div id="history"></div>
   </aside>
-  <section class="open">
-    <div class="lineband">
-      <div id="gameWrap"><img id="game" alt=""><div id="drag"></div><div id="noBoxPicture">No picture saved for this box. It was joined before pictures were kept for every box.</div></div>
-      <div class="said">
-        <div id="lineMeta"></div>
-        <div id="boxPicker"></div>
-        <div id="speaker"></div>
-        <div id="sentence" lang="ja"></div>
-        <div class="ctl">
-          <button class="anime-only" id="lineBefore" title="Swap this for the line before, if Save line was pressed late">◀ Previous line</button>
-          <button class="anime-only primary" id="playLine" title="Play the line from the episode"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg> Play line</button>
-          <button class="anime-only" id="lineAfter" title="Swap this for the line after, if Save line was pressed early">Next line ▶</button>
-          <button class="game-only" id="joinBtn" title="Reads the next text box and adds it to this line, for sentences that run over several boxes">Add next line ▶</button>
-          <button id="editBtn" aria-expanded="false">Edit text</button>
-          <button id="translation">Hover to see the translation</button>
-        </div>
-        <div id="editBody">
-          <textarea id="text" lang="ja" placeholder="Type or paste Japanese to fix a misread. The picture stays on the card."></textarea>
-          <button id="readText">Read this text</button>
-        </div>
-      </div>
+  <section class="line">
+    <div id="gameWrap"><img id="game" alt=""><div id="drag"></div><div id="noBoxPicture">No picture saved for this box. It was joined before pictures were kept for every box.</div></div>
+    <div id="lineMeta"></div>
+    <div id="boxPicker"></div>
+    <div id="speaker"></div>
+    <div id="sentence" lang="ja"></div>
+    <button id="translation">Show translation</button>
+    <div class="ctl">
+      <button class="btn primary anime-only" id="playLine"></button>
+      <button class="btn anime-only" id="lineBefore" title="Swap this for the line before, if Save line was pressed late"></button>
+      <button class="btn anime-only" id="lineAfter" title="Swap this for the line after, if Save line was pressed early"></button>
+      <button class="btn primary game-only" id="readBtn">Save line</button>
+      <button class="btn game-only" id="joinBtn" title="Reads the next text box and adds it to this line, for sentences that run over several boxes">Add next line</button>
+      <button class="btn" id="editBtn" aria-expanded="false">Edit text</button>
     </div>
-    <div class="wordsarea">
-      <div class="tools">
-        <span class="seg"><button id="vWords" class="on">Words</button><button id="vGrammar">Grammar</button></span>
-        <span class="seg" id="filterTabs"><button id="fNew">New only</button><button id="fAll" class="on">All</button></span>
-        <span class="count"><span id="count">No line open</span><span id="toCheck"></span><span id="aiNote"></span></span>
-        <span class="spacer"></span>
-        <button class="askbtn" id="askBtn" title="Ask Claude a question about this line">✦ Ask Claude</button>
-      </div>
-      <div id="rows" lang="ja"></div>
+    <div id="editBody">
+      <textarea id="text" lang="ja" placeholder="Type or paste Japanese to fix a misread. The picture stays on the card."></textarea>
+      <button class="btn" id="readText">Read this text</button>
     </div>
+  </section>
+  <section class="wordsarea">
+    <div class="tools">
+      <span class="seg"><button id="vWords" class="on">Words</button><button id="vGrammar">Grammar</button></span>
+      <span class="seg" id="filterTabs"><button id="fNew">New</button><button id="fAll" class="on">All</button></span>
+      <span class="spacer"></span>
+      <button class="btn" id="askBtn">Ask Claude</button>
+    </div>
+    <div class="notes"><span id="toCheck"></span><span id="aiNote"></span></div>
+    <div id="rows" lang="ja"></div>
   </section>
   <aside class="ask" id="askPanel">
     <div class="ask-head"><span>Ask Claude about this line</span><button id="aiSettingsBtn">Settings</button><button id="askClose" aria-label="Close">×</button></div>
@@ -516,24 +620,28 @@ body.anime .manga-only, body.game .manga-only, body.discord .manga-only { displa
     <div class="ask-row"><input id="chatInput" lang="ja" placeholder="What is もつ doing here?" aria-label="Your question"><button id="chatSend">Ask</button></div>
   </aside>
 </main>
-<main class="hub" id="todayView" hidden>
-  <div class="hub-cols">
-    <div>
-      <h2 class="hub-title">Recently mined</h2>
-      <div id="todaySessions"></div>
+<main class="hub" id="pagesView" hidden>
+  <div id="pagesShelf">
+    <div class="pages-head"><button id="pagesClose">Lines</button><h2 class="hub-title">Book pages</h2><span class="spacer"></span>
+      <span class="pill" id="readerPill" hidden></span><button class="primary" id="newBook">New book</button></div>
+    <div id="bookList"></div>
+  </div>
+  <div id="pageView" hidden>
+    <div class="page-bar">
+      <button id="pageBack">◀ Pages</button><b id="pageTitle"></b>
+      <label>Page <input id="pageNumber" autocomplete="off"></label>
+      <button id="pagePrev" title="Page before (←)">◀</button><button id="pageNext" title="Page after (→)">▶</button>
+      <span class="spacer"></span><span class="hint" id="pageHint">Tap a speech bubble, or drag a box around it</span>
+      <button id="pageTurn" title="Turn the photo a quarter turn">↻ Turn</button><button id="pageDone">Mark done</button><button id="pageDelete">Delete page</button>
     </div>
-    <div class="hub-side">
-      <div class="panel" id="todayAnki"></div>
-      <div class="panel"><div class="panel-h"><b>Learn next</b><small>seen most in your lines, no card yet</small></div><div class="chips" id="learnNext"></div></div>
-    </div>
+    <div class="page-photo"><div class="frame" id="pageFrame"><img id="pagePhoto" alt="The page" draggable="false"><div id="pageBoxes"></div></div></div>
   </div>
 </main>
 <main class="hub" id="libraryView" hidden>
   <div id="libraryShelf">
-    <h2 class="hub-title">Library</h2>
-    <div class="shelf-filters" id="shelfFilters">
-      <button data-f="all" class="on">All</button><button data-f="anime">Anime</button><button data-f="manga">Manga</button><button data-f="game">Games</button><button data-f="other">Other sources</button>
-    </div>
+    <section class="goal" id="goal" hidden></section>
+    <div class="shelf-head"><h2>Your shows, manga and games</h2><span class="spacer"></span>
+      <span class="seg" id="shelfFilters"><button data-f="all" class="on">All</button><button data-f="anime">Anime</button><button data-f="manga">Manga</button><button data-f="game">Games</button><button data-f="other">Other</button></span></div>
     <div class="shelf" id="shelf"><div class="hub-loading">Loading your library…</div></div>
   </div>
   <div id="libraryPage" hidden></div>
@@ -554,64 +662,80 @@ body.anime .manga-only, body.game .manga-only, body.discord .manga-only { displa
     </div>
   </div>
 </main><main class="hub" id="settingsView" hidden>
-  <h2 class="hub-title">Settings</h2>
-  <div class="settings-grid">
-    <section class="panel">
-      <div class="panel-h"><b>Anki</b></div>
-      <div class="settings-form">
-        <label>New word cards go to <select id="deck"></select></label>
-        <label>Grammar cards go to <select id="grammarDeck"></select></label>
-        <label>Note type <select id="noteType"></select></label>
-        <label>Audio on anime cards
-          <select id="cardAudio">
-            <option value="line">The line from the show</option>
-            <option value="word">The word</option>
-            <option value="both">Both, the line then the word</option>
-          </select>
-        </label>
-        <label class="check"><input id="openAnki" type="checkbox"> Open Anki in the background when this app starts</label>
-        <label class="check"><input id="ankiStartup" type="checkbox"> Start Anki minimised when Windows starts, so cards can always be added</label>
-        <div class="settings-actions"><button id="reloadSettings">↻ Check Anki for new cards</button></div>
+  <nav id="settingsNav">
+    <button type="button" data-section="cards"><img data-pic="card" alt="" hidden><span><b>Cards</b><small id="cardsState"></small></span></button>
+    <button type="button" data-section="anime"><img data-pic="anime" alt="" hidden><span><b>Anime</b><small id="animeState"></small></span></button>
+    <button type="button" data-section="game"><img data-pic="game" alt="" hidden><span><b>Game</b><small id="gameState"></small></span></button>
+    <button type="button" data-section="manga"><img data-pic="manga" alt="" hidden><span><b>Manga</b><small>Phone and book pages</small></span></button>
+    <button type="button" data-section="claude"><span><b>Claude</b><small id="claudeState"></small></span></button>
+  </nav>
+  <section class="set-cards" data-section="cards">
+    <div class="set-rows">
+      <h2>Cards</h2>
+      <label class="set-row"><span>New words go to</span><select class="pick" id="deck"></select></label>
+      <label class="set-row"><span>Grammar goes to</span><select class="pick" id="grammarDeck"></select></label>
+      <label class="set-row"><span>Note type</span><select class="pick" id="noteType"></select></label>
+      <label class="set-row"><span>Sound on anime cards</span>
+        <select class="pick" id="cardAudio">
+          <option value="line">The line from the show</option>
+          <option value="word">The word</option>
+          <option value="both">Both, the line then the word</option>
+        </select>
+      </label>
+      <div class="set-row"><span>Words you already know</span><button class="go" id="easyOpen">Go through them</button></div>
+      <label class="set-row"><span>Open Anki with this app</span><input class="sw" id="openAnki" type="checkbox"></label>
+      <label class="set-row"><span>Start Anki with Windows</span><input class="sw" id="ankiStartup" type="checkbox"></label>
+    </div>
+    <div class="set-card" id="cardFields">
+      <div class="set-pic"><img data-pic="card" alt="" hidden><select class="pick" data-field="image" aria-label="Picture"></select></div>
+      <div>
+        <div class="card-row"><div data-part="sentence" lang="ja"></div><select class="pick" data-field="sentence" aria-label="Sentence"></select></div>
+        <div class="card-row"><div data-part="translation"></div><select class="pick" data-field="translation" aria-label="Translation"></select></div>
+        <div class="card-row"><div data-part="word" lang="ja"></div><select class="pick" data-field="word" aria-label="Word"></select></div>
+        <div class="card-row"><div data-part="reading" lang="ja"></div><select class="pick" data-field="reading" aria-label="Reading"></select></div>
+        <div class="card-row"><div data-part="meaning"></div><select class="pick" data-field="meaning" aria-label="Meaning"></select></div>
+        <div class="card-row"><div data-part="audio"></div><select class="pick" data-field="audio" aria-label="Audio"></select></div>
       </div>
-    </section>
-    <section class="panel">
-      <div class="panel-h"><b>Card fields</b></div>
-      <div class="settings-form" id="cardFields"></div>
-    </section>
-    <section class="panel">
-      <div class="panel-h"><b>Anime</b></div>
-      <div class="anime-info" id="animeInfo"></div>
-      <div class="settings-form">
-        <label>Jimaku API key, to download Japanese subtitles automatically
-          <input id="jimakuKey" type="password" autocomplete="off" placeholder="Paste your key from jimaku.cc → Account">
-        </label>
-        <label>Subtitle timing, in seconds. If saved lines are a line early, try a positive number like 1.5
-          <input id="subtitleOffset" type="number" step="0.1">
-        </label>
-        <div class="settings-actions"><button id="findAgain">Look for subtitles again</button></div>
-      </div>
-    </section>
-    <section class="panel">
-      <div class="panel-h"><b>Game</b></div>
-      <div class="settings-form">
-        <label>The game on your New 2DS XL, in English or Japanese <input id="gameInput" placeholder="Koto Battle"></label>
-        <label>Console address <input id="consoleIp" inputmode="decimal" autocomplete="off" placeholder="192.168.x.x"></label>
-        <label>IGDB client ID, for box art <input id="igdbId" autocomplete="off"></label>
-        <label>IGDB client secret <input id="igdbSecret" type="password" autocomplete="off"></label>
-        <div class="hint" id="igdbState"></div>
-      </div>
-    </section>
-    <section class="panel">
-      <div class="panel-h"><b>Claude</b><small id="usagePill"></small></div>
-      <div class="settings-form">
-        <div id="aiAccount" class="hint"></div>
-        <label>Questions and meaning checks <select id="aiQuick"></select></label>
-        <label>Grammar and "Ask again" <select id="aiStrong"></select></label>
-        <label class="check"><input id="aiAuto" type="checkbox"> Choose the meaning that fits each line</label>
-      </div>
-    </section>
-  </div>
+    </div>
+  </section>
+  <section class="set-stage" data-section="anime" hidden>
+    <div class="set-pic"><img data-pic="anime" alt="" hidden></div>
+    <div class="timing"><span>Subtitle timing</span><div class="bar" id="lineSound" hidden></div>
+      <span class="step"><button type="button" id="timingLess" aria-label="0.1 seconds earlier">−</button><input id="subtitleOffset" type="number" step="0.1" aria-label="Subtitle timing in seconds"><i>s</i><button type="button" id="timingMore" aria-label="0.1 seconds later">+</button></span></div>
+    <div class="band">
+      <div><span>Kotatsu and Seanime</span><span class="v" id="animeInfo"></span></div>
+      <div><span>Subtitles from Jimaku</span><span class="v"><span id="jimakuState"></span><button type="button" class="lnk" id="jimakuChange">Change key</button><input id="jimakuKey" type="password" autocomplete="off" placeholder="Key from jimaku.cc" aria-label="Jimaku key" hidden></span></div>
+      <div><span>Missing subtitles<small id="subsFound"></small></span><button type="button" class="go" id="findAgain">Look again</button></div>
+    </div>
+  </section>
+  <section class="set-stage" data-section="game" hidden>
+    <div class="set-pic"><img data-pic="game" alt="" hidden></div>
+    <div class="band">
+      <label><span>Console</span><select class="pick" id="consoleKind"><option value="2ds">New 2DS XL</option><option value="thor">AYN Thor</option></select></label>
+      <label><span>Playing now</span><input id="gameInput" placeholder="Koto Battle"></label>
+      <label id="consoleIpRow"><span>Console address</span><input id="consoleIp" inputmode="decimal" autocomplete="off" placeholder="192.168.x.x"></label>
+      <div><span>Box art from IGDB</span><span class="v"><span class="ok" id="igdbState" hidden>Saved</span><button type="button" class="lnk" id="igdbChange" hidden>Change key</button><input id="igdbId" autocomplete="off" placeholder="Client ID" aria-label="IGDB client ID" hidden><input id="igdbSecret" type="password" autocomplete="off" placeholder="Client secret" aria-label="IGDB client secret" hidden></span></div>
+    </div>
+  </section>
+  <section class="set-stage" data-section="manga" hidden>
+    <div class="set-pic"><img data-pic="manga" alt="" hidden></div>
+    <div class="band"><div><span>Manga Scanner for your phone</span><span class="v"><span id="phoneLink"></span><span id="phoneQr"></span></span></div></div>
+  </section>
+  <section class="set-stage" data-section="claude" hidden>
+    <div class="set-pic"><img data-pic="claude" alt="" hidden><div class="talk" id="latestAnswer"></div></div>
+    <div class="band">
+      <div><span>Claude Code<small id="usagePill"></small></span><span class="v" id="aiAccount"></span></div>
+      <label><span>Questions and meanings</span><select class="pick" id="aiQuick"></select></label>
+      <label><span>Grammar and “Ask again”</span><select class="pick" id="aiStrong"></select></label>
+      <label><span>Pick the meaning that fits</span><input class="sw" id="aiAuto" type="checkbox"></label>
+    </div>
+  </section>
 </main>
+<div id="easyBox" class="overlay">
+  <div><div class="easy-head"><h2>Words you already know</h2><span id="easyCount"></span><button id="easyDone">Done</button></div><div class="easy-bar"><i id="easyBar"></i></div></div>
+  <div id="easyWords"></div>
+  <div class="easy-foot"><button id="easyAll">Tick all</button><button class="primary" id="easyNext">Next</button></div>
+</div>
 <div id="exampleBox" class="overlay">
   <div class="gloss-panel" style="width: min(520px, 100%); height: fit-content;">
     <div class="gloss-head"><h2 id="exampleTitle">New example</h2><button id="exampleClose">Close</button></div>
@@ -637,7 +761,10 @@ const SEARCH_DELAY = 200, USAGE_WARNING = 80, USAGE_CHECK_EVERY = 5 * 60 * 1000;
 const OPEN_DELAY = 130, HIDE_DELAY = 350, MAX_OTHERS = 5, MESSAGE_TIME = 7000, UNDO_TIME = 15000;
 const SPEAKER_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18.5 6.5a8 8 0 0 1 0 11"/></svg>';
 const PLAY_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>';
-let mode = "game", animeInfo = null;
+let mode = "game", animeInfo = null;  // mode: what the open line came from
+const ICON = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const PLUS = ICON('<path d="M12 5v14M5 12h14"/>'), TICK = ICON('<path d="M5 12.5l4.5 4.5L19 7.5"/>'), LEFT = ICON('<path d="M15 5l-7 7 7 7"/>'), RIGHT = ICON('<path d="M9 5l7 7-7 7"/>'),
+  MORE = ICON('<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'), PEN = ICON('<path d="M4 20l1-4L16 5l3 3L8 19z"/>');
 const VIEW_ICON ='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
 
 function esc(value) {
@@ -664,15 +791,20 @@ function offerUndo(text) {
   undoTimer = setTimeout(() => { $("teachBar").style.display = "none"; }, UNDO_TIME);
 }
 
-let currentGame = "Koto Battle";
+let currentGame = "Koto Battle", consoleOn = false;
 let grammarDeckName = "Grammer";
 async function refreshStatus() {
   const s = await pywebview.api.status();
   if (s.game) currentGame = s.game;
   if (s.grammarDeck) grammarDeckName = s.grammarDeck;
-  $("animePill").textContent = s.anki ? "Anki" : "Anki closed";
-  $("animePill").title = s.anki ? `${s.cards} words in your decks` : "Open Anki so the app can check and add cards";
-  $("animePill").className = "status " + (s.anki ? "ok" : "bad");
+  consoleOn = s.link === "streaming" || s.link === "viewer";
+  $("reload").textContent = s.anki ? "Anki connected" : "Anki closed";
+  $("reload").title = s.anki ? "Check Anki again for which words are already in your decks" : "Open Anki so the app can check and add cards";
+  $("reload").className = "status" + (s.anki ? "" : " bad");
+  // The Thor's bottom screen is where its own app runs, so only the top screen is read.
+  const onThor = s.consoleKind === "thor";
+  if (onThor && $("screen").value !== "top") $("screen").value = "top";
+  $("screen").classList.toggle("off", onThor);
   const fps = $("screen").value === "bottom" ? s.fpsBottom : s.fps;
   const labels = {
     checking: "Console: looking…",
@@ -692,6 +824,9 @@ async function refreshStatus() {
 }
 
 function show(result) {
+  // A bubble from a book page can go back to its page.
+  if (result.bookPage) lastPage = result.bookPage;
+  $("backToPage").hidden = !result.bookPage;
   if (result.error) { say(result.error); return; }
   stopClip();
   const boxCount = (result.boxPictures || []).length;
@@ -699,6 +834,7 @@ function show(result) {
   if (freshRead || !state || (state.boxPictures || []).length !== boxCount) viewBox = boxCount ? boxCount - 1 : 0;
   freshRead = false;
   state = result;
+  openedAs(result.source || "game");
   if (result.notice) {
     say(result.notice);
     setEditOpen(true);
@@ -761,9 +897,8 @@ function show(result) {
 
 function setEditOpen(open) {
   $("editBody").classList.toggle("open", open);
-  $("gameWrap").closest("section").classList.toggle("editing", open);
   $("editBtn").setAttribute("aria-expanded", open);
-  $("editBtn").textContent = open ? "Hide text box" : "Edit text";
+  $("editBtn").innerHTML = open ? "Hide text box" : `${PEN}Edit text`;
 }
 
 // ----- Fixing one letter -----
@@ -955,7 +1090,7 @@ async function refreshUsage() {
     parts.push(`${label === "week" ? "wk" : "now"} ${item.percent}%`);
     if (item.resets) resets.push(`${label} resets ${item.resets}`);
   }
-  pill.textContent = `Claude ${parts.join(" · ")}`;
+  pill.textContent = parts.join(" · ");
   pill.title = ["Claude Code usage", ...resets].join("\n");
   const highest = Math.max(usage.week ? usage.week.percent : 0, usage.session ? usage.session.percent : 0);
   pill.className = highest >= USAGE_WARNING ? "warn" : "";
@@ -1054,17 +1189,21 @@ async function askClaude() {
   refreshUsage();
 }
 async function openAiSettings() {
+  if (aiInfo && aiInfo.models) renderAiSettings();  // what's known now, while Claude Code is asked again
   aiInfo = await pywebview.api.ai_status(true);
+  renderAiSettings();
+}
+function renderAiSettings() {
   for (const [id, value] of [["aiQuick", aiInfo.quickModel], ["aiStrong", aiInfo.strongModel]]) {
     const select = $(id);
-    select.innerHTML = "";
-    for (const model of aiInfo.models) select.add(new Option(model.name, model.id));
+    if (!select.options.length) for (const model of aiInfo.models) select.add(new Option(model.name, model.id));
     select.value = value;
   }
   $("aiAuto").checked = aiInfo.autoMeanings;
-  $("aiAccount").textContent = aiInfo.available
-    ? `Connected to Claude Code${aiInfo.plan ? ` on your ${aiInfo.plan} plan` : ""}.`
-    : aiInfo.problem;
+  $("aiAccount").textContent = aiInfo.available ? "Connected" : aiInfo.problem;
+  $("aiAccount").className = `v ${aiInfo.available ? "ok" : "warn"}`;
+  const plan = aiInfo.plan || "";
+  $("claudeState").textContent = !aiInfo.available ? "Not connected" : plan ? `${plan[0].toUpperCase()}${plan.slice(1)} plan` : "Connected";
 }
 async function saveAiSettings() {
   aiInfo = await pywebview.api.save_ai_settings($("aiQuick").value, $("aiStrong").value, $("aiAuto").checked);
@@ -1117,16 +1256,14 @@ function renderGrammar() {
   const rows = $("rows");
   rows.innerHTML = "";
   $("toCheck").textContent = "";
-  if (!state || !viewedText()) { $("count").textContent = "No line read yet"; return; }
+  if (!state || !viewedText()) return;
   const multipleBoxes = (state.boxPictures || []).length;
   if (viewBox === "all" && multipleBoxes) {
-    $("count").textContent = "Grammar";
     rows.innerHTML = '<div class="grammar-start">Choose a Box tab to see the grammar in that box.</div>';
     return;
   }
   const data = grammarData[viewedText()];
   if (!data) {
-    $("count").textContent = "Grammar";
     const start = document.createElement("div");
     start.className = "grammar-start";
     const busy = grammarBusy === viewedText();
@@ -1142,7 +1279,6 @@ function renderGrammar() {
     return;
   }
   const fresh = data.points.filter(point => !point.deck && !point.known);
-  $("count").textContent = `${fresh.length} new of ${data.points.length} grammar ${data.points.length === 1 ? "point" : "points"}`;
   if (!data.points.length) {
     rows.innerHTML = data.alreadyInDeck
       ? '<div class="grammar-start">All the grammar in this line is already in your deck.</div>'
@@ -1231,7 +1367,6 @@ function renderRows() {
   const rows = $("rows");
   rows.innerHTML = "";
   if (!state) return;
-  let fresh = 0, total = 0;
   let seen = new Set();
   const breaks = state.boxBreaks || [];
   const showingAll = viewBox === "all" && breaks.length;
@@ -1239,12 +1374,10 @@ function renderRows() {
   for (const word of state.words) {
     const wordBox = breaks.filter(at => at <= word.start).length + 1;
     if (breaks.length && !showingAll && wordBox - 1 !== viewBox) continue;
-    total++;
     // A word in both boxes is listed under each, so it's where you expect to find it.
     if (showingAll && wordBox !== headedBox) seen = new Set();
     const first = word.options[0];
     const isNew = word.kind !== "name" && first && !first.deck && !first.known && !first.grammar;
-    if (isNew) fresh++;
     if (filter === "new" && !isNew && !(word.kind === "unknown")) continue;
     const key = word.text;
     if (seen.has(key)) continue;
@@ -1260,19 +1393,19 @@ function renderRows() {
     const row = document.createElement("div");
     row.className = "row";
     let tag;
-    if (word.kind === "name") tag = '<span class="tag name">name</span>';
-    else if (word.kind === "number") tag = '<span class="tag known">number</span>';
-    else if (!first) tag = '<span class="tag new">not in dictionary</span>';
-    else if (first.deck) tag = `<span class="tag in">${esc(deckLabel(first.deck))}</span>`;
-    else if (first.known) tag = '<span class="tag known">known</span>';
-    else if (first.grammar) tag = '<span class="tag grammar">grammar</span>';
-    else tag = '<span class="tag new">new</span>';
-    row.innerHTML = `<div class="w">${esc(first && word.kind !== "name" ? first.word : word.text)}</div>
-      <div class="r">${esc(first && word.kind !== "name" ? first.reading : "")}</div>
-      <div class="m">${esc(first && word.kind !== "name" ? first.senses[0].gloss.slice(0, 3).join("; ") : "")}</div>${tag}${word.usual ? `<div class="here">Most common: ${esc(word.usual)}</div>` : ""}`;
+    if (word.kind === "name") tag = '<span class="tag">Name</span>';
+    else if (word.kind === "number") tag = '<span class="tag">Number</span>';
+    else if (!first) tag = '<span class="tag">Not in dictionary</span>';
+    else if (first.deck) tag = `<span class="tag in">${TICK}In Anki</span>`;
+    else if (first.known) tag = '<span class="tag">Known</span>';
+    else if (first.grammar) tag = '<span class="tag">Grammar</span>';
+    else tag = `<button class="btn add">${PLUS}Add</button>`;
+    const named = first && word.kind !== "name", shown = named ? first.word : word.text;
+    row.innerHTML = `<div class="k"><ruby>${esc(shown)}${named && first.reading && first.reading !== shown ? `<rt>${esc(first.reading)}</rt>` : ""}</ruby></div>
+      <div class="m" lang="en"><div>${esc(named ? first.senses[0].gloss.slice(0, 3).join("; ") : "")}</div>${word.usual ? `<small>Most common: ${esc(word.usual)}</small>` : ""}</div>${tag}<button class="ic more" aria-label="More about ${esc(shown)}">${MORE}</button>`;
     const rowIndex = state.words.indexOf(word);
     const rowKey = `r${rowIndex}`;
-    row.addEventListener("mouseenter", () => hoverRow(rowKey, word, rowIndex, row));
+    row.querySelector(".k").addEventListener("mouseenter", () => hoverRow(rowKey, word, rowIndex, row));
     row.addEventListener("mouseleave", leaveWord);
     row.addEventListener("click", event => {
       event.stopPropagation();
@@ -1281,9 +1414,15 @@ function renderRows() {
       if (popupKey !== rowKey) showRowPopup(rowKey, word, rowIndex, row);
       pinned = true;
     });
+    const add = row.querySelector(".add");
+    if (add) add.onclick = event => {
+      event.stopPropagation();
+      closePopup();
+      popupStart = word.start === undefined ? null : word.start;
+      addCard(first, add, () => {});
+    };
     rows.append(row);
   }
-  $("count").textContent = `${fresh} new of ${total} words`;
   const toCheck = (state.unsure || []).filter(position =>
     !breaks.length || viewBox === "all" || breaks.filter(at => at <= position).length === viewBox).length;
   $("toCheck").textContent = toCheck ? `${toCheck} ${toCheck === 1 ? "letter" : "letters"} to check` : "";
@@ -1356,7 +1495,7 @@ function placeBesideRow(row) {
   const popup = $("popup");
   popup.style.display = "block";
   const rect = row.getBoundingClientRect();
-  const word = (row.querySelector(".w") || row).getBoundingClientRect();
+  const word = row.querySelector(".k").getBoundingClientRect();
   const left = word.left + Math.min(word.width, 160) + 8;
   popup.style.left = Math.max(8, Math.min(innerWidth - popup.offsetWidth - 8, left)) + "px";
   popup.style.top = Math.max(8, Math.min(innerHeight - popup.offsetHeight - 8, rect.top - 6)) + "px";
@@ -1400,6 +1539,7 @@ function renderPopup(results, group, index) {
       <div class="head">${esc(option.word)}<small>${esc(option.reading)}</small>
         <button class="play" id="pPlay" title="Play the word" aria-label="Play the word">${SPEAKER_ICON}</button></div>
       ${option.deck ? `<div class="your-card">Your card: ${esc(option.deck.card)}</div>` : ""}
+      ${option.casual ? `<div class="casual" lang="ja">Casual speech: ${esc(result.text)} → ${esc(option.casual)}</div>` : ""}
       <ol>${senses}</ol>
       <div class="actions">
         ${option.deck ? `<button class="view" id="pView">${VIEW_ICON}View in Anki</button>` : `
@@ -1535,7 +1675,9 @@ async function addCard(option, button, afterAdd) {
   button.disabled = true;
   button.textContent = "Adding…";
   const wordBox = boxForPosition(popupStart);
-  const result = await pywebview.api.add_card($("deck").value, option, state.sentence, wordBox);
+  // Slang keeps its standard word on the card too, as the first meaning line.
+  const card = option.casual ? { ...option, senses: [{ pos: (option.senses[0] && option.senses[0].pos) || [], gloss: [`Casual speech: ${option.surface} = ${option.casual}`] }, ...option.senses] } : option;
+  const result = await pywebview.api.add_card($("deck").value, card, state.sentence, wordBox);
   if (result.error) {
     button.textContent = "Couldn't add";
     say(result.error);
@@ -1570,24 +1712,17 @@ async function markName(text) {
   show({ ...(await pywebview.api.read_text($("text").value)), teach: [] });
 }
 
+// `openNewest`: a line has just been saved, and opens.
 async function loadHistory(openNewest = false) {
-  const listMode = mode;
-  const items = await pywebview.api.get_history($("search").value, listMode);
+  const asked = source;
+  const items = await pywebview.api.get_history($("search").value, asked);
   const chats = await pywebview.api.get_chats();
-  // Switched tab while this was loading: the other tab's lines must not show here.
-  if (listMode !== mode) return;
+  if (asked !== source) return;  // another kind was picked while this was loading
   historyItems = items;
   chatLogs = chats;
   renderHistory();
   if (state) renderChat();
-  // A miner always has a line open: the newest one, unless another is already open.
-  if ((openNewest || !state) && historyItems.length && listMode === mode && (tab === "anime" || tab === "game" || tab === "discord" || tab === "manga")) {
-    const newest = historyItems[0];
-    const result = await pywebview.api.open_capture(newest.file);
-    if (listMode !== mode) return;
-    freshRead = true;
-    show({ ...result, file: result.file || newest.file });
-  }
+  if (openNewest && items.length) openLine(items[0].file);
 }
 function dayLabel(seconds) {
   const day = new Date(seconds * 1000), today = new Date();
@@ -1600,81 +1735,88 @@ function clock(seconds) {
   const m = Math.floor(seconds / 60), s = Math.floor(seconds % 60);
   return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
 }
-// Anime lines are labelled by their place in the episode, game boxes by the time they were read.
-function capLabel(item) {
-  if (item.source === "discord") return item.author || (item.channel ? `#${item.channel}` : "Discord");
-  if (item.source === "manga") return [item.chapter ? `ch ${item.chapter}` : "", item.page ? `p ${item.page}` : ""].filter(Boolean).join(" · ");
-  if (item.source === "anime") return `${item.episode ? `ep ${item.episode} · ` : ""}${clock(item.start || 0)}`;
-  return new Date(item.time * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+function lineFrom(item) {
+  if (item.source === "discord") return item.author ? `${item.author} on Discord` : "Discord";
+  if (item.source === "manga") return [item.show, item.chapter ? `chapter ${item.chapter}` : ""].filter(Boolean).join(", ");
+  if (item.source === "anime") return [item.show, item.episode ? `episode ${item.episode}` : ""].filter(Boolean).join(", ");
+  return item.game || currentGame;
 }
 function lineMeta(result) {
   if (result.source === "discord") return result.channel && result.channel !== "Direct message"
-    ? [result.author, `#${result.channel}`, result.server].filter(Boolean).join(" · ") : result.author || "Direct message";
-  if (result.source === "manga") return [result.show, result.chapter ? `chapter ${result.chapter}` : "", result.page ? `page ${result.page}` : ""].filter(Boolean).join(" · ");
-  if (result.source === "anime") return [result.show, result.episode ? `episode ${result.episode}` : "", result.start != null ? clock(result.start) : ""].filter(Boolean).join(" · ");
+    ? [result.author, `#${result.channel}`, result.server].filter(Boolean).join(", ") : result.author || "Direct message";
+  if (result.source === "manga") return [result.show, result.chapter ? `chapter ${result.chapter}` : "", result.page ? `page ${result.page}` : ""].filter(Boolean).join(", ");
+  if (result.source === "anime") return [result.show, result.episode ? `episode ${result.episode}` : "", result.start != null ? clock(result.start) : ""].filter(Boolean).join(", ");
   return "";
 }
+// The same lines twice: as pictures on Lines, and as the list beside an open one.
+const deleting = new Set();  // deleted, while Undo can still bring them back
+function lineCard(item, from) {
+  const card = document.createElement("div");
+  card.className = "cap" + (state && state.file === item.file ? " on" : "");
+  card.dataset.file = item.file;
+  card.dataset.kind = item.source || "game";
+  card.innerHTML = `<button class="pick-line"><img src="${item.picture}" alt=""><b lang="ja">${esc(item.sentence)}</b>${from ? `<span class="from">${esc(lineFrom(item))}</span>` : ""}</button>
+    <button class="remove" title="Delete this line" aria-label="Delete this line">×</button>`;
+  card.querySelector(".pick-line").onclick = () => openLine(item.file);
+  card.querySelector(".remove").onclick = () => deleteLine(item);
+  return card;
+}
 function renderHistory() {
-  const list = $("history");
-  list.innerHTML = "";
-  if (!historyItems.length) {
-    list.innerHTML = `<div class="empty-list">${{ anime: "Press Save line while you watch in Kotatsu or Seanime, and your lines collect here.",
+  const shown = historyItems.filter(item => !deleting.has(item.file));
+  $("history").replaceChildren(...shown.map(item => lineCard(item)));
+  const wall = $("wall"), at = wall.scrollTop;
+  wall.innerHTML = "";
+  if (!shown.length) {
+    wall.innerHTML = `<div class="empty-list">${$("search").value.trim() ? "No lines with that in them." : { all: "Press Save line while you watch or play, or Save bubble while you read in Kotatsu, and your lines collect here.",
+      anime: "Press Save line while you watch in Kotatsu or Seanime, and your lines collect here.",
       manga: "Press Save bubble while you read a Japanese manga in Kotatsu, and your lines collect here.",
       game: "Press Save line while you play, and your lines collect here.",
-      discord: "Look up a message in Discord with YomiCord, and your lines collect here." }[mode]}</div>`;
+      discord: "In Discord, right-click a message and choose Look up with YomiCord, and your lines collect here." }[source]}</div>`;
     return;
   }
-  let lastDay = null;
-  for (const item of historyItems) {
+  let lastDay = null, lines = null;
+  for (const item of shown) {
     const day = dayLabel(item.time);
     if (day !== lastDay) {
-      const heading = document.createElement("div");
-      heading.className = "day";
-      heading.textContent = lastDay = day;
-      list.append(heading);
+      wall.insertAdjacentHTML("beforeend", `<div class="day">${lastDay = day}</div><div class="lines"></div>`);
+      lines = wall.lastElementChild;
     }
-    const row = document.createElement("div");
-    row.className = "cap" + (state && state.file === item.file ? " on" : "");
-    row.dataset.file = item.file;
-    row.innerHTML = `<img src="${item.picture}" alt=""><div class="cap-text"><b>${esc(capLabel(item))}</b><span lang="ja">${esc(item.sentence)}</span></div>
-      <button class="remove" title="Delete this line" aria-label="Delete this line">×</button>`;
-    row.onclick = async () => {
-      const result = await pywebview.api.open_capture(item.file);
-      freshRead = true;
-      show({ ...result, file: result.file || item.file });
-    };
-    row.querySelector(".remove").onclick = event => {
-      event.stopPropagation();
-      const wasOpen = state && state.file === item.file;
-      row.hidden = true;
-      if (wasOpen) {
-        // The next line in the list opens while the deleted one waits.
-        const next = [...$("history").querySelectorAll(".cap")].find(c => !c.hidden);
-        if (next) next.click(); else clearLine();
-      }
-      const timer = setTimeout(async () => {
-        await pywebview.api.delete_capture(item.file);
-        delete tabCache.today;
-        loadHistory();
-      }, UNDO_TIME);
-      offerUndoAction("Deleted the line.", () => {
-        clearTimeout(timer);
-        row.hidden = false;
-        if (wasOpen) row.click();
-      });
-    };
-    list.append(row);
+    lines.append(lineCard(item, true));
   }
+  wall.scrollTop = at;
+}
+function deleteLine(item) {
+  const wasOpen = lineOpen && state && state.file === item.file;
+  const shown = historyItems.filter(other => !deleting.has(other.file)), at = shown.indexOf(item);
+  deleting.add(item.file);
+  renderHistory();
+  if (wasOpen) {
+    // The next line in the list opens while the deleted one waits.
+    const next = shown[at + 1] || shown[at - 1];
+    if (next) openLine(next.file); else showLines();
+  }
+  const timer = setTimeout(async () => {
+    await pywebview.api.delete_capture(item.file);
+    deleting.delete(item.file);
+    delete tabCache.today;
+    loadHistory();
+  }, UNDO_TIME);
+  offerUndoAction("Deleted the line.", () => {
+    clearTimeout(timer);
+    deleting.delete(item.file);
+    renderHistory();
+    if (wasOpen) openLine(item.file);
+  });
 }
 
 window.readScreen = async join => {
   if (reading) return;
   reading = true;
-  $("readBtn").disabled = $("joinBtn").disabled = true;
+  $("readBtn").disabled = $("joinBtn").disabled = $("saveLineBtn").disabled = true;
   say("Saving the line…");
   const result = await pywebview.api.read_screen($("screen").value, join);
   reading = false;
-  $("readBtn").disabled = $("joinBtn").disabled = false;
+  $("readBtn").disabled = $("joinBtn").disabled = $("saveLineBtn").disabled = false;
   if (result.error) {
     say(result.error);
   } else {
@@ -1709,14 +1851,14 @@ $("search").oninput = () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(loadHistory, SEARCH_DELAY);
 };
-$("deck").onchange = () => { try { localStorage.setItem("deck", $("deck").value); } catch (e) {} pywebview.api.set_deck($("deck").value); };
+$("deck").onchange = () => { try { localStorage.setItem("deck", $("deck").value); } catch (e) {} pywebview.api.set_deck($("deck").value); $("cardsState").textContent = $("deck").value; };
 $("vWords").onclick = () => setListMode("words");
 $("vGrammar").onclick = () => setListMode("grammar");
 $("fNew").onclick = () => { filter = "new"; $("fNew").className = "on"; $("fAll").className = ""; renderRows(); };
 $("fAll").onclick = () => { filter = "all"; $("fAll").className = "on"; $("fNew").className = ""; renderRows(); };
 $("chatSend").onclick = askClaude;
 $("chatInput").addEventListener("keydown", event => { if (event.key === "Enter") askClaude(); });
-$("aiSettingsBtn").onclick = () => setTab("settings");
+$("aiSettingsBtn").onclick = () => openSettings("claude");
 ["aiQuick", "aiStrong", "aiAuto"].forEach(id => $(id).addEventListener("change", saveAiSettings));
 $("editBtn").onclick = () => setEditOpen(!$("editBody").classList.contains("open"));
 $("popup").addEventListener("mouseenter", () => { clearTimeout(hideTimer); clearTimeout(openTimer); });
@@ -1729,58 +1871,70 @@ document.addEventListener("click", () => {
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
   if ($("askPanel").classList.contains("open")) $("askPanel").classList.remove("open");
+  else if ($("easyBox").classList.contains("open")) closeEasy();
   else if ($("exampleBox").classList.contains("open")) closeExample();
-  else closePopup();
+  else if (popupKey) closePopup();
+  else if (tab === "lines" && lineOpen) showLines();
 });
 
 // ----- Modes and anime -----
 
-function clearLine() {
-  stopClip();
-  state = null;
-  closePopup();
-  $("sentence").innerHTML = $("rows").innerHTML = $("boxPicker").innerHTML = $("speaker").textContent = "";
-  $("game").removeAttribute("src");
-  $("count").textContent = mode === "anime" ? "No line open. Pick one from the list, or save one while watching." : "No line read yet";
-  resetTranslation();
-}
-function setMode(next) {
-  mode = next;
-  try { localStorage.setItem("mode", mode); } catch (e) {}
-  document.body.classList.toggle("anime", mode === "anime");
-  document.body.classList.toggle("game", mode === "game");
-  document.body.classList.toggle("discord", mode === "discord");
-  document.body.classList.toggle("manga", mode === "manga");
-  $("listTitle").textContent = "Lines";
-  clearLine();
-  loadHistory();
-  refreshAnime();
-}
-let tab = "anime";
-function setTab(next) {
-  tab = next;
-  closePopup();
-  try { localStorage.setItem("tab", tab); } catch (e) {}
-  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
-  const mining = tab === "anime" || tab === "game" || tab === "discord" || tab === "manga";
-  $("minerView").hidden = !mining;
-  $("todayView").hidden = tab !== "today";
+let tab = "lines", source = "all", lineOpen = false;  // source: which lines are listed
+function showViews() {
+  const pages = tab === "lines" && pagesOpen;
+  $("pagesView").hidden = !pages;
+  $("minerView").hidden = tab !== "lines" || pages || !lineOpen;
+  $("linesView").hidden = tab !== "lines" || pages || lineOpen;
   $("libraryView").hidden = tab !== "library";
   $("ankiView").hidden = tab !== "anki";
   $("settingsView").hidden = tab !== "settings";
-  if (mining) {
-    if (mode !== tab || !historyItems.length) setMode(tab);
-  } else {
-    ({ today: loadToday, library: loadLibrary, anki: loadAnki, settings: loadSettings })[tab]();
-  }
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  document.querySelectorAll("#sources button").forEach(b => { b.classList.toggle("on", b.dataset.source === source); b.setAttribute("aria-pressed", b.dataset.source === source); });
+  document.querySelectorAll("[data-for]").forEach(el => { el.hidden = !el.dataset.for.split(" ").includes(source); });
 }
-// The 2DS's screen, about once a second while the Game tab is open.
+// All the saved lines, or one kind of them. An open line closes.
+function showLines(next = source) {
+  if (next !== source) { source = next; historyItems = []; $("wall").innerHTML = ""; }
+  tab = "lines";
+  lineOpen = pagesOpen = false;
+  stopClip();
+  closePopup();
+  showViews();
+  loadHistory();
+  loadToday();
+}
+// A line has been opened or read, from here or anywhere else in the app.
+function openedAs(kind) {
+  mode = kind;
+  for (const name of ["anime", "game", "discord", "manga"]) document.body.classList.toggle(name, mode === name);
+  if (source !== "all" && source !== mode) source = mode;
+  tab = "lines";
+  lineOpen = true;
+  pagesOpen = false;
+  showViews();
+}
+function setTab(next) {
+  if (next === "lines") { showLines(); return; }
+  tab = next;
+  stopClip();
+  closePopup();
+  showViews();
+  ({ library: loadLibrary, anki: loadAnki, settings: loadSettings })[tab]();
+}
+// The 2DS's screen as smooth video beside your game lines. It is only shown when the console
+// sends enough pictures a second to look smooth; a choppy picture is hidden instead.
+const LIVE_SHOW_FPS = 15, LIVE_HIDE_FPS = 10;
 async function refreshLive() {
-  if (tab !== "game" || document.hidden) return;
-  const url = await pywebview.api.live_frame($("screen").value);
-  $("liveFrame").hidden = !url;
-  if (url) $("liveFrame").src = url; else $("liveFrame").removeAttribute("src");
-  $("liveNone").hidden = !!url;
+  const img = $("liveFrame"), box = img.parentElement;
+  let url = null;
+  if (tab === "lines" && source === "game" && !lineOpen && !document.hidden) {
+    const live = await pywebview.api.live_view($("screen").value);
+    const showing = !!img.getAttribute("src");
+    if (live.fps >= (showing ? LIVE_HIDE_FPS : LIVE_SHOW_FPS)) url = live.url;
+  }
+  if (url && img.getAttribute("src") !== url) img.src = url;
+  if (!url && img.getAttribute("src")) img.removeAttribute("src");  // closes the video
+  box.hidden = !url;
 }
 function seanimeLabel(a) {
   if (!a.bridge) return ["Anime: port 8770 busy", "bad"];
@@ -1789,7 +1943,7 @@ function seanimeLabel(a) {
   if (!a.file && !a.stream) return [`${who}: streaming, can't mine`, "warn"];
   if (a.finding) return [`${who}: looking for subtitles…`, ""];
   if (!a.japaneseFrom) return [`${who}: no Japanese subtitles`, "bad"];
-  return [`${who}: ${a.show || "playing"}${a.episode ? ` · ep ${a.episode}` : ""}`, "ok"];
+  return [`${who}: ${a.show || "playing"}${a.episode ? `, episode ${a.episode}` : ""}`, "ok"];
 }
 async function refreshAnime() {
   animeInfo = await pywebview.api.anime_status();
@@ -1799,36 +1953,44 @@ async function refreshAnime() {
   if (tab === "settings") renderAnimeInfo();
 }
 function renderAnimeInfo() {
-  const a = animeInfo, rows = [];
-  const line = (kind, text) => rows.push(`<div class="${kind}">${esc(text)}</div>`);
-  if (!a.bridge) line("bad", "Another program is using port 8770, so Kotatsu and Seanime can't reach this app.");
-  else if (!a.connected) line("", "Nothing playing in Kotatsu or Seanime (or Seanime's Anki Card Miner plugin is off).");
-  else {
-    line("ok", `${a.player || "Seanime"}: ${a.show || "playing"}${a.episode ? `, episode ${a.episode}` : ""}`);
-    if (!a.file && !a.stream) line("warn", "This episode is streaming. Only episodes saved on this PC can be mined.");
-    else if (a.finding) line("", "Looking for subtitles…");
-    else {
-      line(a.japaneseFrom ? "ok" : "bad", a.japaneseFrom ? `Japanese: ${a.japaneseFrom}` : "Japanese: none found");
-      line(a.englishFrom ? "ok" : "warn", a.englishFrom ? `English: ${a.englishFrom}` : "English: none found. Lines will use machine translation.");
-      if (a.jimakuProblem) line("warn", "Couldn't reach Jimaku. Check the key, or try again later.");
-    }
-  }
-  $("animeInfo").innerHTML = rows.join("");
+  const a = animeInfo, [label, kind] = seanimeLabel(a), text = label.replace("Anime: ", "");
+  $("animeInfo").textContent = $("animeState").textContent = text[0].toUpperCase() + text.slice(1);
+  $("animeInfo").className = `v ${kind}`;
+  const looked = a.connected && (a.file || a.stream) && !a.finding;
+  $("subsFound").innerHTML = looked ? `Japanese: ${esc(a.japaneseFrom || "none found")}<br>English: ${esc(a.englishFrom || "machine translation")}` : "";
+  $("jimakuState").textContent = a.jimakuProblem ? "Can't reach Jimaku" : a.jimakuKey ? "Saved" : "";
+  $("jimakuState").className = a.jimakuProblem ? "warn" : "ok";
+  $("jimakuChange").hidden = !a.jimakuKey || changingKey;
+  $("jimakuKey").hidden = a.jimakuKey && !changingKey;
 }
-async function openAnimeSettings() {
-  await refreshAnime();
-  $("jimakuKey").value = "";
-  $("jimakuKey").placeholder = animeInfo.jimakuKey ? "Saved. Paste a new key to change it" : "Paste your key from jimaku.cc → Account";
-  $("subtitleOffset").value = animeInfo.offset;
+let changingKey = false;
+function fillAnimeSettings() {
+  const offset = Number(animeInfo.offset);
+  $("subtitleOffset").value = Number(offset.toFixed(1)) === offset ? offset.toFixed(1) : offset;  // 0.25 stays 0.25
   $("cardAudio").value = animeInfo.cardAudio;
   renderAnimeInfo();
 }
+async function openAnimeSettings() {
+  $("jimakuKey").value = "";
+  changingKey = false;
+  if (animeInfo) fillAnimeSettings();
+  await refreshAnime();
+  fillAnimeSettings();
+}
 async function saveAnimeSettings() {
+  if (!animeInfo) return;  // nothing has been read yet, so there's nothing to save over
   const key = $("jimakuKey").value.trim();
   animeInfo = await pywebview.api.save_anime_settings(key || null, $("subtitleOffset").value, $("cardAudio").value);
+  $("jimakuKey").value = "";
+  changingKey = false;
   renderAnimeInfo();
   refreshAnime();
   say("Saved.");
+}
+function moveTiming(by) {
+  $("subtitleOffset").value = (Number($("subtitleOffset").value) + by).toFixed(1);
+  moveLineBox();
+  saveAnimeSettings();
 }
 // Play line plays an anime line's GIF and voice together once, then stops on the still picture. Nothing plays on its own.
 let clipAudio = null, clipTimer = null, clipUrl = null;
@@ -1857,41 +2019,46 @@ async function playClip() {
   // GIFs stop at 8 seconds, so a very long line stops on time too.
   clipTimer = setTimeout(stopClip, state.lineAudio ? 30000 : 8000);
 }
-// Called by the app when YomiCord sends a Discord message.
-window.discordSaved = result => {
-  say(result.error || `Saved: ${result.sentence}`);
+// Called by the app when a line is saved from somewhere else: Discord, Kotatsu, Seanime or the AYN Thor.
+let savedHere = false;  // Save line was pressed in this window, so the new line opens
+function lineCame(kind, result, text) {
+  say(result.error || text);
+  const open = savedHere || (tab === "lines" && lineOpen && mode === kind && kind !== "discord");
+  savedHere = false;
   if (result.error) return;
-  if (mode === "discord") loadHistory(true);
   delete tabCache.today;
-  if (tab === "today") loadToday();
-};
-// Called by the app when Kotatsu's manga reader sends a speech bubble.
-window.mangaSaved = result => {
-  say(result.error || `Saved: ${result.sentence}`);
-  if (result.error) return;
-  if (mode === "manga") loadHistory(true);
-  delete tabCache.today;
-  if (tab === "today") loadToday();
-};
-// Called by the app when a Save line button, here, in Kotatsu or in Seanime, saves a line.
-window.lineSaved = result => {
-  say(result.error || `Saved: ${result.sentence}${result.audio ? "" : " (no audio)"}`);
-  if (mode === "anime" && !result.error) loadHistory(true);  // the new line opens
-  if (tab === "today" && !result.error) loadToday();
-};
+  if (source === "all" || source === kind) loadHistory(open);
+  if (tab === "lines" && !lineOpen) loadToday();
+}
+window.discordSaved = result => lineCame("discord", result, `Saved: ${result.sentence}`);
+window.mangaSaved = result => lineCame("manga", result, `Saved: ${result.sentence}`);
+window.lineSaved = result => lineCame("anime", result, `Saved: ${result.sentence}${result.audio ? "" : " (no audio)"}`);
+window.thorSaved = result => lineCame("game", result, `Saved: ${result.sentence}`);
 
+document.querySelectorAll("#sources button").forEach(b => { b.onclick = () => showLines(b.dataset.source); });
+$("allLines").innerHTML = LEFT;
+$("allLines").onclick = () => showLines();
+$("lineBefore").innerHTML = `${LEFT}Previous line`;
+$("lineAfter").innerHTML = `Next line${RIGHT}`;
+$("playLine").innerHTML = `${PLAY_ICON}Play line`;
+$("editBtn").innerHTML = `${PEN}Edit text`;
 document.querySelectorAll("#tabs button").forEach(b => { b.onclick = () => setTab(b.dataset.tab); });
 $("askBtn").onclick = () => $("askPanel").classList.toggle("open");
 $("askClose").onclick = () => $("askPanel").classList.remove("open");
+// Under All, it saves from whatever is on: an episode playing, else the console.
 $("saveLineBtn").onclick = async () => {
-  $("saveLineBtn").disabled = true;
+  if (source === "game" || (source === "all" && consoleOn && !(animeInfo && animeInfo.connected))) { window.readScreen(false); return; }
+  $("saveLineBtn").disabled = savedHere = true;
   say("Saving…");
   await pywebview.api.save_anime_line();  // the app shows the result through window.lineSaved
   $("saveLineBtn").disabled = false;
 };
-$("seanimePill").onclick = () => setTab("settings");
-$("reloadSettings").onclick = () => $("reload").click();
+$("seanimePill").onclick = () => openSettings("anime");
 ["jimakuKey", "subtitleOffset", "cardAudio"].forEach(id => $(id).addEventListener("change", saveAnimeSettings));
+$("subtitleOffset").addEventListener("input", moveLineBox);
+$("timingLess").onclick = () => moveTiming(-0.1);
+$("timingMore").onclick = () => moveTiming(0.1);
+$("jimakuChange").onclick = () => { changingKey = true; renderAnimeInfo(); $("jimakuKey").focus(); };
 $("findAgain").onclick = async () => { animeInfo = await pywebview.api.find_subtitles_again(); renderAnimeInfo(); };
 $("playLine").onclick = playClip;
 async function shiftLine(step) {
@@ -1921,41 +2088,35 @@ $("translation").addEventListener("mouseleave", resetTranslation);
 const DISCORD_LOGO = '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>';
 const SOURCE_COLOR = { anime: "#fe286b", game: "#f0b64a", discord: "#8a94ff", manga: "#4fc3a1" };
 
-// Opens a saved line in its miner, from Today or a show's page.
-async function openLine(kind, file) {
-  setTab(kind);
+// Opens a saved line, from Lines or a show's page.
+async function openLine(file) {
   const result = await pywebview.api.open_capture(file);
   freshRead = true;
   show({ ...result, file: result.file || file });
 }
 
 function ankiTodayPanel(stats) {
-  if (!stats || !stats.connected) return `<div class="panel-h"><b>Anki today</b></div><div class="hub-empty">Open Anki to see your numbers.</div>`;
-  const total = Math.max(stats.cards, 1);
-  return `<div class="panel-h"><b>Anki today</b></div>
-    <div class="ringrow"><div class="ring" style="background:var(--accent)"><span><b>${stats.reviewed}</b>reviewed</span></div>
-      <div class="kv" style="flex:1"><span>Due now</span><span>${stats.due}</span><span>Added this week</span><span>${stats.addedWeek}</span><span>Leeches</span><span style="color:var(--red)">${stats.leeches}</span></div></div>
-    <div class="split"><i style="width:${stats.mature / total * 100}%;background:var(--green)"></i><i style="width:${stats.young / total * 100}%;background:var(--accent)"></i><i style="width:${stats.new / total * 100}%;background:var(--muted)"></i></div>
-    <div class="legend"><span><i style="background:var(--green)"></i>${stats.mature} mature</span><span><i style="background:var(--accent)"></i>${stats.young} young</span><span><i style="background:var(--muted)"></i>${stats.new} new</span></div>`;
+  if (!stats || !stats.connected) return `<div class="hub-empty">Open Anki to see your numbers.</div>`;
+  return `<div class="today"><div><b>${stats.due}</b><span>due now</span></div><div><b>${stats.reviewed}</b><span>reviewed</span></div><div><b>${stats.addedWeek}</b><span>added this week</span></div></div>`;
 }
 
 const tabCache = {};
 async function loadToday() {
   if (tabCache.today) renderToday(tabCache.today);
   const data = tabCache.today = await pywebview.api.today();
-  if (tab === "today") renderToday(data);
+  renderToday(data);
 }
 function renderToday(data) {
   $("todayAnki").innerHTML = ankiTodayPanel(data.stats);
   $("learnNext").innerHTML = data.learnNext.length
-    ? data.learnNext.map((w, i) => `<span class="wchip learn" lang="ja" data-card="${i}">${esc(w.word)}<small>×${w.count}</small><button class="learn-add" data-i="${i}" title="Add ${esc(w.word)} to Anki" aria-label="Add ${esc(w.word)} to Anki">+</button><button class="learn-know" data-i="${i}" title="I know ${esc(w.word)}" aria-label="I know ${esc(w.word)}">✓</button></span>`).join("")
+    ? data.learnNext.map((w, i) => `<div class="w-row"><div data-card="${i}"><b lang="ja">${esc(w.word)}</b><span>${esc(w.meaning)}</span></div><button class="ic learn-add" data-i="${i}" title="Add ${esc(w.word)} to Anki" aria-label="Add ${esc(w.word)} to Anki">${PLUS}</button><button class="ic learn-know" data-i="${i}" title="I know ${esc(w.word)}" aria-label="I know ${esc(w.word)}">${TICK}</button></div>`).join("")
     : `<span class="hub-empty">Save more lines and the words you keep meeting show up here.</span>`;
   attachChipCards($("learnNext"), data.learnNext.map(w => ({ word: w.word, reading: w.reading, senses: w.option && w.option.senses,
-    meaning: w.meaning, status: `Seen ${w.count}× in your lines · no card yet`, statusClass: "new" })));
+    meaning: w.meaning, status: `Seen ${w.count}× in your lines, no card yet`, statusClass: "new" })));
   $("learnNext").querySelectorAll(".learn-know").forEach(b => { b.onclick = async () => {
     const w = data.learnNext[b.dataset.i];
     await pywebview.api.set_known(w.word, true);
-    const chip = b.closest(".wchip");
+    const chip = b.closest(".w-row");
     chip.hidden = true;
     delete tabCache.today;
     offerUndoAction(`Marked ${w.word} as known.`, async () => {
@@ -1969,46 +2130,33 @@ function renderToday(data) {
     b.disabled = true;
     const result = await pywebview.api.add_from_capture(w.file, w.option);
     if (result.error) { say(result.error); b.disabled = false; return; }
-    b.closest(".wchip").classList.add("added");
-    b.textContent = "✓";
+    b.closest(".w-row").classList.add("added");
+    b.innerHTML = TICK;
     delete tabCache.anki;
     offerUndoAction(`Added ${result.word} to ${result.deck}.`, async () => {
       const undone = await pywebview.api.delete_note(result.note);
       if (undone.error) { say(undone.error); return; }
-      b.closest(".wchip").classList.remove("added");
-      b.textContent = "+";
+      b.closest(".w-row").classList.remove("added");
+      b.innerHTML = PLUS;
       b.disabled = false;
       say(`Took ${result.word} out of ${result.deck}.`);
     });
   }; });
-  const list = $("todaySessions");
-  if (!data.sessions.length) {
-    list.innerHTML = `<div class="hub-empty">Nothing mined in the last month. Save a line in the Anime tab, or read a box in the Game tab.</div>`;
-    return;
-  }
-  list.innerHTML = data.sessions.map((s, i) => `<div class="sess"><span class="node" style="background:${SOURCE_COLOR[s.kind]}"></span>
-    <div class="hd"><b>${esc(s.title)}</b><span class="pill">${esc(s.sub)}</span><span class="when">${esc(s.day)} · ${s.when}</span></div>
-    <div class="strip">${s.clips.map(c => `<button class="clip ${s.kind === "discord" || s.kind === "manga" ? "anime" : s.kind}" data-kind="${s.kind}" data-file="${esc(c.file)}"><img src="${c.picture || ""}" alt=""><div class="tx" lang="ja">${esc(c.sentence)}</div></button>`).join("")}
-</div>
-    ${s.words.length ? `<div class="made"><span class="made-label">Cards made</span>${s.words.map(w => `<span class="wchip" lang="ja">${esc(w)}</span>`).join("")}</div>` : ""}</div>`).join("");
-  list.querySelectorAll(".clip").forEach(b => { b.onclick = () => openLine(b.dataset.kind, b.dataset.file); });
 }
 
 let shelfTiles = [], shelfFilter = "all";
 function tileArt(t) {
   if (t.kind === "discord") return `<div class="art" style="background:#5865f2">${DISCORD_LOGO}</div>`;
   if (t.kind === "yomitan") return `<div class="art" style="background:linear-gradient(135deg,#0d1b2a,#2a1240)"><img class="logo-img" src="logos/yomitan.png" alt=""></div>`;
-  const badge = t.kind === "anime" ? `<span class="badge" style="background:${t.color || SOURCE_COLOR.anime}">ANIME</span>`
-    : t.kind === "manga" ? `<span class="badge" style="background:${SOURCE_COLOR.manga}">MANGA</span>` : `<span class="badge" style="background:${SOURCE_COLOR.game}">GAME</span>`;
   const art = t.cover ? `<img src="${t.cover}" alt="">` : `<span style="font-size:42px;color:var(--muted)">${t.kind === "game" ? "◆" : "▶"}</span>`;
-  return `<div class="art">${art}${badge}${t.playing ? `<span class="live"><span class="dot"></span>Playing</span>` : ""}</div>`;
+  return `<div class="art">${art}${t.playing ? `<span class="live"><span class="dot"></span>Playing</span>` : ""}</div>`;
 }
 function tileText(t) {
   const cards = `${t.cards} card${t.cards === 1 ? "" : "s"}`;
-  if (t.kind === "anime") return [t.episode ? `Episode ${t.episode}${t.episodes ? ` of ${t.episodes}` : ""}` : "", cards].filter(Boolean).join(" · ");
-  if (t.kind === "game") return `${t.platform} · ${cards}`;
-  if (t.kind === "manga") return [t.chapter ? `Chapter ${t.chapter}` : "", cards].filter(Boolean).join(" · ");
-  if (t.kind === "discord") return `YomiCord · ${cards}`;
+  if (t.kind === "anime") return [t.episode ? `Episode ${t.episode}${t.episodes ? ` of ${t.episodes}` : ""}` : "", cards].filter(Boolean).join(", ");
+  if (t.kind === "game") return `${cards}`;
+  if (t.kind === "manga") return [t.chapter ? `Chapter ${t.chapter}` : "", cards].filter(Boolean).join(", ");
+  if (t.kind === "discord") return `${cards}`;
   return cards;
 }
 function renderShelf() {
@@ -2019,10 +2167,41 @@ function renderShelf() {
   $("shelf").querySelectorAll(".tile.static").forEach(b => {
     const tile = shelfTiles[b.dataset.i];
     b.classList.remove("static");
-    b.onclick = tile.kind === "discord" ? () => setTab("discord") : () => openPage(tile);
+    b.onclick = tile.kind === "discord" ? () => showLines("discord") : () => openPage(tile);
   });
 }
+// The goal set in Kotatsu, on top of the shelf. While Kotatsu is closed it's shown as it last was.
+async function loadGoal() {
+  const now = await pywebview.api.goal();
+  if (now.heard) try { localStorage.setItem("goal", JSON.stringify(now.goal)); } catch (e) {}
+  renderGoal(now.heard ? now.goal : JSON.parse(localStorage.getItem("goal") || "null"), now.open);
+}
+function renderGoal(goal, open) {
+  const box = $("goal");
+  box.hidden = !goal;
+  if (!goal) return;
+  const part = String(goal.part), added = goal.added.length, left = goal.next.length;
+  box.innerHTML = `${goal.cover ? `<img src="${esc(goal.cover)}" alt="" onerror="this.remove()">` : ""}<div><h1>${esc(goal.title)}, ${part[0] === "v" ? `volume ${esc(part.slice(1))}` : `chapter ${esc(part)}`}</h1>
+    <span>${goal.about ? "About " : ""}${goal.known} of ${goal.total} words known</span><div class="meter"><i style="width:${goal.known / Math.max(goal.total, 1) * 100}%"></i></div>
+    <span>${added ? `${added} added today${left ? `, ${left} to go` : ""}` : left ? `${left} new word${left === 1 ? "" : "s"} today` : "No new words today"}</span></div>
+    ${!left ? "" : open ? `<button class="btn primary">${PLUS}${added ? `Add ${left} more` : "Add today's words"}</button>` : "<span>Open Kotatsu to add them</span>"}`;
+  const button = box.querySelector("button");
+  if (button) button.onclick = async () => {
+    button.disabled = true;
+    button.textContent = "Adding…";
+    const result = await pywebview.api.goal_press("add");
+    delete tabCache.anki;
+    await loadGoal();
+    if (result.error) { say(result.error); return; }
+    offerUndoAction("Added today's words.", async () => {
+      const undone = await pywebview.api.goal_press("undo");
+      say(undone.error || "Took today's words back out.");
+      loadGoal();
+    });
+  };
+}
 async function loadLibrary() {
+  loadGoal();
   $("libraryPage").hidden = true;
   $("libraryShelf").hidden = false;
   if (tabCache.library) { shelfTiles = tabCache.library.tiles; renderShelf(); }
@@ -2052,7 +2231,7 @@ async function openPage(tile) {
       <div class="wl">${page.words.map(w => `<div class="r"><span><b lang="ja">${esc(w.word)}</b><span class="mean">${esc(w.reading ? w.reading + " · " : "")}${esc(w.meaning)}</span></span><span class="st">${esc(w.state)}</span></div>`).join("") || `<div class="hub-empty">No cards yet.</div>`}</div></div></div>`;
   box.style.setProperty("--show", color);
   $("pageBack").onclick = loadLibrary;
-  box.querySelectorAll(".clip").forEach(b => { b.onclick = () => openLine(page.kind, b.dataset.file); });
+  box.querySelectorAll(".clip").forEach(b => { b.onclick = () => openLine(b.dataset.file); });
 }
 
 async function loadAnki() {
@@ -2123,7 +2302,73 @@ function closeExample() {
   if (pendingExample) { pywebview.api.discard_example(pendingExample); pendingExample = null; }
 }
 $("exampleClose").onclick = closeExample;
-$("viewerPill").onclick = () => { setTab("settings"); $("gameInput").focus(); };
+
+// Common words with no card yet, 20 at a time: tick the ones you know. Next marks them and moves on.
+const EASY_PAGE = 20;
+let easyWords = [], easyAt = 0, easyBusy = false;
+const easyTicked = new Set();  // kept when the list is closed
+async function openEasy() {
+  const found = await pywebview.api.easy_words();
+  if (found.error) { say(found.error); return; }
+  const first = easyWords[easyAt] && easyWords[easyAt].word;  // back to the page it was closed on
+  easyWords = found.words;
+  easyAt = Math.max(easyWords.findIndex(w => w.word === first), 0);
+  const listed = new Set(easyWords.map(w => w.word));
+  for (const word of [...easyTicked]) if (!listed.has(word)) easyTicked.delete(word);
+  renderEasy();
+  $("easyBox").classList.add("open");
+}
+function easyPage() { return easyWords.slice(easyAt, easyAt + EASY_PAGE).map(w => w.word); }
+function renderEasy() {
+  const shown = easyWords.slice(easyAt, easyAt + EASY_PAGE), end = easyAt + shown.length;
+  $("easyWords").innerHTML = shown.map(w => `<button type="button"><b lang="ja">${esc(w.word)}</b><em lang="ja">${w.reading !== w.word ? esc(w.reading) : ""}</em><small>${
+    esc(w.senses[0].gloss.slice(0, 2).map(g => g.split(" (")[0]).join(", "))}</small></button>`).join("") || `<span class="hub-empty">None left.</span>`;
+  $("easyWords").querySelectorAll("button").forEach((b, i) => { b.onclick = () => {
+    const word = shown[i].word;
+    if (!easyTicked.delete(word)) easyTicked.add(word);
+    countEasy();
+  }; });
+  $("easyCount").textContent = shown.length ? `${easyAt + 1} to ${end} of ${easyWords.length}` : "";
+  $("easyBar").style.width = `${end / Math.max(easyWords.length, 1) * 100}%`;
+  $("easyAll").hidden = $("easyNext").hidden = !shown.length;
+  countEasy();
+}
+function countEasy() {
+  const page = easyPage(), count = page.filter(word => easyTicked.has(word)).length;
+  const move = easyAt + EASY_PAGE < easyWords.length ? "next" : "finish";
+  $("easyWords").querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", easyTicked.has(page[i])));
+  $("easyAll").textContent = count === page.length ? "Untick all" : "Tick all";
+  $("easyNext").textContent = count ? `${count} known, ${move}` : move[0].toUpperCase() + move.slice(1);
+}
+function closeEasy() { $("easyBox").classList.remove("open"); }
+$("easyOpen").onclick = openEasy;
+$("easyDone").onclick = closeEasy;
+$("easyAll").onclick = () => {
+  const page = easyPage(), all = page.every(word => easyTicked.has(word));
+  page.forEach(word => all ? easyTicked.delete(word) : easyTicked.add(word));
+  countEasy();
+};
+$("easyNext").onclick = async () => {
+  if (easyBusy) return;
+  const list = easyWords, at = easyAt, words = easyPage().filter(word => easyTicked.has(word));
+  if (words.length) {
+    easyBusy = true;
+    let changed;
+    try { changed = await pywebview.api.set_known_words(words, true); } finally { easyBusy = false; }
+    words.forEach(word => easyTicked.delete(word));
+    delete tabCache.today;
+    offerUndoAction(`Marked ${words.length} word${words.length === 1 ? "" : "s"} as known.`, async () => {
+      await pywebview.api.set_known_words(changed, false);
+      delete tabCache.today;
+      words.forEach(word => easyTicked.add(word));  // back on their page, still ticked
+      if (easyWords === list) easyAt = at;
+      if ($("easyBox").classList.contains("open")) await openEasy();
+    });
+  }
+  easyAt = at + EASY_PAGE;
+  if (easyAt < easyWords.length) renderEasy(); else closeEasy();
+};
+$("viewerPill").onclick = () => { openSettings("game"); $("gameInput").focus(); };
 async function saveGame() {
   const result = await pywebview.api.set_game($("gameInput").value);
   if (result.error) { say(result.error); return; }
@@ -2141,24 +2386,141 @@ $("shelfFilters").querySelectorAll("button").forEach(b => { b.onclick = () => {
 
 // ----- Settings and the new Anki numbers -----
 
+// Settings > Manga Scanner: scan with the phone's camera to download the app from this PC over Wi-Fi.
+async function loadPhoneApp() {
+  const r = await pywebview.api.phone_app();
+  $("phoneQr").innerHTML = r.qr || "";
+  $("phoneLink").textContent = r.error || r.link;
+}
+
+let section = "cards";
+function openSettings(next) { section = next; setTab("settings"); }
+function showSection(next) {
+  section = next;
+  $("settingsNav").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.section === section));
+  document.querySelectorAll("#settingsView > section").forEach(s => { s.hidden = s.dataset.section !== section; });
+}
+$("settingsNav").querySelectorAll("button").forEach(b => { b.onclick = () => showSection(b.dataset.section); });
+// Each part fills in by itself, so nothing waits for Claude Code, Anki or the pictures.
 async function loadSettings() {
+  showSection(section);
   $("gameInput").value = currentGame;
-  await Promise.all([openAnimeSettings(), openAiSettings(), refreshUsage()]);
-  const [info, setup] = await Promise.all([pywebview.api.settings_info(), pywebview.api.anki_setup()]);
-  renderAnkiSetup(setup);
+  $("cardsState").textContent = $("deck").value;
+  await Promise.all([loadPhoneApp(), openAnimeSettings(), openAiSettings(), refreshUsage(), loadInfo(), loadAnkiSetup(), loadPictures(), loadCard()]);
+}
+async function loadInfo() {
+  const info = await pywebview.api.settings_info();
   $("consoleIp").value = info.console || "";
+  $("consoleKind").value = info.consoleKind;
+  renderConsole(info.consoleKind);
   $("openAnki").checked = info.openAnki;
   $("ankiStartup").checked = info.ankiStartup;
   $("ankiStartup").disabled = !info.ankiFound;
   $("openAnki").disabled = !info.ankiFound;
-  $("openAnki").title = info.ankiFound ? "" : "Anki wasn't found in its usual place";
-  $("igdbState").textContent = info.igdb ? "Saved on this PC" : "Not set, so games show a plain tile";
-  $("igdbId").placeholder = info.igdb ? "Saved. Paste a new one to change it" : "From dev.twitch.tv → your app";
-  $("igdbSecret").placeholder = info.igdb ? "Saved" : "From dev.twitch.tv → New Secret";
+  renderIgdb(info.igdb);
+}
+function renderConsole(kind) {
+  $("consoleIpRow").hidden = kind === "thor";  // the Thor finds this PC by itself
+  $("gameState").textContent = $("consoleKind").selectedOptions[0].text;
+}
+function renderIgdb(saved, changing = false) {
+  $("igdbState").hidden = $("igdbChange").hidden = !saved || changing;
+  $("igdbId").hidden = $("igdbSecret").hidden = saved && !changing;
+}
+$("igdbChange").onclick = () => { renderIgdb(true, true); $("igdbId").focus(); };
+async function loadAnkiSetup() { renderAnkiSetup(await pywebview.api.anki_setup()); }
+
+// The pictures are your own newest saved ones. They come after everything else, so opening Settings never waits for them.
+function showPicture(name, url) {
+  document.querySelectorAll(`#settingsView [data-pic="${name}"]`).forEach(img => {
+    img.hidden = !url;
+    if (!url) img.removeAttribute("src");
+    else if (img.getAttribute("src") !== url) {
+      img.onload = () => { img.classList.toggle("pixels", name === "game" && img.naturalWidth <= 640); if (name === "manga") placeManga(); };
+      img.src = url;
+    }
+  });
+}
+// The manga page fills its space, moved so the bubble is in view. Only a bubble too big for that makes the page smaller.
+let mangaBox = null;
+function placeManga() {
+  document.querySelectorAll('#settingsView [data-pic="manga"]').forEach(img => {
+    const { clientWidth: wide, clientHeight: high } = img.parentElement, { naturalWidth: w, naturalHeight: h } = img;
+    if (!wide || !w) return;
+    const [l, t, r, b] = mangaBox || [.5, .5, .5, .5];
+    const scale = Math.min(Math.max(wide / w, high / h), wide / ((r - l) * w), high / ((b - t) * h));
+    const start = (room, size, middle) => size <= room ? (room - size) / 2 : Math.min(0, Math.max(room - size, room / 2 - middle * size));
+    Object.assign(img.style, { width: `${w * scale}px`, height: `${h * scale}px`, left: `${start(wide, w * scale, (l + r) / 2)}px`, top: `${start(high, h * scale, (t + b) / 2)}px` });
+  });
+}
+const mangaSpace = new ResizeObserver(placeManga);  // the window's size changed, or the page was opened
+document.querySelectorAll('#settingsView [data-pic="manga"]').forEach(img => mangaSpace.observe(img.parentElement));
+async function loadPictures() {
+  if (tabCache.settings) renderPictures(tabCache.settings);
+  renderPictures(tabCache.settings = await pywebview.api.settings_pictures());
+}
+function renderPictures(found) {
+  mangaBox = found.manga && found.manga.box;
+  for (const name of ["anime", "game", "manga", "claude"]) showPicture(name, found[name] && found[name].picture);
+  placeManga();
+  $("latestAnswer").innerHTML = found.claude && found.claude.question ? `<p class="said">${esc(found.claude.line)}</p><p class="asked">${esc(found.claude.question)}</p><p>${esc(found.claude.answer)}</p>` : "";
+  showLineSound(found.anime);
+}
+// How loud each piece of a sound is, for drawing it. Nothing is played.
+async function readSound(url) {
+  const data = await (await fetch(url)).arrayBuffer();
+  const sound = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(data);
+  const samples = sound.getChannelData(0), each = Math.max(Math.floor(samples.length / 60), 1);
+  const loud = Array.from({ length: 60 }, (_, i) => samples.subarray(i * each, (i + 1) * each).reduce((most, s) => Math.max(most, Math.abs(s)), 0));
+  const most = Math.max(...loud, .01);
+  const bars = loud.map((l, i) => { const h = 3 + l / most * 29; return `<rect x="${i * 5}" y="${(17 - h / 2).toFixed(1)}" width="2.6" height="${h.toFixed(1)}" rx="1.3"/>`; });
+  return { seconds: sound.duration, wave: `<svg class="wave" viewBox="0 0 300 34" preserveAspectRatio="none">${bars.join("")}</svg>` };
+}
+let lineSound = null;  // the newest anime line's sound: {url, seconds, lead, from}
+async function showLineSound(anime) {
+  const url = anime && anime.audio;
+  if (!url) { lineSound = null; $("lineSound").hidden = true; return; }
+  if (lineSound && lineSound.url === url) return;
+  const mine = lineSound = { url };
+  try {
+    const { seconds, wave } = await readSound(url);
+    if (lineSound !== mine) return;
+    Object.assign(mine, { seconds, lead: anime.lead, from: Number($("subtitleOffset").value) });
+    $("lineSound").innerHTML = `${wave}<em></em>`;
+    $("lineSound").hidden = false;
+    moveLineBox();
+  } catch (e) { $("lineSound").hidden = true; }  // a sound that can't be read: just - and +
+}
+// The box is when the line shows. It moves along the sound as the timing changes.
+function moveLineBox() {
+  const box = $("lineSound").querySelector("em");
+  if (!box || !lineSound || !lineSound.seconds) return;
+  const { seconds, lead: [before, after], from } = lineSound;
+  box.style.left = `${(before + Number($("subtitleOffset").value) - from) / seconds * 100}%`;
+  box.style.width = `${Math.max(seconds - before - after, seconds * .1) / seconds * 100}%`;
+}
+// The card beside the settings is a real one: the Anki tab's, or a fresh one if Anki has opened since.
+let settingsCard = null;
+async function loadCard() {
+  settingsCard = settingsCard || (tabCache.anki && tabCache.anki.preview);
+  renderCard(settingsCard);
+  if (!settingsCard) renderCard(settingsCard = await pywebview.api.settings_card());
+}
+async function renderCard(card) {
+  showPicture("card", card && card.picture);
+  for (const part of $("cardFields").querySelectorAll("[data-part]")) {
+    const key = part.dataset.part, value = card && card[key];
+    part.classList.toggle("none", !value || key === "audio");
+    if (value && key === "sentence") part.innerHTML = value;  // the word is marked in bold
+    else part.textContent = value && key !== "audio" ? value : key[0].toUpperCase() + key.slice(1);
+  }
+  if (!card || !card.audio) return;
+  try {
+    const { wave } = await readSound(card.audio);
+    if (settingsCard === card) $("cardFields").querySelector('[data-part="audio"]').innerHTML = wave;
+  } catch (e) {}
 }
 // Note type, grammar deck and card fields
-const CARD_FIELDS = [["word", "Word"], ["meaning", "Meaning"], ["reading", "Reading"], ["sentence", "Sentence"],
-  ["translation", "Translation"], ["image", "Picture"], ["audio", "Audio"]];
 function fillSelect(select, names, value, empty) {
   select.innerHTML = "";
   if (empty) select.add(new Option(empty, ""));
@@ -2171,15 +2533,16 @@ function renderAnkiSetup(setup) {
   fillSelect($("deck"), setup.decks || [...$("deck").options].map(o => o.value), setup.deck);
   fillSelect($("grammarDeck"), setup.decks || [], setup.grammarDeck);
   fillSelect($("noteType"), setup.noteTypes || [], setup.noteType);
-  ["grammarDeck", "noteType"].forEach(id => { $(id).disabled = off; $(id).title = off ? "Open Anki to change this" : ""; });
-  $("cardFields").innerHTML = CARD_FIELDS.map(([key, label]) => `<label>${label} <select data-field="${key}"></select></label>`).join("");
+  $("cardsState").textContent = $("deck").value;
+  ["grammarDeck", "noteType"].forEach(id => { $(id).disabled = off; });
   for (const select of $("cardFields").querySelectorAll("select")) {
     fillSelect(select, setup.fieldNames || [], setup.fields[select.dataset.field], "Not used");
     select.disabled = off;
-    select.title = off ? "Open Anki to change this" : "";
     select.onchange = async () => {
       const result = await pywebview.api.set_card_field(select.dataset.field, select.value);
-      if (result.error) say(result.error); else say("Saved.");
+      if (result.error) { say(result.error); return; }
+      say("Saved.");
+      if (settingsCard) renderCard(settingsCard = await pywebview.api.settings_card(settingsCard.note));
     };
   }
 }
@@ -2188,8 +2551,15 @@ $("noteType").onchange = async () => {
   if (result.error) { say(result.error); return; }
   renderAnkiSetup(result);
   say("Saved.");
+  renderCard(settingsCard = await pywebview.api.settings_card());
 };
 $("grammarDeck").onchange = async () => { await pywebview.api.set_grammar_deck($("grammarDeck").value); grammarDeckName = $("grammarDeck").value; say("Saved."); };
+$("consoleKind").onchange = async () => {
+  const result = await pywebview.api.set_console_kind($("consoleKind").value);
+  renderConsole(result.consoleKind);
+  say("Saved.");
+  refreshStatus();
+};
 $("consoleIp").onchange = async () => {
   const result = await pywebview.api.set_console($("consoleIp").value);
   if (result.error) { say(result.error); return; }
@@ -2206,7 +2576,7 @@ async function saveIgdb() {
   const result = await pywebview.api.save_igdb_key($("igdbId").value, $("igdbSecret").value);
   if (result.error) { say(result.error); return; }
   $("igdbId").value = $("igdbSecret").value = "";
-  $("igdbState").textContent = "Saved on this PC";
+  renderIgdb(true);
   say("Saved.");
 }
 ["igdbId", "igdbSecret"].forEach(id => $(id).addEventListener("change", saveIgdb));
@@ -2239,28 +2609,246 @@ $("undoBtn").onclick = async () => {
   if (undo) await undo();
 };
 
+// ----- Book pages: photos of a physical manga, also taken and mined on the phone -----
+let pagesOpen = false, shelfBooks = [], shownPage = null, lastPage = null;
+function showPages(open) {
+  if (!open) { showLines("manga"); return; }
+  tab = "lines";
+  pagesOpen = true;
+  showViews();
+  loadShelf();
+}
+$("bookPagesBtn").onclick = () => { $("pageView").hidden = true; $("pagesShelf").hidden = false; showPages(true); };
+$("pagesClose").onclick = () => showPages(false);
+$("backToPage").onclick = () => { if (lastPage) openBookPage(lastPage); };
+async function refreshPagesButton() {
+  const shelf = await pywebview.api.book_shelf();
+  shelfBooks = shelf.books;
+  $("bookPagesBtn").textContent = shelf.toMine ? `Book pages, ${shelf.toMine} to mine` : "Book pages";
+  return shelf;
+}
+// A book's progress, worded the same as on the phone: pages, done, bubbles read, cards made, where you left off.
+let bookCards = {};
+function bookProgress(book) {
+  const parts = [`${book.pages.length} ${book.pages.length === 1 ? "page" : "pages"}`];
+  if (book.pages.length) parts.push(`${book.done} done`);
+  if (book.read) parts.push(`${book.read} ${book.read === 1 ? "bubble" : "bubbles"} read`);
+  if (bookCards[book.id]) parts.push(`${bookCards[book.id]} ${bookCards[book.id] === 1 ? "card" : "cards"}`);
+  if (book.lastPage) parts.push(`left off at p ${esc(book.lastPage)}`);
+  return parts.join(" · ");
+}
+async function loadShelf() {
+  const shelf = await refreshPagesButton();
+  pywebview.api.book_cards().then(counts => {  // from Anki, a moment after the shelf shows
+    bookCards = counts || {};
+    for (const book of shelfBooks) {
+      const small = document.querySelector(`.book[data-id="${CSS.escape(book.id)}"] .panel-h small`);
+      if (small) small.innerHTML = bookProgress(book);
+    }
+  });
+  const reader = { loading: "Manga reader: getting ready", failed: "Manga reader: couldn't start" }[shelf.reader];
+  $("readerPill").hidden = !reader;
+  $("readerPill").textContent = reader || "";
+  $("readerPill").className = "pill " + (shelf.reader === "failed" ? "bad" : "warn");
+  const list = $("bookList");
+  if (!shelf.books.length) {
+    list.innerHTML = `<div class="empty-list">Make a book, then add photos of its pages here or take them in Manga Scanner on your phone.</div>`;
+    return;
+  }
+  list.innerHTML = shelf.books.map(book => `<section class="panel book" data-id="${esc(book.id)}">
+      <div class="panel-h">${book.cover ? `<img class="cover" src="${esc(book.cover)}" alt="" onerror="this.remove()">` : ""}<b class="rename" title="Click to rename">${esc(book.title)}</b>
+        <small>${bookProgress(book)}</small>
+        <span class="spacer"></span><button class="add primary">Add photos</button><button class="del">Delete book</button></div>
+      <div class="pages">${book.pages.map(page => `<button class="pg" data-page="${esc(page.id)}">
+        ${page.thumb ? `<img src="${page.thumb}" alt="">` : `<div class="wait">Coming from your phone…</div>`}
+        <span class="chip ${page.done ? "done" : ""}">${page.done ? "Done" : "To mine"}</span>
+        <div class="lbl"><b>${page.number ? `p ${esc(page.number)}` : "No number"}</b>${page.read ? `<span>${page.read} read</span>` : ""}</div></button>`).join("")}</div>
+    </section>`).join("");
+  list.querySelectorAll(".book").forEach(section => {
+    const id = section.dataset.id;
+    section.querySelector(".add").onclick = async () => {
+      const result = await pywebview.api.book_add_photos(id);
+      if (result.refused) say(`${result.refused} ${result.refused === 1 ? "file wasn't a photo" : "files weren't photos"}.`);
+      loadShelf();
+    };
+    section.querySelector(".del").onclick = async () => {
+      if (!confirm("Delete this book and its pages, here and on your phone? Lines and cards made from it stay.")) return;
+      await pywebview.api.book_delete(id);
+      loadShelf();
+    };
+    const title = section.querySelector(".rename");
+    title.onclick = () => {
+      title.contentEditable = "true";
+      title.focus();
+      document.getSelection().selectAllChildren(title);
+    };
+    title.onkeydown = e => {
+      if (e.key === "Enter") { e.preventDefault(); title.blur(); }
+      if (e.key === "Escape") { title.textContent = shelfBooks.find(b => b.id === id).title; title.blur(); }
+    };
+    title.onblur = async () => {
+      if (title.contentEditable !== "true") return;
+      title.contentEditable = "false";
+      const result = await pywebview.api.book_rename(id, title.textContent);
+      if (result.error) say(result.error);
+      loadShelf();
+    };
+    section.querySelectorAll(".pg").forEach(b => b.onclick = () => openBookPage(b.dataset.page));
+  });
+}
+$("newBook").onclick = async () => {
+  const title = prompt("The book's name, like Yotsuba&! 1");
+  if (!title) return;
+  const result = await pywebview.api.book_new(title);
+  if (result.error) say(result.error);
+  loadShelf();
+};
+function bookOf(pageId) { return shelfBooks.find(b => b.pages.some(p => p.id === pageId)); }
+async function openBookPage(pageId) {
+  const page = await pywebview.api.book_page(pageId);
+  if (page.error) { say(page.error); return; }
+  shownPage = page;
+  lastPage = pageId;
+  if (!bookOf(pageId)) await refreshPagesButton();
+  if (!pagesOpen) { source = "manga"; tab = "lines"; pagesOpen = true; showViews(); }
+  $("pagesShelf").hidden = true;
+  $("pageView").hidden = false;
+  $("pageTitle").textContent = page.title;
+  $("pageNumber").value = page.number || "";
+  $("pagePhoto").src = page.photo;
+  renderPageState();
+  setReaderHint(page.reader);
+}
+function setReaderHint(reader) {
+  $("pageHint").textContent = reader === "loading" ? "Getting the manga reader ready…" : reader === "failed"
+    ? "The manga reader couldn't start. Run: python -m pip install manga-ocr" : "Tap a speech bubble, or drag a box around it";
+}
+function renderPageState() {
+  $("pageDone").textContent = shownPage.done ? "✓ Done" : "Mark done";
+  $("pageDone").classList.toggle("done", !!shownPage.done);
+  const pages = (bookOf(shownPage.id) || { pages: [] }).pages;
+  const at = pages.findIndex(p => p.id === shownPage.id);
+  $("pagePrev").disabled = at <= 0;
+  $("pageNext").disabled = at < 0 || at >= pages.length - 1;
+  $("pageBoxes").innerHTML = (shownPage.bubbles || []).map(b => boxHtml(b.box, "")).join("");
+}
+function boxHtml([l, t, r, b], kind) {
+  return `<div class="bx ${kind}" style="left:${l * 100}%;top:${t * 100}%;width:${(r - l) * 100}%;height:${(b - t) * 100}%"></div>`;
+}
+function stepPage(by) {
+  const pages = (bookOf(shownPage.id) || { pages: [] }).pages;
+  const next = pages[pages.findIndex(p => p.id === shownPage.id) + by];
+  if (next) openBookPage(next.id);
+}
+$("pagePrev").onclick = () => stepPage(-1);
+$("pageNext").onclick = () => stepPage(1);
+$("pageBack").onclick = () => { $("pageView").hidden = true; $("pagesShelf").hidden = false; loadShelf(); };
+$("pageNumber").onchange = async () => {
+  const result = await pywebview.api.book_set_page(shownPage.id, $("pageNumber").value, null);
+  if (!result.error) shownPage.number = result.number;
+  refreshPagesButton();
+};
+$("pageTurn").onclick = async () => {
+  const page = await pywebview.api.book_turn_page(shownPage.id);
+  if (page.error) { say(page.error); return; }
+  shownPage = page;
+  $("pagePhoto").src = page.photo;
+  renderPageState();
+  refreshPagesButton();
+};
+$("pageDone").onclick = async () => {
+  const result = await pywebview.api.book_set_page(shownPage.id, null, !shownPage.done);
+  if (result.error) { say(result.error); return; }
+  shownPage.done = result.done;
+  renderPageState();
+  refreshPagesButton();
+};
+$("pageDelete").onclick = async () => {
+  if (!confirm("Delete this page, here and on your phone? Lines and cards made from it stay.")) return;
+  const pages = (bookOf(shownPage.id) || { pages: [] }).pages;
+  const at = pages.findIndex(p => p.id === shownPage.id);
+  await pywebview.api.book_delete_page(shownPage.id);
+  await refreshPagesButton();
+  const next = pages[at + 1] || pages[at - 1];
+  if (next) openBookPage(next.id); else $("pageBack").click();
+};
+// A tap reads the bubble under it; a drag reads the box drawn.
+let pageDrag = null, pageBusy = false;
+function photoPoint(e) {
+  const r = $("pagePhoto").getBoundingClientRect();
+  return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))];
+}
+$("pageFrame").addEventListener("pointerdown", e => {
+  if (pageBusy || e.button !== 0) return;
+  pageDrag = { start: photoPoint(e), x: e.clientX, y: e.clientY };
+  try { $("pageFrame").setPointerCapture(e.pointerId); } catch (err) {}
+});
+$("pageFrame").addEventListener("pointermove", e => {
+  if (!pageDrag) return;
+  const [x, y] = photoPoint(e), [sx, sy] = pageDrag.start;
+  pageDrag.end = [x, y];
+  pageDrag.moved = pageDrag.moved || Math.hypot(e.clientX - pageDrag.x, e.clientY - pageDrag.y) > 6;
+  $("pageBoxes").querySelectorAll(".drag").forEach(d => d.remove());
+  if (pageDrag.moved) $("pageBoxes").insertAdjacentHTML("beforeend", boxHtml([Math.min(sx, x), Math.min(sy, y), Math.max(sx, x), Math.max(sy, y)], "drag"));
+});
+$("pageFrame").addEventListener("pointerup", async () => {
+  if (!pageDrag) return;
+  const drag = pageDrag;
+  pageDrag = null;
+  pageBusy = true;
+  const [sx, sy] = drag.start;
+  $("pageBoxes").querySelectorAll(".drag").forEach(d => d.classList.replace("drag", "reading"));
+  if (!drag.moved) $("pageBoxes").insertAdjacentHTML("beforeend", boxHtml([sx - 0.015, sy - 0.01, sx + 0.015, sy + 0.01], "reading"));
+  if (shownPage.reader === "loading") $("pageHint").textContent = "Getting the manga reader ready…";
+  const result = drag.moved ? await pywebview.api.book_read(shownPage.id, sx, sy, drag.end[0], drag.end[1])
+                            : await pywebview.api.book_read(shownPage.id, sx, sy);
+  pageBusy = false;
+  if (result.error) { say(result.error); renderPageState(); return; }
+  shownPage.reader = "ready";
+  setReaderHint("ready");
+  if (!(shownPage.bubbles || []).some(b => b.id === result.bubble.id)) (shownPage.bubbles = shownPage.bubbles || []).push(result.bubble);
+  renderPageState();
+  // The bubble opens as a line, with its words, like every other miner.
+  freshRead = true;
+  show(result);
+  refreshPagesButton();
+  delete tabCache.today;
+});
+// Changes made on the phone show up here by themselves.
+window.booksChanged = () => {
+  refreshPagesButton();
+  if (pagesOpen && !$("pagesShelf").hidden) loadShelf();
+};
+document.addEventListener("keydown", event => {
+  if (!(tab === "lines" && pagesOpen && !$("pageView").hidden)) return;
+  if (event.target.closest && event.target.closest("input, textarea, [contenteditable=true]")) return;
+  if (event.key === "ArrowLeft") { stepPage(-1); event.preventDefault(); }
+  if (event.key === "ArrowRight") { stepPage(1); event.preventDefault(); }
+  if (event.key === "Escape") { $("pageBack").click(); }
+});
+
 // Keys, the same in every miner: ↑ and ↓ move through the lines, S saves a line, Space plays an anime line.
 document.addEventListener("keydown", event => {
-  if (!["anime", "game", "discord", "manga"].includes(tab)) return;
+  if (tab !== "lines" || pagesOpen) return;
   const typing = event.target.closest && event.target.closest("input, textarea, select, [contenteditable]");
   if (typing || event.ctrlKey || event.altKey || event.metaKey) return;
   if (document.querySelector(".overlay.open")) return;
-  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-    const rows = [...$("history").querySelectorAll(".cap")].filter(c => !c.hidden);
+  if (lineOpen && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+    const rows = [...$("history").querySelectorAll(".cap")];
     const at = rows.findIndex(c => c.classList.contains("on"));
     const next = rows[event.key === "ArrowDown" ? Math.min(at + 1, rows.length - 1) : Math.max(at - 1, 0)];
-    if (next && next !== rows[at]) { next.click(); next.scrollIntoView({ block: "nearest" }); }
+    if (next && next !== rows[at]) { next.querySelector(".pick-line").click(); next.scrollIntoView({ block: "nearest" }); }
     event.preventDefault();
-  } else if (event.key === " " && tab === "anime") {
+  } else if (event.key === " " && lineOpen && mode === "anime" && !(event.target.closest && event.target.closest("button"))) {
     playClip();
     event.preventDefault();
-  } else if (event.key.toLowerCase() === "s" && tab !== "discord" && tab !== "manga") {
-    (tab === "anime" ? $("saveLineBtn") : $("readBtn")).click();
+  } else if (event.key.toLowerCase() === "s" && source !== "discord" && source !== "manga") {
+    (lineOpen && mode === "game" ? $("readBtn") : $("saveLineBtn")).click();
     event.preventDefault();
   }
 });
 
-// Word chips on Recent and Anki show a small card on hover, in the same style as the miners' word pop-ups.
+// Words on Lines and Anki show a small card on hover, in the same style as the miners' word pop-ups.
 function chipCard(chip, info) {
   if (!info) return;
   clearTimeout(hideTimer);
@@ -2290,14 +2878,16 @@ window.demoPopup = () => {
   const word = document.querySelector('.seg-word[data-row="3"]');
   if (word) word.dispatchEvent(new Event("mouseenter"));
 };
+$("screen").addEventListener("change", refreshLive);
 window.addEventListener("pywebviewready", async () => {
   aiInfo = await pywebview.api.ai_status();
   await refreshStatus();
-  setTab("today");  // the app always opens on Recent
+  setTab("lines");  // the app always opens on Lines
+  refreshPagesButton();
   setInterval(refreshStatus, 2000);
   setInterval(refreshLive, 1000);
   setTimeout(async () => {
-    for (const [key, call] of [["today", "today"], ["library", "library_items"], ["anki", "anki_page"]]) {
+    for (const [key, call] of [["today", "today"], ["library", "library_items"], ["anki", "anki_page"], ["settings", "settings_pictures"]]) {
       if (!tabCache[key]) tabCache[key] = await pywebview.api[call]();
     }
   }, 1500);

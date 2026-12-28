@@ -1,16 +1,20 @@
 """Talks to the Seanime plugin, and cuts pictures and audio from episodes."""
 import json
+import select
 import shutil
+import socket
 import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import error_log
 from subtitles import run
 
 PORT = 8770  # the plugin's network permission names this port, so keep them the same
-STALE_AFTER = 6  # seconds without word from Seanime before it counts as closed
+WORD_PATHS = ("/goal", "/words", "/word-known", "/word-card", "/word-card-undo", "/manga-read")
+STALE_AFTER = 6 # seconds without word from Seanime before it counts as closed
 LEAD_IN, LEAD_OUT = 0.3, 0.5  # seconds kept before and after a line, the same for the audio and the GIF
 NEXT_LINE_GAP = 0.05  # a clip stops this long before the next line starts, so nobody else is heard
 PICTURE_WIDTH = 960
@@ -25,6 +29,10 @@ class OnlyServer(ThreadingHTTPServer):
     # On Windows, reusing the address lets a second copy share the port silently, so refuse instead.
     allow_reuse_address = False
 
+    def handle_error(self, request, client_address):
+        error_log.note_request()
+        super().handle_error(request, client_address)
+
 
 class Bridge:
     """Remembers what Seanime last said, and passes "save" presses from it to the app."""
@@ -35,6 +43,7 @@ class Bridge:
         self.on_japanese = None  # the plugin asks here for Japanese subtitles to show on hover
         self.on_manga = None  # Kotatsu's manga reader sends saved speech bubbles here
         self.on_jimaku = None  # Kotatsu shares the Jimaku key you saved there
+        self.on_words = None  # Kotatsu asks which words of an episode you know, marks them known and adds cards
         self.lock = threading.Lock()
         self.status = None
         self.received = 0
@@ -45,6 +54,13 @@ class Bridge:
         bridge = self
 
         class Handler(BaseHTTPRequestHandler):
+            def gone(self):
+                """Whether whoever asked has hung up. An open connection has nothing more to read; a closed one reads as empty."""
+                try:
+                    return bool(select.select([self.connection], [], [], 0)[0]) and not self.connection.recv(1, socket.MSG_PEEK)
+                except OSError:
+                    return True
+
             def do_POST(self):
                 length = int(self.headers.get("Content-Length") or 0)
                 try:
@@ -60,6 +76,13 @@ class Bridge:
                     reply = bridge.on_manga(body)
                 elif self.path == "/jimaku" and bridge.on_jimaku:
                     reply = bridge.on_jimaku(body)
+                elif self.path in WORD_PATHS and bridge.on_words:
+                    if self.headers.get("Origin"):  # a web page in a browser; Kotatsu itself never sends one
+                        self.send_error(403)
+                        return
+                    reply = bridge.on_words(self.path, body, self.gone)
+                    if self.path == "/manga-read" and self.gone():
+                        return  # nobody to answer
                 elif self.path.startswith("/discord") and bridge.on_discord:
                     reply = bridge.on_discord(self.path, body)
                 elif self.path == "/save":

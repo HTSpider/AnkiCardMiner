@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Switches Wireless debugging back on after a restart (KeepWireless), once the setup has granted it over USB. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
+        xmlns:tools="http://schemas.android.com/tools" tools:ignore="ProtectedPermissions" />
+    <!-- On the Thor the app floats over a game instead of taking the bottom screen over ("Display over other apps"). -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Short buzzes on Save line, Add and the long-press menu (WebView navigator.vibrate needs this; no prompt). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android only lets an app hear another app's sound with this, even though no microphone is used. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Updates itself from the PC (Updater): opens Android's installer for a newer version. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Cards go straight into AnkiDroid on the Thor, which syncs with your PC's Anki through AnkiWeb. -->
+    <uses-permission android:name="com.ichi2.anki.permission.READ_WRITE_DATABASE" />
+
+    <queries>
+        <package android:name="com.ichi2.anki" />
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+
+    <application
+        android:label="Anki Card Miner"
+        android:icon="@drawable/icon"
+        android:roundIcon="@drawable/icon"
+        android:usesCleartextTraffic="true"
+        android:allowBackup="false"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+
+        <!-- The app icon opens this; it puts the app on the bottom screen and closes. -->
+        <activity
+            android:name=".LaunchActivity"
+            android:exported="true"
+            android:taskAffinity="app.ankicardminer.thor.launch"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- The app's icon and name: "Anki Card Miner" on the Thor (games and books), "Manga Scanner" on a phone (books
+             only). LaunchActivity.pickIcon switches to the right one the first time the app opens. -->
+        <activity-alias
+            android:name=".CardMinerIcon"
+            android:targetActivity=".LaunchActivity"
+            android:label="Anki Card Miner"
+            android:exported="true"
+            android:enabled="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".MangaScannerIcon"
+            android:targetActivity=".LaunchActivity"
+            android:label="Manga Scanner"
+            android:icon="@mipmap/scanner_icon"
+            android:roundIcon="@mipmap/scanner_icon"
+            android:exported="true"
+            android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- The app's own camera for book pages. -->
+        <activity
+            android:name=".PageCamera"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
+
+        <service
+            android:name=".CaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <!-- The Card Miner button in Quick Settings: shows or hides the app on the bottom screen. -->
+        <service
+            android:name=".ToggleTile"
+            android:exported="true"
+            android:icon="@drawable/tile"
+            android:label="Card Miner"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+
+        <!-- The Save line button in Quick Settings: saves the line on the top screen without showing the app. -->
+        <service
+            android:name=".SaveTile"
+            android:exported="true"
+            android:icon="@drawable/save"
+            android:label="Save line"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Thor Hub on the PC puts text on the clipboard here. Only adb can send it: the shell has DUMP, apps don't. -->
+        <receiver
+            android:name=".PcClipboard"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
+        <!-- Keeps Wireless debugging on after a restart or an update, for Thor Hub and silent updates from the PC. -->
+        <receiver
+            android:name=".KeepWireless"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- The camera app puts a photo of a book page here. -->
+        <provider
+            android:name=".CameraFile"
+            android:authorities="app.ankicardminer.thor.camera"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <!-- Hands a card's picture and sound to AnkiDroid. -->
+        <provider
+            android:name=".FileShare"
+            android:authorities="app.ankicardminer.thor.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+</manifest>

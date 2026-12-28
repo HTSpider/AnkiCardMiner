@@ -1,0 +1,8 @@
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+# The signing key stays on this PC.
+thor.keystore
+keystore.properties

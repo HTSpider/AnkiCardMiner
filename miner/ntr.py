@@ -89,6 +89,7 @@ class Stream:
         self.latest = {TOP: None, BOTTOM: None}
         self.times = {TOP: [], BOTTOM: []}
         self.lock = threading.Lock()
+        self.fresh = threading.Condition(self.lock)  # woken each time a new picture arrives
         self.running = False
         self.thread = None
 
@@ -137,6 +138,7 @@ class Stream:
             with self.lock:
                 self.latest[screen] = (now, picture)
                 self.times[screen] = [t for t in self.times[screen] if now - t < 2] + [now]
+                self.fresh.notify_all()
         self.socket.close()
 
     def alive(self):
@@ -156,6 +158,15 @@ class Stream:
             return None
         return item[1]
 
+    def next_jpeg(self, screen, after, wait=1.0):
+        """Waits for a picture newer than `after` (a time). Returns (time, jpeg) or None."""
+        with self.lock:
+            self.fresh.wait_for(lambda: self.latest[screen] and self.latest[screen][0] > after, wait)
+            item = self.latest[screen]
+        if not item or item[0] <= after:
+            return None
+        return item
+
     def picture(self, screen=TOP):
         """The newest picture of a screen if it's recent, otherwise None."""
         with self.lock:
@@ -163,3 +174,50 @@ class Stream:
         if not item or time.time() - item[0] > RECENT:
             return None
         return decode(item[1])
+
+
+class LiveView:
+    """Serves the console's screen to the app as a smooth video (MJPEG) on a private local port,
+    with every picture the console sends, turned upright."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.port = None
+
+    def start(self):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        view = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                stream = view.stream  # the console can be changed in Settings while the app is open
+                turn = getattr(stream, "decode", decode)
+                screen = BOTTOM if self.path.startswith("/bottom") else TOP
+                self.send_response(200)
+                self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                shown = 0
+                try:
+                    while True:
+                        item = stream.next_jpeg(screen, shown)
+                        if item is None:
+                            continue
+                        shown = item[0]
+                        out = io.BytesIO()
+                        turn(item[1]).save(out, "JPEG", quality=90)
+                        data = out.getvalue()
+                        head = b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n" % len(data)
+                        self.wfile.write(head + data + b"\r\n")
+                        self.wfile.flush()
+                except (ConnectionError, OSError):
+                    pass  # the app closed the picture or switched screens
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        server.daemon_threads = True
+        self.port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        return self.port

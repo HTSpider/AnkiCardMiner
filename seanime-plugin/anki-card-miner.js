@@ -39,8 +39,28 @@ function init() {
             }).then((response) => {
                 if (onReply) onReply(response.json())
             }).catch(() => {
-                if (path === "/save") ctx.toast.error("Anki Card Miner isn't open.")
+                if (path !== "/save") return
+                if (keep(status)) ctx.toast.success("Saved · added when Anki Card Miner opens")
+                else ctx.toast.error("Anki Card Miner isn't open.")
             })
+        }
+
+        // Anki Card Miner is closed: the line waits in its queue folder and is added when it opens.
+        // Only episodes saved on this PC, since the app cuts the line from the file.
+        function keep(status) {
+            if (!status.path) return false
+            try {
+                const folder = $os.cacheDir() + "/AnkiCardMiner/queue"
+                if (!$os.cacheDir()) return false
+                $os.mkdirAll(folder, 493)  // 0755
+                const line = Object.assign({}, status, { kind: "seanime", savedAt: Date.now() / 1000 })
+                // If the app looks while this is half written, it tries the file again a moment later.
+                $os.writeFile(folder + "/" + Date.now() + "_seanime.json", $toBytes(JSON.stringify(line)), 420)  // 0644
+                return true
+            } catch (problem) {
+                console.log("Anki Card Miner: couldn't keep the line", problem)
+                return false
+            }
         }
 
         function remember(event) {

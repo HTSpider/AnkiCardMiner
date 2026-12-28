@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="description">Shows one volume slider in Cocoon\'s look, and keeps one volume for the home page and one for games.</string>
+</resources>

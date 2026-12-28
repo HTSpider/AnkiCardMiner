@@ -1,6 +1,7 @@
 """Step 3: split kana text into words using JMdict, with readings and meanings."""
 import json
 import sqlite3
+import threading
 from pathlib import Path
 
 from paths import DATA, USER_DATA
@@ -27,8 +28,15 @@ GRAMMAR_WORDS = {"は", "が", "を", "に", "で", "と", "の", "も", "や", 
                  "て", "から", "まで", "より", "だけ", "ほど", "など", "よね", "だ", "です", "なら", "にも", "だが",
                  "ねー", "よー", "なあ"}
 # Common endings that should never be cut up, e.g. なんでしょ is なん + でしょ.
-GRAMMAR_PHRASES = {"でしょ", "でしょう", "でした", "だった", "だろう", "ですか", "んだ", "のだ", "です"}
-PHRASE_BASE = {"でした": "です", "ですか": "です", "だった": "だ", "だろう": "だ"}
+GRAMMAR_PHRASES = {"でしょ", "でしょう", "でした", "だった", "だろう", "ですか", "んだ", "のだ", "です", "ってば", "ってばよ"}
+PHRASE_BASE = {"でした": "です", "ですか": "です", "だった": "だ", "だろう": "だ", "ってばよ": "ってば"}
+# Casual speech (shonen manga is full of it): sounds bent the way people really talk, tried as the standard word.
+# すげえ = すごい, うっせえ = うるさい, 知らねー = 知らない, わかんねえ = わからない, しちまった = してしまった.
+E_ROW, A_ROW, O_ROW = "えけげせぜてでねへべぺめれ", "あかがさざただなはばぱまら", "おこごそぞとどのほぼぽもろ"
+I_ROW, U_ROW = "いきぎしじちぢにひびぴみり", "うくぐすずつづぬふぶぷむる"
+SMALL_VOWELS = str.maketrans("ぁぃぅぇぉ", "あいうえお")
+CASUAL_PENALTY = 0.7  # a word that only fits as casual speech counts for a little less than one written plainly
+SMALL_KANA = set("っゃゅょぁぃぅぇぉッャュョァィゥェォ")
 # The game's spaces separate phrases, and a phrase is normally one main word and then
 # grammar endings. These penalties make the splitter prefer that pattern.
 GRAMMAR_FIRST_PENALTY = 6
@@ -91,13 +99,36 @@ VERB_ENDINGS = _verb_endings()
 
 class Dictionary:
     def __init__(self, path=DATA / "jmdict.sqlite", names_path=USER_DATA / "names.json"):
+        self._path = path  # what's new here starts with _: the app's page can call everything else on the app
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.names = set(json.loads(Path(names_path).read_text(encoding="utf-8")))
         self._cache = {}
+        self._asking = threading.Lock()
+        self._zipf = None  # every spelling's frequency, and every spelling there is, once _keep_lists has read them
+        self._forms = None
+
+    def _keep_lists(self):
+        """Reads both lists into memory, so a count doesn't ask the database about every piece of every line.
+        Until it's done, or if it can't, the database is asked as before."""
+        # Its own connection, so words can be looked up meanwhile.
+        db = sqlite3.connect(f"{Path(self._path).resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            zipf = dict(db.execute("SELECT form, zipf FROM frequency"))
+            forms = {form for form, in db.execute("SELECT DISTINCT form FROM forms")}
+        finally:
+            db.close()
+        self._zipf, self._forms = zipf, forms
+
+    def rows(self, question, values):
+        """One question to the database at a time: threads asking the same one at once get each other's answers."""
+        with self._asking:
+            return self.db.execute(question, values).fetchall()
 
     def _frequency(self, form):
-        row = self.db.execute("SELECT zipf FROM frequency WHERE form = ?", (form,)).fetchone()
-        return row[0] if row else 0.0
+        if self._zipf is not None:
+            return self._zipf.get(form, 0.0)
+        rows = self.rows("SELECT zipf FROM frequency WHERE form = ?", (form,))
+        return rows[0][0] if rows else 0.0
 
     def _how_common(self, entry):
         """A score of about 1 (very rare) to 8 (very common)."""
@@ -114,10 +145,12 @@ class Dictionary:
         """All dictionary entries with this exact spelling, most likely first."""
         if form in self._cache:
             return self._cache[form]
-        rows = self.db.execute(
+        if self._forms is not None and form not in self._forms:
+            return []
+        rows = self.rows(
             "SELECT e.data, f.common, f.is_kana FROM forms f JOIN entries e ON e.id = f.entry WHERE f.form = ?",
             (form,),
-        ).fetchall()
+        )
         entries = []
         for data, common, is_kana in rows:
             entry = json.loads(data)
@@ -138,8 +171,8 @@ class Dictionary:
         self._cache[form] = entries
         return entries
 
-    def lookup(self, text):
-        """Everything text could be, including conjugated forms."""
+    def lookup(self, text, casual=True):
+        """Everything text could be, including conjugated forms (and, with casual, slang spellings of them)."""
         found, seen = [], set()
 
         def add(entries, surface_form):
@@ -147,6 +180,13 @@ class Dictionary:
                 if entry["id"] not in seen:
                     seen.add(entry["id"])
                     found.append({**entry, "matched": surface_form})
+
+        if casual:
+            for standard, adjective_only in _casual_forms(text):
+                for entry in self.lookup(standard, casual=False):
+                    if entry["id"] not in seen and (not adjective_only or _has_type(entry, "adj-i")):
+                        seen.add(entry["id"])
+                        found.append({**entry, "casual": standard})
 
         add(self.exact(text), text)
         if text in PHRASE_BASE:
@@ -170,8 +210,10 @@ class Dictionary:
         found.sort(key=lambda entry: entry["rank"])
         return found
 
-    def split(self, chunk):
-        """Choose the best way to cut one space-free piece of text into words."""
+    def split(self, chunk, spaced=True):
+        """Choose the best way to cut one space-free piece of text into words.
+        spaced: the text used spaces between phrases, like the 2DS games. Unspaced text (subtitles, manga, books)
+        has whole sentences as one chunk, where a word after a particle is normal, so it isn't penalised there."""
         START, AFTER_WORD, AFTER_GRAMMAR = 0, 1, 2
         size = len(chunk) + 1
         # best[position][state] = (score, word, previous state)
@@ -197,7 +239,7 @@ class Dictionary:
                             score -= GRAMMAR_FIRST_PENALTY
                     else:
                         next_state = AFTER_WORD
-                        if state == AFTER_GRAMMAR:
+                        if state == AFTER_GRAMMAR and spaced:
                             score -= WORD_AFTER_GRAMMAR_PENALTY
                     if so_far + score > best[end][next_state][0]:
                         best[end][next_state] = (so_far + score, item, state)
@@ -227,6 +269,9 @@ class Dictionary:
             return len(text) ** 2 * 8, {"text": text, "kind": "name", "entries": self.lookup(text)}
         if text.startswith("ー"):
             return 0, None
+        # No word starts with a small っ/ゃ/ゅ/ょ (やったー is never や + ったー). A lone one stays possible as a leftover.
+        if len(text) > 1 and text[0] in SMALL_KANA:
+            return 0, None
         if text.isascii() and text.isdigit():
             # Digits stay together as one number, and aren't dictionary words.
             return len(text) ** 2 * 8, {"text": text, "kind": "number", "entries": []}
@@ -246,7 +291,13 @@ class Dictionary:
         item = {"text": text, "kind": "word", "entries": entries}
         if len(text) == 1:
             return (ONE_LETTER_SCORE if text in ONE_LETTER_WORDS else -3), item
-        score = len(text) ** 2 * max(entries[0]["zipf"] - 2, 0.5)
+        # A word that only fits as casual speech counts for a little less, even when a plain word with the same
+        # spelling is also listed (いてん: 居る as a contraction of いている beat the plain 移転 at full strength).
+        weight = max(entries[0]["zipf"] - 2, 0.5)
+        if entries[0].get("casual"):
+            plain = [max(entry["zipf"] - 2, 0.5) for entry in entries if not entry.get("casual")]
+            weight = max([weight * CASUAL_PENALTY] + plain)
+        score = len(text) ** 2 * weight
         # Katakana runs are normally one word, so don't chop them into smaller words.
         if len(text) >= 3 and all("ァ" <= letter <= "ヶ" or letter == "ー" for letter in text):
             score *= 2
@@ -259,6 +310,49 @@ def _has_type(entry, *kinds):
             if any(pos.startswith(kind) for kind in kinds):
                 return True
     return False
+
+
+def _casual_forms(text):
+    """Standard spellings casual text could be, as (spelling, only an adjective fits). Empty for most text."""
+    if len(text) < 2 or not any("ぁ" <= letter <= "ん" for letter in text):
+        return []
+    plain = text.translate(SMALL_VOWELS)  # やべぇ -> やべえ
+    starts = {plain}
+    if "っせ" in plain:
+        starts.add(plain.replace("っせ", "るせ"))  # うっせえ -> うるせえ
+    for start in list(starts):
+        for after in ("な", "ね"):  # わかんない, すんな: ん for ら or る
+            if "ん" + after in start[1:]:
+                starts.add(start.replace("ん" + after, "ら" + after))
+                starts.add(start.replace("ん" + after, "る" + after))
+    out = {}
+    for start in starts:
+        if start != text:
+            out.setdefault(start, False)
+        # すげえ / やべー / うるせえ / 知らねえ: an "e" sound drawn out = "ai" or "oi" (ない, すごい, うるさい).
+        body = start.rstrip("ーえ")
+        drawn = len(body) < len(start)
+        if len(body) >= 1 and body[-1] in E_ROW and (drawn or len(body) >= 2):
+            n = E_ROW.index(body[-1])
+            for row in (A_ROW, O_ROW):
+                out.setdefault(body[:-1] + row[n] + "い", not drawn)  # a bare うっせ has to be an adjective
+        # わりい / さみー: "ui" said as "ii" (わるい, さむい).
+        body = start.rstrip("ーい")
+        if len(body) >= 1 and len(body) < len(start) and body[-1] in I_ROW:
+            out.setdefault(body[:-1] + U_ROW[I_ROW.index(body[-1])] + "い", True)
+        # しちまう / しちゃった / 飲んじゃう: てしまう, でしまう.
+        for short, full in (("ちま", "てしま"), ("じま", "でしま")):
+            if short in start:
+                out.setdefault(start.replace(short, full), False)
+        for short, full in (("ちゃ", "てしま"), ("じゃ", "でしま")):
+            at = start.find(short)
+            if at > 0 and start[at + 2:at + 3] in ("う", "っ", "お", "え"):
+                out.setdefault(start[:at] + full + start[at + 2:], False)
+        # してん / やってん: ている said as てん.
+        if start.endswith(("てん", "でん")) and len(start) > 2:
+            out.setdefault(start[:-1] + "る", False)
+    out.pop(text, None)
+    return list(out.items())
 
 
 def _long_vowel_variants(text):
@@ -284,9 +378,11 @@ def split_sentence(lines):
 def analyse(dictionary, lines):
     speaker, texts = split_sentence(lines)
     words = []
+    # Spaced between phrases (the 2DS games) or not (subtitles, manga, books, most Thor games): see split().
+    spaced = any(len(text.split()) > 1 for text in texts)
     for text in texts:
         for chunk in text.split():
-            words.extend(dictionary.split(chunk))
+            words.extend(dictionary.split(chunk, spaced))
     # コ straight after a number is the counter: 20コ means "20 of something".
     for previous, word in zip(words, words[1:]):
         if previous["kind"] == "number" and word["text"] in ("コ", "こ"):

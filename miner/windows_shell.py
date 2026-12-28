@@ -69,7 +69,7 @@ def _release(store):
     ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(table[RELEASE])(store)
 
 
-def set_window_identity(hwnd):
+def set_window_identity(hwnd, app_id=APP_ID, name=APP_NAME, icon=ICON_FILE, command=RELAUNCH_COMMAND):
     """Makes a pin of this window reopen the app, with its own name and icon."""
     ctypes.windll.ole32.CoInitialize(None)
     function = ctypes.windll.shell32.SHGetPropertyStoreForWindow
@@ -78,17 +78,17 @@ def set_window_identity(hwnd):
     if function(hwnd, ctypes.byref(IID_PROPERTY_STORE), ctypes.byref(store)) != 0:
         return False
     results = [
-        _set(store, KEY_ID, APP_ID),
-        _set(store, KEY_RELAUNCH_COMMAND, RELAUNCH_COMMAND),
-        _set(store, KEY_RELAUNCH_NAME, APP_NAME),
-        _set(store, KEY_RELAUNCH_ICON, f"{ICON_FILE},0"),
+        _set(store, KEY_ID, app_id),
+        _set(store, KEY_RELAUNCH_COMMAND, command),
+        _set(store, KEY_RELAUNCH_NAME, name),
+        _set(store, KEY_RELAUNCH_ICON, f"{icon},0"),
     ]
-    same = _get(store, KEY_RELAUNCH_COMMAND) == RELAUNCH_COMMAND and _get(store, KEY_ID) == APP_ID
+    same = _get(store, KEY_RELAUNCH_COMMAND) == command and _get(store, KEY_ID) == app_id
     _release(store)
     return all(result == 0 for result in results) and same
 
 
-def set_shortcut_identity(path):
+def set_shortcut_identity(path, app_id=APP_ID):
     """Gives a shortcut the same identity, so it shares a taskbar button with the running app."""
     ctypes.windll.ole32.CoInitialize(None)
     function = ctypes.windll.shell32.SHGetPropertyStoreFromParsingName
@@ -96,7 +96,7 @@ def set_shortcut_identity(path):
     store = ctypes.c_void_p()
     if function(str(path), None, GPS_READWRITE, ctypes.byref(IID_PROPERTY_STORE), ctypes.byref(store)) != 0:
         return False
-    saved = _set(store, KEY_ID, APP_ID) == 0 and _method(store, COMMIT)(store) == 0
+    saved = _set(store, KEY_ID, app_id) == 0 and _method(store, COMMIT)(store) == 0
     _release(store)
     return saved
 

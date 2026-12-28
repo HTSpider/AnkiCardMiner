@@ -14,7 +14,7 @@ OUT = HERE / "anki-card-miner.json"
 manifest = {
     "id": "anki-card-miner",
     "name": "Anki Card Miner",
-    "version": "1.3.2",
+    "version": "1.4.0",
     "manifestURI": "",
     "language": "javascript",
     "type": "plugin",
@@ -27,8 +27,9 @@ manifest = {
     "plugin": {
         "version": "1",
         "permissions": {
-            "scopes": ["playback"],
+            "scopes": ["playback", "system"],
             "allow": {
+                "writePaths": ["$CACHE/AnkiCardMiner/**"],
                 "networkAccess": {
                     "allowedDomains": ["localhost:8770"],
                     "reasoning": "Sends what's playing to the Anki Card Miner app on this PC, and nowhere else.",

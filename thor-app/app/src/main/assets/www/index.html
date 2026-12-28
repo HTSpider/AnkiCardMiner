@@ -1,0 +1,1528 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Anki Card Miner</title>
+<style>
+:root {
+  --bg: #0d0f14; --panel: #171a21; --panel-2: #1f232c; --line: #2b303b;
+  --text: #eceef3; --muted: #8f96a6; --accent: #7aa2ff; --green: #3ecf8e;
+  --amber: #f0b64a; --red: #ff6b6b;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
+  font-family: "Noto Sans CJK JP", "Noto Sans JP", "Roboto", sans-serif; user-select: none; }
+button { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
+  border-radius: 10px; padding: 8px 14px; font-size: 15px; }
+button { transition: transform 90ms ease-out, filter .15s; }
+button:active { filter: brightness(1.3); transform: scale(.96); }
+/* Save line / Add: a tick that pops in, with a short buzz at the same moment */
+button.done { background: #2a7a52 !important; border-color: #2a7a52 !important; color: #fff !important; }
+button.done .tick { display: inline-block; animation: tick-pop .42s linear(0, 0.06, 0.22 8%, 0.5 16%, 0.78 26%, 0.95 36%, 1.03 46%, 1.04 54%, 1.02 66%, 1 80%, 1) both; margin-right: 6px; }
+@keyframes tick-pop { from { transform: scale(0); } }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } button:active { transform: none; } button.done .tick { animation: none; } }
+button.primary { background: var(--accent); border-color: var(--accent); color: #0d0f14; font-weight: 600; }
+button[disabled] { opacity: .45; }
+.app { display: flex; flex-direction: column; height: 100%; padding: 10px 12px 12px; gap: 10px; }
+
+/* Top row: the source and its Save line button on the left, like every miner. */
+.top { display: flex; align-items: center; gap: 8px; }
+.state { font-size: 13px; padding: 6px 11px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 48%; }
+.state.ok { color: var(--green); border-color: #2c5c49; }
+.state.bad { color: var(--red); border-color: #5c2c2c; }
+.spacer { flex: 1; }
+.icon { width: 40px; height: 40px; padding: 0; font-size: 19px; display: grid; place-items: center; }
+
+/* The line */
+.card { flex: 1; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+  padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+.sentence { font-size: 27px; line-height: 1.55; word-break: break-all; }
+.sentence .w { border-radius: 6px; padding: 1px 1px; border-bottom: 2px solid transparent; }
+.sentence .w.word { border-bottom-color: #3a4152; }
+.sentence .w.indeck { border-bottom-color: transparent; color: var(--muted); }  /* known: greyed, so new words stand out */
+.sentence .w.word { border-bottom-color: var(--accent); }
+.sentence .w.name { color: var(--amber); }
+.sentence .w.on { background: #2a3550; }
+.sentence textarea { width: 100%; font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--accent);
+  border-radius: 10px; padding: 6px 8px; resize: none; }
+.empty { color: var(--muted); font-size: 17px; margin: auto; text-align: center; line-height: 1.6; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.translation { font-size: 16px; line-height: 1.45; color: var(--muted); padding: 10px 12px; border-radius: 10px;
+  background: var(--panel-2); filter: blur(5px); transition: filter .15s; }
+.translation.shown { filter: none; color: var(--text); }
+/* A line with several rows (a menu, a list): each row with its own translation, each revealed on its own. */
+.translation.multi { filter: none; background: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.tl-row { background: var(--panel-2); border-radius: 10px; padding: 8px 12px; }
+.tl-row .jp { display: block; font-size: 13px; color: var(--muted); margin-bottom: 2px; }
+.tl-row .en { display: block; filter: blur(5px); transition: filter .15s; }
+.tl-row.shown .en { filter: none; color: var(--text); }
+
+/* The app's own question box (Android's built-in one sits wrongly and looks out of place). */
+.ask { position: fixed; inset: 0; z-index: 50; background: #000a; display: flex; align-items: flex-start; justify-content: center;
+  padding: 12vh 16px 16px; }
+.ask-card { width: min(420px, 100%); background: var(--panel-2); border: 1px solid var(--line); border-radius: 16px;
+  padding: 16px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 12px 40px #0008; }
+.ask-card p { margin: 0; font-size: 16px; line-height: 1.45; }
+.ask-card input { font: inherit; font-size: 17px; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 10px; padding: 10px 12px; width: 100%; user-select: text; }
+.ask-card input:focus { outline: none; border-color: var(--accent); }
+.ask-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+.ask-buttons .danger { background: var(--red); border-color: var(--red); color: #0d0f14; font-weight: 600; margin: 0; align-self: auto; }
+
+/* Word pop-up, in the miners' style */
+.sheet { position: fixed; inset: auto 0 0 0; max-height: 72%; background: var(--panel-2); border-top: 1px solid var(--line);
+  border-radius: 18px 18px 0 0; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px;
+  transform: translateY(105%); transition: transform .18s ease-out; box-shadow: 0 -12px 40px #0008; }
+.sheet.open { transform: none; }
+.sheet .head { display: flex; align-items: baseline; gap: 12px; }
+.sheet .big { font-size: 32px; font-weight: 600; }
+.sheet .reading { font-size: 17px; color: var(--muted); }
+.sheet .body { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.sense { font-size: 16px; line-height: 1.4; }
+.sense small { color: var(--muted); font-size: 12px; margin-right: 6px; }
+.options { display: flex; gap: 6px; flex-wrap: wrap; }
+.options button { padding: 4px 10px; font-size: 14px; }
+.options button.on { background: var(--text); color: var(--bg); }
+.indeck-label { color: var(--green); font-size: 14px; }
+/* Fixing misread letters: the letters can be picked, and a panel offers what they should be. */
+.sentence .ch { border-radius: 5px; padding: 0 1px; }
+.sentence .ch.sel { background: color-mix(in srgb, var(--accent) 35%, transparent); outline: 2px solid var(--accent); }
+.sentence .ch.changed { color: var(--green); }
+.sentence .ch.auto { text-decoration: underline dotted var(--accent) 2px; text-underline-offset: 5px; }
+.sheet.fixing { max-height: 60%; }
+.casual { font-size: 14px; color: var(--accent); margin: 2px 0 6px; }
+.fixlabel { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.fixchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fixchips button { font-size: 22px; line-height: 1.2; padding: 5px 12px; display: flex; flex-direction: column; align-items: center; min-width: 48px; }
+.fixchips button small { font-size: 11px; color: var(--muted); }
+.fixchips button.learned { border-color: var(--accent); }
+.readings { display: flex; flex-direction: column; gap: 6px; }
+.readings button { text-align: left; font-size: 18px; line-height: 1.4; }
+.readings button small { display: block; font-size: 11px; color: var(--muted); }
+.readings mark { background: none; color: var(--amber); }
+.fixrow { display: flex; gap: 8px; flex-wrap: wrap; }
+.fixrow input { flex: 1; min-width: 0; font: inherit; font-size: 17px; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 10px; padding: 8px 12px; user-select: text; }
+.fixrow input:focus { outline: none; border-color: var(--accent); }
+.inkpad { width: 100%; height: 190px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; touch-action: none; display: block; }
+.claudefix { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.claudefix .text { font-size: 22px; line-height: 1.5; }
+.claudefix .text mark { background: none; color: var(--green); }
+.claudefix p { margin: 0; font-size: 14px; color: var(--muted); }
+/* Ask: a conversation with Claude about a bubble. */
+.chat { display: flex; flex-direction: column; gap: 8px; }
+.chat .q { align-self: flex-end; max-width: 85%; background: color-mix(in srgb, var(--accent) 22%, var(--panel)); border-radius: 14px 14px 4px 14px;
+  padding: 8px 12px; font-size: 15px; line-height: 1.4; }
+.chat .a { align-self: flex-start; max-width: 92%; background: var(--panel); border: 1px solid var(--line); border-radius: 14px 14px 14px 4px;
+  padding: 9px 12px; font-size: 15px; line-height: 1.5; white-space: pre-wrap; user-select: text; }
+.chat .a.wait { color: var(--muted); }
+.quick { display: flex; gap: 6px; flex-wrap: wrap; }
+.quick button { font-size: 13px; padding: 6px 10px; border-radius: 999px; }
+.askrow { display: flex; gap: 8px; }
+.askrow input { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 10px; padding: 9px 12px; user-select: text; }
+.askrow input:focus { outline: none; border-color: var(--accent); }
+.point { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; gap: 10px; align-items: center; }
+.point div { flex: 1; font-size: 15px; line-height: 1.4; }
+.point b { font-size: 18px; }
+.point small { color: var(--muted); display: block; }
+
+/* Full-screen panels: reading area and settings */
+.panel { position: fixed; inset: 0; background: var(--bg); padding: 12px; display: none; flex-direction: column; gap: 10px; }
+.panel.open { display: flex; }
+.panel h2 { margin: 0; font-size: 18px; }
+.shot { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; touch-action: none; }
+.shot img { max-width: 100%; max-height: 100%; border-radius: 8px; display: block; }
+.shot .box { position: absolute; border: 2px solid var(--accent); background: #7aa2ff22; border-radius: 4px; pointer-events: none; }
+.form { display: flex; flex-direction: column; gap: 14px; font-size: 15px; }
+.form label { display: flex; flex-direction: column; gap: 6px; color: var(--muted); }
+.form input[type=text] { font: inherit; font-size: 16px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
+  border-radius: 10px; padding: 9px 11px; }
+.form .toggle { flex-direction: row; align-items: center; justify-content: space-between; color: var(--text); }
+.form .toggle input { width: 22px; height: 22px; accent-color: var(--accent); }
+.form .note { color: var(--muted); font-size: 14px; }
+
+/* Game | Book on the Thor; a phone has only book pages */
+.seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; flex-shrink: 0; }
+.seg button { border: 0; border-radius: 0; padding: 7px 12px; background: var(--panel); }
+.seg button.on { background: var(--text); color: var(--bg); font-weight: 600; }
+body.phone .thor-only, body.book .game-only, body.game .book-only { display: none !important; }
+
+/* Book pages: books, their pages, and a page to read bubbles from */
+.shelf { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.shelf-head { display: flex; align-items: center; gap: 8px; }
+.shelf-head b { font-size: 19px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shelf-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; }
+.bookrow { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; }
+.bookrow .t { font-size: 17px; font-weight: 600; }
+.bookrow .s { font-size: 13px; color: var(--muted); }
+.bookrow .thumbs { display: flex; gap: 6px; }
+.bookrow .thumbs img, .bookrow .thumbs span { width: 56px; aspect-ratio: 3 / 4.2; object-fit: cover; border-radius: 6px; background: var(--panel-2); }
+.pagegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.pg { padding: 0; border-radius: 10px; overflow: hidden; position: relative; text-align: left; background: var(--panel-2); }
+.pg img, .pg .wait { display: block; width: 100%; aspect-ratio: 3 / 4.2; object-fit: cover; background: #000; }
+.pg .wait { display: grid; place-items: center; color: var(--muted); font-size: 12px; padding: 8px; text-align: center; background: var(--panel); }
+.pg .chip { position: absolute; left: 6px; top: 6px; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--amber); color: #0d0f14; }
+.pg .chip.done { background: var(--green); }
+.pg .lbl { display: flex; gap: 6px; padding: 5px 8px; font-size: 12px; color: var(--muted); }
+.pg .lbl b { color: var(--text); font-weight: 600; }
+.shelf-empty { color: var(--muted); font-size: 16px; text-align: center; line-height: 1.6; margin: auto; padding: 0 12px; }
+.danger { color: var(--red); background: none; border-color: #5c2c2c; align-self: center; margin-top: 8px; }
+#pagePanel .top b { font-size: 16px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#pagePanel input { width: 58px; font: inherit; font-size: 15px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
+  border-radius: 10px; padding: 7px 8px; }
+#pageDone.done { background: #12261f; border-color: #2c5c49; color: var(--green); font-weight: 600; }
+.viewer { flex: 1; min-height: 0; overflow: hidden; position: relative; touch-action: none; border-radius: 10px; background: #000; }
+.viewer .sheetimg { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.viewer img { display: block; width: 100%; pointer-events: none; }
+.viewer .bx { position: absolute; border: 2px solid var(--green); background: #3ecf8e1a; border-radius: 6px; pointer-events: none; }
+.viewer .bx.reading { border-color: var(--accent); background: #7aa2ff22; animation: pulse 1s ease-in-out infinite; }
+.viewer .bx.drag { border-color: var(--accent); border-style: dashed; background: #7aa2ff22; }
+/* Bubbles found by themselves, not read yet: tap one to read it. */
+.viewer .bx.spot { border: 2px dashed var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 45%, transparent); }
+/* The box held down, and the one waiting to be joined. */
+.viewer .bx.chosen { border: 3px solid var(--glow, var(--accent)); box-shadow: 0 0 0 9999px #0006, 0 0 18px var(--accent); }
+.menu-list { display: flex; flex-direction: column; gap: 8px; }
+.menu-list button { text-align: left; padding: 12px 14px; font-size: 16px; }
+.menu-list button small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.menu-list button.danger { color: var(--red); background: var(--panel-2); border-color: var(--line); margin: 0; align-self: stretch; }
+/* The pencil line drawn round a bubble by hand. */
+.viewer svg.pencil { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.viewer svg.pencil polyline { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: var(--accent); stroke-width: 3;
+  stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+/* A bubble's line: the bubble's picture beside the text, to check the reading. */
+.lineRow { display: flex; gap: 12px; align-items: flex-start; }
+.lineRow .sentence { flex: 1; min-width: 0; }
+.bubbleshot { position: relative; flex: none; width: 38%; max-width: 170px; overflow: hidden; border-radius: 10px;
+  border: 1px solid var(--line); background: #fff; }
+.bubbleshot img { position: absolute; display: block; max-width: none; }
+.bubbleshot.big { width: 100%; max-width: none; }
+.lineRow:has(.bubbleshot.big) { flex-direction: column; }
+/* A book on the shelf: cover, name, how far along. */
+.bookrow { flex-direction: row !important; align-items: flex-start; }
+.bookrow .cover { width: 58px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; flex: none; background: var(--panel-2); }
+.bookrow .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.bookrow .bar { height: 5px; border-radius: 99px; background: var(--panel-2); overflow: hidden; }
+.bookrow .bar i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+@keyframes pulse { 50% { opacity: .45; } }
+.hintline { color: var(--muted); font-size: 14px; text-align: center; }
+.pagenav { display: flex; gap: 8px; }
+.pagenav button { flex: 1; }
+
+.toast { position: fixed; left: 12px; right: 12px; bottom: 12px; background: #262b36; border: 1px solid var(--line); border-radius: 12px;
+  padding: 10px 12px; font-size: 15px; display: flex; align-items: center; gap: 10px; opacity: 0; pointer-events: none;
+  transform: translateY(8px); transition: all .18s; }
+.toast.show { opacity: 1; pointer-events: auto; transform: none; }
+.toast span { flex: 1; }
+.toast button { padding: 5px 12px; }
+
+/* Manga Scanner (the phone): the logo's look — warm black, the lens's orange ring and glowing spiral, paper-white text. */
+body:not(.phone) .phone-only { display: none !important; }
+body.phone {
+  --bg: #141210; --panel: #1d1a17; --panel-2: #26211d; --line: #3a322b;
+  --text: #f6ead2; --muted: #a89a8b; --accent: #f47b20; --glow: #ffb15c;
+  background: radial-gradient(120% 50% at 50% -12%, #f47b2026, transparent 70%), var(--bg);
+}
+body.phone button.primary { color: #1a0f06; box-shadow: 0 2px 14px #f47b2033; }
+body.phone .sentence .w.word { border-bottom-color: #4d4136; }
+body.phone .sentence .w.on { background: #4a2a12; }
+body.phone .state.ok { color: var(--glow); border-color: #5c3a1c; }
+body.phone .bookrow { background: linear-gradient(180deg, #221e1a, var(--panel)); }
+body.phone .shelf-head b { font-weight: 800; letter-spacing: .01em; }
+body.phone .viewer .bx.reading, body.phone .viewer .bx.drag { background: #f47b2022; }
+body.phone .toast { background: #2a241f; }
+body.phone .ask-card { box-shadow: 0 12px 40px #000a, 0 0 0 1px #f47b2014; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 17px; letter-spacing: .01em; white-space: nowrap; }
+.brand svg { width: 30px; height: 30px; flex: none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <span class="brand phone-only"><svg viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" rx="27" fill="#0f0d0c"/><circle cx="60" cy="60" r="38" fill="#f47b20"/><circle cx="60" cy="60" r="30" fill="#0f0d0c"/><path d="M60 57 a3 3 0 1 1 -3 3 a6 6 0 0 1 6 -6 a9 9 0 0 1 9 9 a12 12 0 0 1 -12 12 a15 15 0 0 1 -15 -15 a18 18 0 0 1 18 -18 a21 21 0 0 1 21 21" fill="none" stroke="#ffb15c" stroke-width="5" stroke-linecap="round"/><circle cx="84" cy="38" r="4" fill="#f6ead2"/></svg>Manga Scanner</span>
+    <span class="state" id="state">Starting…</span>
+    <span class="seg thor-only" id="modeSeg"><button data-m="game">Game</button><button data-m="book">Book</button></span>
+    <button class="primary game-only" id="saveBtn">Save line</button>
+    <span class="spacer"></span>
+    <button class="icon game-only" id="areaBtn" title="Reading area" aria-label="Reading area">▢</button>
+    <button class="icon thor-only" id="hideBtn" title="Hide" aria-label="Hide">⌄</button>
+    <button class="icon" id="settingsBtn" title="Settings" aria-label="Settings">⚙</button>
+  </div>
+  <div class="shelf book-only" id="shelf">
+    <div class="shelf-head">
+      <button class="icon" id="shelfBack" hidden aria-label="Books">◀</button>
+      <b id="shelfTitle">Books</b>
+      <button class="primary" id="newBookBtn">New book</button>
+      <button class="primary" id="photoBtn" hidden>Take photo</button>
+      <button id="galleryBtn" hidden>Add photos</button>
+    </div>
+    <div class="shelf-body" id="shelfBody"></div>
+  </div>
+  <div class="card" id="card">
+    <div class="empty" id="empty"><div id="emptyText">Starting…</div><p><button class="primary" id="startBtn" hidden>Start</button></p></div>
+    <div class="lineRow"><div class="bubbleshot" id="bubbleShot" hidden title="Tap to make it bigger"><img id="bubbleImg" alt="The bubble"></div>
+      <div class="sentence" id="sentence" lang="ja" hidden></div></div>
+    <div class="actions" id="actions" hidden>
+      <button class="book-only" id="toPageBtn">◀ Page</button>
+      <button id="grammarBtn">Grammar</button>
+      <button class="book-only" id="askBtn">Ask</button>
+      <button id="fixBtn">Fix text</button>
+      <button class="game-only" id="readBtn" hidden>Read screen</button>
+    </div>
+    <div class="translation" id="translation" hidden></div>
+  </div>
+</div>
+
+<div class="sheet" id="sheet"></div>
+
+<div class="ask" id="boxMenu" hidden>
+  <div class="ask-card"><p id="boxMenuText"></p><div class="menu-list" id="boxMenuList"></div></div>
+</div>
+
+<div class="ask" id="askBox" hidden>
+  <form class="ask-card" id="askCard">
+    <p id="askText"></p>
+    <input id="askInput" autocomplete="off" enterkeyhint="done">
+    <div class="ask-buttons"><button type="button" id="askNo">Cancel</button><button class="primary" id="askYes">OK</button></div>
+  </form>
+</div>
+
+<div class="panel" id="areaPanel">
+  <div class="top"><h2>Reading area</h2><span class="spacer"></span>
+    <button id="wholeBtn">Whole screen</button><button class="primary" id="areaDone">Done</button></div>
+  <div class="shot" id="shot"><img id="shotImg" alt="The top screen"><div class="box" id="areaBox"></div></div>
+</div>
+
+<div class="panel" id="pagePanel">
+  <div class="top"><button class="icon" id="pageBack" aria-label="Pages">◀</button><b id="pageTitle"></b>
+    <input id="pageNumber" placeholder="Page" inputmode="numeric" autocomplete="off" aria-label="Page number">
+    <button class="icon" id="pageTurn" title="Turn the photo" aria-label="Turn the photo">↻</button>
+    <button id="pageDone">Mark done</button></div>
+  <div class="viewer" id="viewer"><div class="sheetimg" id="sheetImg"><img id="pageImg" alt="The page"><div id="pageBoxes"></div></div></div>
+  <div class="hintline" id="pageHint">Tap a bubble, or draw round one with your finger</div>
+  <div class="pagenav"><button id="pagePrev">◀</button><button id="pageDelete">Delete page</button><button id="pageNext">▶</button></div>
+</div>
+
+<div class="panel" id="settingsPanel">
+  <div class="top"><h2>Settings</h2><span class="spacer"></span><button class="primary" id="settingsDone">Done</button></div>
+  <div class="form">
+    <label class="thor-only">The game you're playing <input type="text" id="gameInput" autocomplete="off"></label>
+    <label class="toggle thor-only">Read new lines by themselves <input type="checkbox" id="liveInput"></label>
+    <div class="note" id="ankiNote"></div>
+    <div class="note" id="pcNote"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"><span id="toastText"></span><button id="toastUndo" hidden>Undo</button></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const thor = window.Thor;
+
+// ----- Talking to the app -----
+const waiting = new Map();
+let nextId = 1;
+window.reply = (id, result) => { const done = waiting.get(id); waiting.delete(id); if (done) done(result); };
+function call(method, ...args) {
+  return new Promise(resolve => { const id = String(nextId++); waiting.set(id, resolve); thor[method](id, ...args); });
+}
+const ask = (path, body = {}) => call("request", path, JSON.stringify(body));
+
+// ----- Messages -----
+let toastTimer;
+function say(text, undo) {
+  $("toastText").textContent = text;
+  $("toastUndo").hidden = !undo;
+  $("toastUndo").onclick = async () => { $("toast").classList.remove("show"); await undo(); };
+  $("toast").classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").classList.remove("show"), undo ? 6000 : 3500);
+}
+
+// ----- State -----
+let state = {};
+let line = null;      // {id, text, at}
+let rows = [];        // the line's words
+let saved = {};       // line id -> saved line
+const cache = new Map();  // text -> {rows, translation}
+
+function refreshState() {
+  state = JSON.parse(thor.state());
+  const pill = $("state");
+  if (state.anki === "missing") { pill.textContent = "Get AnkiDroid"; pill.className = "state bad"; }
+  else if (state.anki === "ask") { pill.textContent = "Allow AnkiDroid"; pill.className = "state bad"; }
+  else { pill.textContent = (typeof mode !== "undefined" && mode === "game" && state.game) || "Anki ready"; pill.className = "state ok"; }
+  $("readBtn").hidden = state.live;
+  $("saveBtn").disabled = !line;
+  if (mode === "book") return;
+  if (!line) {
+    $("startBtn").hidden = state.reading;
+    $("emptyText").textContent = state.reading
+      ? (state.live ? "Lines from the top screen show here." : "Tap Read screen to read the top screen.")
+      : "The top screen isn't being read.";
+    if (state.reading && !state.live) { $("actions").hidden = false; $("grammarBtn").hidden = $("fixBtn").hidden = true; }
+  }
+}
+
+// ----- A new line from the top screen -----
+window.onLine = newLine => {
+  if (mode === "book") { gameLine = newLine; return; }  // shown when Game is picked again
+  if (!newLine || (line && newLine.id === line.id)) return;
+  if (editing) return;  // don't swap the line while it's being fixed
+  showLine(newLine);
+};
+window.onNotice = text => say(text);
+
+function showLine(newLine) {
+  line = newLine;
+  closeSheet();
+  $("empty").hidden = true;
+  $("sentence").hidden = $("actions").hidden = false;
+  $("grammarBtn").hidden = $("fixBtn").hidden = false;
+  $("readBtn").hidden = mode === "book" || state.live;
+  $("saveBtn").disabled = false;
+  rows = [];
+  renderSentence();
+  showBubbleShot(line);
+  $("translation").hidden = true;
+  $("translation").textContent = "";
+  $("translation").classList.remove("shown", "multi");
+  lookUp(line);
+  if (line.autoFixed && line.autoFixed.length) {
+    const forLine = line;
+    say(`Fixed ${line.autoFixed.map(a => a.from + "→" + a.to).join(", ")} from your past fixes`, () => undoAutoFix(forLine));
+  }
+}
+$("translation").onclick = e => {
+  const row = e.target.closest(".tl-row");
+  if (row) row.classList.toggle("shown");
+  else $("translation").classList.toggle("shown");
+};
+
+// Each row of a line on its own (a menu shows several at once), so each gets its own translation.
+function rowsOf(text) {
+  return text.split("\n").map(r => r.trim()).filter(r => r);
+}
+const rowTranslations = new Map();  // row text -> translation (or null)
+async function translateRow(text) {
+  if (!rowTranslations.has(text)) {
+    const result = await ask("/thor/translation", { text });
+    rowTranslations.set(text, result.translation || null);
+  }
+  return rowTranslations.get(text);
+}
+
+// A bubble's line shows the bubble itself beside the text, cut from the page photo, so the reading can be checked.
+function showBubbleShot(forLine) {
+  const shot = $("bubbleShot"), img = $("bubbleImg");
+  const box = forLine && forLine.book && forLine.box;
+  shot.hidden = !box;
+  shot.classList.remove("big");
+  if (!box) return;
+  const pad = 0.015;
+  const [l, t, r, b] = [Math.max(0, box[0] - pad), Math.max(0, box[1] - pad), Math.min(1, box[2] + pad), Math.min(1, box[3] + pad)];
+  img.onload = () => {
+    shot.style.aspectRatio = `${(r - l) * img.naturalWidth} / ${(b - t) * img.naturalHeight}`;
+    img.style.width = `${100 / (r - l)}%`;
+    img.style.left = `${-100 * l / (r - l)}%`;
+    img.style.top = `${-100 * t / (b - t)}%`;
+  };
+  img.src = photoUrl("photo", forLine.page, forLine.taken, forLine.turn);
+}
+$("bubbleShot").onclick = () => $("bubbleShot").classList.toggle("big");
+
+async function lookUp(forLine) {
+  const text = forLine.text;
+  let found = cache.get(text);
+  if (!found) {
+    const result = await ask("/thor/lookup", { text });
+    if (result.error) { say(result.error); return; }
+    found = { rows: result.rows };
+    cache.set(text, found);
+  }
+  if (line !== forLine) return;
+  rows = found.rows;
+  renderSentence();
+  const parts = rowsOf(text);
+  if (parts.length > 1) {
+    const box = $("translation");
+    box.classList.add("multi");
+    box.innerHTML = parts.map(p => `<div class="tl-row"><span class="jp" lang="ja">${esc(p)}</span><span class="en">…</span></div>`).join("");
+    box.hidden = false;
+    parts.forEach(async (part, i) => {
+      const translated = await translateRow(part);
+      if (line !== forLine) return;
+      const row = box.children[i];
+      if (row) row.querySelector(".en").textContent = translated || "No translation";
+    });
+    return;
+  }
+  if (found.translation === undefined) {
+    const result = await ask("/thor/translation", { text });
+    found.translation = result.translation || null;
+  }
+  if (line !== forLine || !found.translation) return;
+  $("translation").classList.remove("multi");
+  $("translation").textContent = found.translation;
+  $("translation").hidden = false;
+}
+
+// The words are laid over the line in order; anything not in a word (punctuation) stays plain.
+function renderSentence() {
+  const box = $("sentence");
+  box.innerHTML = "";
+  const text = line.text;
+  const plain = part => part.split("\n").forEach((piece, i) => { if (i) box.append(document.createElement("br")); box.append(piece); });
+  let at = 0;
+  rows.forEach((row, n) => {
+    const found = text.indexOf(row.text, at);
+    if (found < 0) return;
+    if (found > at) plain(text.slice(at, found));
+    const span = document.createElement("span");
+    const inDeck = row.options.some(o => o.deck);
+    span.className = "w " + (row.kind === "name" ? "name" : inDeck ? "indeck" : row.options.length ? "word" : "");
+    span.textContent = row.text;
+    if (row.options.length) span.onclick = () => openWord(n, span);
+    box.append(span);
+    at = found + row.text.length;
+  });
+  plain(text.slice(at));
+}
+
+// ----- Word pop-up -----
+let open = null;  // {row, option index, span}
+function openWord(index, span) {
+  document.querySelectorAll(".w.on").forEach(s => s.classList.remove("on"));
+  span.classList.add("on");
+  open = { row: rows[index], pick: 0 };
+  renderWord();
+}
+function renderWord() {
+  const { row, pick } = open;
+  const option = row.options[pick];
+  const sheet = $("sheet");
+  const senses = option.senses.slice(0, 5).map(s =>
+    `<div class="sense">${s.pos && s.pos.length ? `<small>${esc(s.pos.slice(0, 2).join(", "))}</small>` : ""}${esc(s.gloss.slice(0, 4).join("; "))}</div>`).join("");
+  sheet.innerHTML = `
+    <div class="head"><span class="big" lang="ja">${esc(option.word)}</span>
+      <span class="reading" lang="ja">${option.reading !== option.word ? esc(option.reading) : ""}</span>
+      <span class="spacer"></span>
+      ${option.deck ? `<span class="indeck-label">In ${esc(option.deck.deck)}</span>` : `<button class="primary" id="addBtn">Add</button>`}</div>
+    ${row.options.length > 1 ? `<div class="options">${row.options.map((o, i) =>
+      `<button data-i="${i}" class="${i === pick ? "on" : ""}" lang="ja">${esc(o.word)}</button>`).join("")}</div>` : ""}
+    ${option.casual ? `<div class="casual" lang="ja">Casual speech: ${esc(row.text)} → ${esc(option.casual)}</div>` : ""}
+    <div class="body">${senses}</div>`;
+  sheet.classList.add("open");
+  sheet.querySelectorAll(".options button").forEach(b => b.onclick = () => { open.pick = +b.dataset.i; renderWord(); });
+  if ($("addBtn")) $("addBtn").onclick = () => addWord(row, option);
+}
+function closeSheet() {
+  $("sheet").classList.remove("open");
+  document.querySelectorAll(".w.on").forEach(s => s.classList.remove("on"));
+  open = null;
+}
+$("card").addEventListener("click", e => { if (!editing && !e.target.closest(".w") && !e.target.closest("button")) closeSheet(); });
+
+// A card needs the line saved first, for its picture and sound.
+async function ensureSaved() {
+  if (saved[line.id]) return saved[line.id];
+  const result = await saveLine(true);
+  return result && result.file;
+}
+
+// A short buzz, on the same moment the screen confirms (Save line, Add, the long-press menu).
+function buzz(ms = 18) { try { navigator.vibrate && navigator.vibrate(ms); } catch (err) {} }
+// The button turns into a tick for a moment, then goes back to its own words.
+function confirmButton(button, words) {
+  if (!button) return;
+  const before = button.dataset.words || button.textContent;
+  button.dataset.words = before;
+  button.classList.add("done");
+  button.innerHTML = `<span class="tick">✓</span>${words}`;
+  clearTimeout(button._done);
+  button._done = setTimeout(() => { button.classList.remove("done"); button.textContent = before; delete button.dataset.words; }, 1400);
+}
+
+async function saveLine(quiet) {
+  const forLine = line;
+  const fixed = editing ? $("fixArea").value : forLine.text;
+  const result = await call("saveLine", forLine.id, fixed);
+  if (result.error) { say(result.error); return null; }
+  saved[forLine.id] = result.file;
+  if (!quiet || !result.again) say(`Saved: ${result.sentence}`);
+  if (!quiet) { buzz(); confirmButton($("saveBtn"), "Saved"); }
+  return result;
+}
+
+async function addWord(row, option) {
+  $("addBtn").disabled = true;
+  const file = await ensureSaved();
+  if (!file) { $("addBtn") && ($("addBtn").disabled = false); return; }
+  // Slang keeps its standard word on the card too, as the first meaning line.
+  const senses = option.casual ? [{ pos: (option.senses[0] && option.senses[0].pos) || [], gloss: [`Casual speech: ${row.text} = ${option.casual}`] }, ...option.senses] : option.senses;
+  const result = await ask("/thor/add", { file, option: { ...option, senses, surface: row.text } });
+  if (result.error) { say(result.error); if ($("addBtn")) $("addBtn").disabled = false; return; }
+  option.deck = { deck: result.deck, note: result.note };
+  buzz();
+  if (open && open.row === row) renderWord();
+  renderSentence();
+  say(`Added ${result.word} to ${result.deck}.`, async () => {
+    await ask("/thor/undo", { note: result.note });
+    option.deck = null;
+    if (open && open.row === row) renderWord();
+    renderSentence();
+  });
+}
+
+// ----- Grammar -----
+$("grammarBtn").onclick = async () => {
+  const forLine = line;
+  const file = await ensureSaved();
+  if (!file) return;
+  const sheet = $("sheet");
+  sheet.innerHTML = `<div class="head"><span class="big">Grammar</span></div><div class="body"><div class="sense">Asking Claude…</div></div>`;
+  sheet.classList.add("open");
+  open = null;
+  const result = await ask("/thor/grammar", { file });
+  if (line !== forLine) return;
+  if (result.error) { sheet.querySelector(".body").innerHTML = `<div class="sense">${esc(result.error)}</div>`; return; }
+  const points = result.points || [];
+  sheet.querySelector(".body").innerHTML = points.length
+    ? points.map((p, i) => `<div class="point"><div><b lang="ja">${esc(p.pattern)}</b> ${esc(p.meaning)}<small>${esc(p.explanation)}</small></div>
+        <button class="primary" data-i="${i}">Add</button></div>`).join("")
+    : `<div class="sense">${result.alreadyInDeck ? "All the grammar in this line is already in your deck." : "Claude found no grammar worth a card in this line."}</div>`;
+  sheet.querySelectorAll(".point button").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    const point = points[+b.dataset.i];
+    const added = await ask("/thor/add", { file, point });
+    if (added.error) { say(added.error); b.disabled = false; return; }
+    b.textContent = "✓";
+    say(`Added ${point.pattern} to ${added.deck}.`, async () => { await ask("/thor/undo", { note: added.note }); b.textContent = "Add"; b.disabled = false; });
+  });
+};
+
+// ----- Ask: questions about a bubble, answered by Claude through the PC (the conversation is kept per bubble) -----
+const QUICK_QUESTIONS = ["What does this mean?", "Explain the grammar", "Why is it said this way?"];
+function bookTitleOf(pageId) {
+  const book = shelf.books.find(b => b.pages.some(p => p.id === pageId));
+  return book ? book.title : "";
+}
+$("askBtn").onclick = async () => {
+  const forLine = line;
+  if (!forLine) return;
+  const sheet = $("sheet");
+  open = null;
+  sheet.innerHTML = `<div class="head"><span class="big">Ask</span><span class="reading">about this bubble</span></div>
+    <div class="body"><div class="chat" id="chat"><div class="a wait">Opening…</div></div></div>
+    <div class="quick" id="quick">${QUICK_QUESTIONS.map(q => `<button>${esc(q)}</button>`).join("")}</div>
+    <form class="askrow" id="askForm"><input id="bubbleQuestion" placeholder="Ask anything about it" autocomplete="off" enterkeyhint="send">
+      <button class="primary" id="askSend">Send</button></form>`;
+  sheet.classList.add("open");
+  const body = { sentence: forLine.text, book: bookTitleOf(forLine.page) };
+  let chat = [];
+  const draw = (waiting) => {
+    $("chat").innerHTML = (chat.length ? "" : '<div class="a wait">Ask about a word, the grammar, or what someone means. Claude knows the bubble\'s text and the book.</div>')
+      + chat.map(m => `<div class="${m.kind === "you" ? "q" : "a"}">${esc(m.text)}</div>`).join("")
+      + (waiting ? `<div class="q">${esc(waiting)}</div><div class="a wait">Asking Claude…</div>` : "")
+      + (chat.length && !waiting ? '<div class="quick"><button id="askAgain">Ask again with the stronger model</button></div>' : "");
+    sheet.querySelector(".body").scrollTop = 1e9;
+    const again = $("askAgain");
+    if (again) again.onclick = () => send(null, true);
+  };
+  const send = async (question, again = false) => {
+    if (!again && !question) return;
+    draw(again ? "Ask again" : question);
+    $("bubbleQuestion").value = "";
+    const result = await ask("/thor/ask", { ...body, question: question || "", again });
+    if (line !== forLine || !$("chat")) return;
+    if (result.error) { draw(); $("chat").insertAdjacentHTML("beforeend", `<div class="a wait">${esc(result.error)}</div>`); return; }
+    chat = result.chat || chat;
+    draw();
+  };
+  $("askForm").onsubmit = e => { e.preventDefault(); send($("bubbleQuestion").value.trim()); };
+  $("quick").querySelectorAll("button").forEach(b => b.onclick = () => send(b.textContent));
+  const first = await ask("/thor/ask", { ...body, question: "" });  // the conversation so far, if there is one
+  if (line !== forLine || !$("chat")) return;
+  if (first.error && first.away) { $("chat").innerHTML = `<div class="a wait">${esc(first.error)}</div>`; return; }
+  chat = first.chat || [];
+  draw();
+};
+
+// ----- Fixing misread letters -----
+// Tap the wrong letters, then pick what they should be: your past fixes, letters that make a real word there, lookalike
+// shapes, the other reader's version, a reading typed in romaji or kana, a kanji drawn with your finger, or Claude's fix.
+// Every fix is learned; once sure, the same fix is made by itself on new lines.
+let editing = false;
+let fix = null;  // {original, text, from, to, readings, typing, results, reading}
+
+// Letters a camera or screen reader often mixes up.
+const LOOKALIKE_GROUPS = ["末未朱", "土士", "日曰白", "己已巳", "人入八", "千干于", "大太犬丈", "天夫", "王玉主", "自目百", "刀力カ",
+  "夕タ", "工エ", "口ロ", "二ニ", "一ー", "卜ト", "午牛", "失矢", "戌戊成", "侍待持特", "問間聞", "鳥島烏", "休体", "貝見具",
+  "刃刀", "微徴", "拾捨", "輪輸", "績積", "遣遺", "墳噴憤", "綱網", "衰哀衷", "晴睛", "弟第", "官宮", "粉紛", "往住注", "理埋",
+  "側測則", "識織職", "険検験", "坂板阪", "酒洒", "冷令今", "祖組租", "僕撲", "会合", "気汽", "話詰", "へヘ", "べベ", "ぺペ",
+  "りリ", "かカ", "もモ", "やヤ", "せセ", "きキ", "シツ", "ソン", "ノ丿", "ハ八", "ニ二", "ロ口", "ク夕", "チ千", "ヌ又", "ネ礻",
+  "われね", "るろ", "ぬめ", "はほ", "さち", "いこ", "うら", "ソリ", "ウワ", "コユ", "ナメ", "ヲテ", "ーー一", "！!", "？?",
+  "…‥", "〜～", "っつ", "ゃや", "ゅゆ", "ょよ", "ぁあ", "ぃい", "ぅう", "ぇえ", "ぉお", "ッツ", "ャヤ", "ュユ", "ョヨ", "ァア", "ィイ",
+  "ゥウ", "ェエ", "ォオ", "ゎわ", "ヮワ", "ヵカ", "ヶケ"];
+const LOOKALIKE = new Map();
+function linkLookalike(a, b) {
+  if (a === b) return;
+  if (!LOOKALIKE.has(a)) LOOKALIKE.set(a, new Set());
+  if (!LOOKALIKE.has(b)) LOOKALIKE.set(b, new Set());
+  LOOKALIKE.get(a).add(b); LOOKALIKE.get(b).add(a);
+}
+LOOKALIKE_GROUPS.forEach(group => { const letters = [...group]; letters.forEach(a => letters.forEach(b => linkLookalike(a, b))); });
+// Dakuten and handakuten: か/が, は/ば/ぱ, in hiragana and katakana.
+for (const kana of ["かきくけこさしすせそたちつてとはひふへほ", "カキクケコサシスセソタチツテトハヒフヘホ"]) {
+  for (const plain of kana) {
+    const voiced = String.fromCharCode(plain.charCodeAt(0) + 1);
+    linkLookalike(plain, voiced);
+    if ("はひふへほハヒフヘホ".includes(plain)) {
+      const round = String.fromCharCode(plain.charCodeAt(0) + 2);
+      linkLookalike(plain, round); linkLookalike(voiced, round);
+    }
+  }
+}
+linkLookalike("う", "ゔ"); linkLookalike("ウ", "ヴ");
+const looksLike = (a, b) => a === b || (LOOKALIKE.has(a) && LOOKALIKE.get(a).has(b));
+
+// Romaji (or kana) typed on any keyboard, as hiragana.
+const ROMAJI = { a: "あ", i: "い", u: "う", e: "え", o: "お", ka: "か", ki: "き", ku: "く", ke: "け", ko: "こ", ga: "が", gi: "ぎ", gu: "ぐ", ge: "げ", go: "ご",
+  sa: "さ", shi: "し", si: "し", su: "す", se: "せ", so: "そ", za: "ざ", ji: "じ", zi: "じ", zu: "ず", ze: "ぜ", zo: "ぞ", ta: "た", chi: "ち", ti: "ち",
+  tsu: "つ", tu: "つ", te: "て", to: "と", da: "だ", di: "ぢ", du: "づ", de: "で", do: "ど", na: "な", ni: "に", nu: "ぬ", ne: "ね", no: "の",
+  ha: "は", hi: "ひ", fu: "ふ", hu: "ふ", he: "へ", ho: "ほ", ba: "ば", bi: "び", bu: "ぶ", be: "べ", bo: "ぼ", pa: "ぱ", pi: "ぴ", pu: "ぷ", pe: "ぺ", po: "ぽ",
+  ma: "ま", mi: "み", mu: "む", me: "め", mo: "も", ya: "や", yu: "ゆ", yo: "よ", ra: "ら", ri: "り", ru: "る", re: "れ", ro: "ろ",
+  wa: "わ", wo: "を", we: "うぇ", wi: "うぃ", nn: "ん", "n'": "ん", vu: "ゔ", fa: "ふぁ", fi: "ふぃ", fe: "ふぇ", fo: "ふぉ",
+  kya: "きゃ", kyu: "きゅ", kyo: "きょ", gya: "ぎゃ", gyu: "ぎゅ", gyo: "ぎょ", sha: "しゃ", shu: "しゅ", sho: "しょ", sya: "しゃ", syu: "しゅ", syo: "しょ",
+  ja: "じゃ", ju: "じゅ", jo: "じょ", je: "じぇ", jya: "じゃ", jyu: "じゅ", jyo: "じょ", cha: "ちゃ", chu: "ちゅ", cho: "ちょ", che: "ちぇ", tya: "ちゃ", tyu: "ちゅ", tyo: "ちょ",
+  nya: "にゃ", nyu: "にゅ", nyo: "にょ", hya: "ひゃ", hyu: "ひゅ", hyo: "ひょ", bya: "びゃ", byu: "びゅ", byo: "びょ", pya: "ぴゃ", pyu: "ぴゅ", pyo: "ぴょ",
+  mya: "みゃ", myu: "みゅ", myo: "みょ", rya: "りゃ", ryu: "りゅ", ryo: "りょ", "-": "ー",
+  xa: "ぁ", xi: "ぃ", xu: "ぅ", xe: "ぇ", xo: "ぉ", xtu: "っ", xtsu: "っ", xya: "ゃ", xyu: "ゅ", xyo: "ょ", la: "ぁ", li: "ぃ", lu: "ぅ", le: "ぇ", lo: "ぉ", ltu: "っ" };
+function toKana(typed) {
+  let text = typed.toLowerCase().replace(/\s+/g, ""), out = "";
+  for (let i = 0; i < text.length;) {
+    const c = text[i];
+    if (!/[a-z'\-]/.test(c)) { out += c; i++; continue; }
+    if (c === text[i + 1] && /[bcdfghjkmpqrstvwxyz]/.test(c)) { out += "っ"; i++; continue; }
+    let done = false;
+    for (const size of [4, 3, 2, 1]) {
+      const piece = text.slice(i, i + size);
+      if (ROMAJI[piece]) { out += ROMAJI[piece]; i += size; done = true; break; }
+    }
+    if (done) continue;
+    if (c === "n") { out += "ん"; i++; continue; }  // n before a consonant, or at the end
+    out += c; i++;
+  }
+  return out;
+}
+
+// Which letters of b match a, letter by letter (for marking what changed, and lining up two readings).
+function matchUp(a, b) {
+  const n = a.length, m = b.length;
+  const same = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) same[i][j] = a[i] === b[j] ? same[i + 1][j + 1] + 1 : Math.max(same[i + 1][j], same[i][j + 1]);
+  const aToB = new Array(n).fill(-1), bMatched = new Array(m).fill(false);
+  for (let i = 0, j = 0; i < n && j < m;) {
+    if (a[i] === b[j]) { aToB[i] = j; bMatched[j] = true; i++; j++; }
+    else if (same[i + 1][j] >= same[i][j + 1]) i++;
+    else j++;
+  }
+  return { aToB, bMatched };
+}
+function markChanges(from, to, tag) {
+  const { bMatched } = matchUp(from, to);
+  return [...to].map((c, i) => bMatched[i] ? esc(c) : `<${tag}>${esc(c)}</${tag}>`).join("").replace(/\n/g, "<br>");
+}
+// The part of another reading that lines up with the letters picked.
+function linedUp(text, other, from, to) {
+  const { aToB } = matchUp(text, other);
+  let before = -1, after = other.length;
+  for (let i = from - 1; i >= 0; i--) if (aToB[i] >= 0) { before = aToB[i]; break; }
+  for (let i = to; i < text.length; i++) if (aToB[i] >= 0) { after = aToB[i]; break; }
+  return other.slice(before + 1, after).replace(/\n/g, "");
+}
+
+const fixBook = () => line.book ? bookTitleOf(line.page) : "game";
+
+$("fixBtn").onclick = () => {
+  if (!editing) { startFixing(); return; }
+  finishFixing();
+};
+
+function startFixing() {
+  editing = true;
+  fix = { original: line.text, text: line.text, from: -1, to: -1, readings: null, typing: false, results: null, reading: "" };
+  $("fixBtn").textContent = "Done";
+  $("translation").hidden = true;
+  drawLetters();
+  drawFixPanel();
+  const forLine = line;
+  call("otherReadings", line.file || "").then(result => {
+    if (!editing || line !== forLine) return;
+    fix.readings = (result.readings || []).filter(r => r.text && r.text !== fix.original);
+    if (document.activeElement && document.activeElement.id === "fixReading") drawChoices();  // keep the keyboard up
+    else drawFixPanel();
+  });
+}
+
+function finishFixing() {
+  if (fix.typing) fix.text = ($("fixArea") ? $("fixArea").value : fix.text).trim() || fix.original;
+  const before = fix.original, text = fix.text;
+  editing = false;
+  fix = null;
+  $("fixBtn").textContent = "Fix text";
+  $("sheet").classList.remove("open", "fixing");
+  if (text && text !== before) {
+    thor.learnFix(before, text, fixBook());
+    if (line.book) call("fixBookLine", line.file, text).then(result => { if (result.error) say(result.error); });
+    else delete saved[line.id];
+    line = { ...line, text, autoFixed: null };
+    rows = [];
+    lookUp(line);
+  }
+  renderSentence();
+  if ($("translation").textContent) $("translation").hidden = false;
+}
+
+// The line as letters to tap: picked ones lit, changed ones green, ones fixed by themselves underlined.
+function drawLetters() {
+  const box = $("sentence");
+  if (fix.typing) {
+    box.innerHTML = `<textarea id="fixArea" rows="3"></textarea>`;
+    $("fixArea").value = fix.text;
+    $("fixArea").focus();
+    return;
+  }
+  const { bMatched } = matchUp(fix.original, fix.text);
+  const auto = new Set();
+  (line.autoFixed || []).forEach(a => { for (let k = 0; k < a.to.length; k++) auto.add(a.at + k); });
+  box.innerHTML = [...fix.text].map((c, i) => c === "\n" ? "<br>" :
+    `<span class="ch${i >= fix.from && i < fix.to ? " sel" : ""}${bMatched[i] ? "" : " changed"}${auto.has(i) && fix.text === fix.original ? " auto" : ""}" data-i="${i}">${esc(c)}</span>`).join("");
+  box.querySelectorAll(".ch").forEach(span => span.onclick = e => { e.stopPropagation(); pickLetter(+span.dataset.i); });
+}
+
+// One tap picks a letter; a tap on another letter picks everything between; a tap on the picked letter lets go.
+function pickLetter(i) {
+  if (fix.to - fix.from === 1 && i === fix.from) { fix.from = fix.to = -1; }
+  else if (fix.to - fix.from === 1) { const first = fix.from; fix.from = Math.min(first, i); fix.to = Math.max(first, i) + 1; }
+  else { fix.from = i; fix.to = i + 1; }
+  fix.results = null;
+  drawLetters();
+  drawFixPanel();
+  if (fix.from >= 0) findReplacements();
+}
+
+async function findReplacements() {
+  const asked = { from: fix.from, to: fix.to, reading: fix.reading, text: fix.text };
+  const flat = fix.text;
+  const result = await call("replacements", flat.slice(0, fix.from).replace(/\n/g, ""), flat.slice(fix.from, fix.to),
+                            flat.slice(fix.to).replace(/\n/g, ""), toKana(fix.reading), fixBook());
+  if (!fix || fix.from !== asked.from || fix.to !== asked.to || fix.reading !== asked.reading || fix.text !== asked.text) return;
+  fix.results = result.error ? { fits: [], spelled: [], learned: [] } : result;
+  drawChoices();
+}
+
+// Everything that could replace the letters picked, best first.
+function choices() {
+  const wrong = fix.text.slice(fix.from, fix.to);
+  const found = new Map();
+  const add = (text, score, note, kind) => {
+    if (!text || text === wrong) return;
+    const known = found.get(text);
+    if (!known || known.score < score) found.set(text, { text, score, note: note || (known && known.note) || "", kind: kind || (known && known.kind) });
+  };
+  const shapeScore = text => {
+    const a = [...wrong], b = [...text];
+    if (a.length !== b.length) return 0;
+    const alike = a.filter((c, i) => looksLike(c, b[i])).length;
+    return alike === a.length ? 6 : alike * 2;
+  };
+  const r = fix.results || {};
+  (r.learned || []).forEach((text, n) => add(text, 100 - n, "fixed before", "learned"));
+  (fix.readings || []).forEach(reading => {
+    const part = linedUp(fix.text, reading.text, fix.from, fix.to);
+    if (part) add(part, 50 + shapeScore(part), reading.who === "pc" ? "PC reader" : "phone reader");
+  });
+  (r.fits || []).forEach(fit => add(fit.text, fit.score + shapeScore(fit.text), fit.word));
+  if (!fix.reading && [...wrong].length === 1) (LOOKALIKE.get(wrong) || []).forEach(c => add(c, 3, "looks alike"));
+  if (fix.reading) {
+    const typed = asTyped(fix.reading);
+    add(typed, 40, "as typed");
+    add(toKatakana(typed), 39, "katakana");
+  }
+  return [...found.values()].sort((a, b) => b.score - a.score).slice(0, 14);
+}
+
+// Marks the readers often drop, and a break between two people's lines (each part then reads as its own sentence).
+const ADD_AFTER = [["ー"], ["！！"], ["！"], ["？"], ["…"], ["、"], ["\n", "New sentence"]];
+function addAfter(text) {
+  fix.text = fix.text.slice(0, fix.to) + text + fix.text.slice(fix.to);
+  fix.from = fix.to = -1;
+  fix.results = null;
+  fix.reading = "";
+  drawLetters();
+  drawFixPanel();
+}
+// What was typed, letter for letter, in hiragana and katakana (for words no dictionary has, like a drawn-out バーカ).
+const toKatakana = text => text.replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60));
+const asTyped = typed => toKana(typed).replace(/!/g, "！").replace(/\?/g, "？");
+
+function replacePicked(text) {
+  fix.text = fix.text.slice(0, fix.from) + text + fix.text.slice(fix.to);
+  fix.from = fix.to = -1;
+  fix.results = null;
+  fix.reading = "";
+  drawLetters();
+  drawFixPanel();
+}
+
+function drawFixPanel() {
+  const sheet = $("sheet");
+  open = null;
+  sheet.classList.add("open", "fixing");
+  if (fix.typing) {
+    sheet.innerHTML = `<div class="head"><span class="big">Fix text</span><span class="reading">Type it, then tap Done</span></div>`;
+    return;
+  }
+  const picked = fix.from >= 0;
+  const readings = (fix.readings || []).filter(r => r.text !== fix.text);
+  let html = `<div class="head"><span class="big">Fix text</span><span class="reading">${picked ? "Pick what it should be" : "Tap the wrong letters"}</span></div><div class="body">`;
+  if (picked) {
+    html += `<div id="choiceArea"></div>
+      <div class="fixrow"><input id="fixReading" placeholder="How it's read (romaji or kana)" autocomplete="off" autocapitalize="off" value="${esc(fix.reading)}">
+      <button id="drawBtn">Draw</button></div>
+      <div id="spelledArea"></div>
+      <div id="inkArea"></div>
+      <div class="fixlabel">Add after</div>
+      <div class="fixchips" id="addArea">${ADD_AFTER.map(([text, label], n) => `<button data-n="${n}" lang="ja">${esc(label || text)}</button>`).join("")}</div>
+      <div class="fixrow"><button id="dropBtn">Delete letters</button></div>`;
+  }
+  if (readings.length) {
+    html += `<div class="fixlabel">Read again</div><div class="readings">${readings.map((r, n) =>
+      `<button data-n="${n}" lang="ja"><small>${r.who === "pc" ? "PC reader" : "Phone reader"}</small>${markChanges(fix.text, r.text, "mark")}</button>`).join("")}</div>`;
+  }
+  html += `<div id="claudeArea"></div><div class="fixrow"><button id="claudeBtn">Ask Claude to fix it</button><button id="typeBtn">Type it all</button>${fix.text !== fix.original ? '<button id="resetBtn">Start over</button>' : ""}</div></div>`;
+  sheet.innerHTML = html;
+
+  sheet.querySelectorAll(".readings button").forEach(b => b.onclick = () => { fix.text = readings[+b.dataset.n].text; fix.from = fix.to = -1; drawLetters(); drawFixPanel(); });
+  if (picked) {
+    let typingTimer;
+    $("fixReading").oninput = () => {
+      clearTimeout(typingTimer);
+      typingTimer = setTimeout(() => { fix.reading = $("fixReading").value.trim(); fix.results = null; findReplacements(); }, 300);
+    };
+    $("drawBtn").onclick = () => openInkPad();
+    $("dropBtn").onclick = () => replacePicked("");
+    $("addArea").querySelectorAll("button").forEach(b => b.onclick = () => addAfter(ADD_AFTER[+b.dataset.n][0]));
+    drawChoices();
+  }
+  $("claudeBtn").onclick = () => askClaudeToFix();
+  $("typeBtn").onclick = () => { fix.typing = true; drawLetters(); drawFixPanel(); };
+  if ($("resetBtn")) $("resetBtn").onclick = () => { fix.text = fix.original; fix.from = fix.to = -1; drawLetters(); drawFixPanel(); };
+}
+
+// Just the suggestions, so the reading being typed keeps its keyboard while they update.
+function drawChoices() {
+  if (!fix || fix.from < 0 || !$("choiceArea")) return;
+  const list = choices();
+  $("choiceArea").innerHTML = list.length ? `<div class="fixchips">${list.map((c, n) =>
+    `<button data-n="${n}" class="${c.kind === "learned" ? "learned" : ""}" lang="ja">${esc(c.text)}<small>${esc(c.note)}</small></button>`).join("")}</div>`
+    : `<div class="fixlabel">${fix.results ? "Type how it's read, or draw it." : "Looking…"}</div>`;
+  $("choiceArea").querySelectorAll("button").forEach(b => b.onclick = () => replacePicked(list[+b.dataset.n].text));
+  const spelled = (fix.reading && fix.results && fix.results.spelled) || [];
+  $("spelledArea").innerHTML = spelled.length ? `<div class="fixlabel">Written as</div><div class="fixchips">${spelled.map((c, n) =>
+    `<button data-n="${n}" lang="ja">${esc(c.text)}<small>${esc(c.gloss)}</small></button>`).join("")}</div>` : "";
+  $("spelledArea").querySelectorAll("button").forEach(b => b.onclick = () => replacePicked(spelled[+b.dataset.n].text));
+}
+
+// Draw a kanji: Google's handwriting reader guesses it, using the letters before it to help.
+function openInkPad() {
+  const area = $("inkArea");
+  const ready = thor.inkState();
+  if (ready !== "ready") {
+    area.innerHTML = `<div class="fixlabel">${ready === "downloading" ? "The handwriting reader is still downloading (once, about 20 MB). Try again in a moment."
+      : "The handwriting reader needs the internet once to download. Connect, then try again."}</div>`;
+    return;
+  }
+  area.innerHTML = `<div class="fixchips" id="inkGuesses"></div><canvas class="inkpad" id="inkPad"></canvas>
+    <div class="fixrow"><button id="inkClear">Clear</button></div>`;
+  const pad = $("inkPad"), pen = pad.getContext("2d");
+  const scale = window.devicePixelRatio || 1;
+  pad.width = pad.clientWidth * scale; pad.height = pad.clientHeight * scale;
+  pen.scale(scale, scale);
+  pen.lineWidth = 5; pen.lineCap = pen.lineJoin = "round";
+  pen.strokeStyle = getComputedStyle(document.body).getPropertyValue("--text") || "#fff";
+  let strokes = [], stroke = null, guessTimer;
+  const point = e => { const r = pad.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top, Date.now()]; };
+  pad.onpointerdown = e => { pad.setPointerCapture(e.pointerId); stroke = [point(e)]; strokes.push(stroke); clearTimeout(guessTimer); };
+  pad.onpointermove = e => {
+    if (!stroke) return;
+    const p = point(e), last = stroke[stroke.length - 1];
+    stroke.push(p);
+    pen.beginPath(); pen.moveTo(last[0], last[1]); pen.lineTo(p[0], p[1]); pen.stroke();
+  };
+  pad.onpointerup = pad.onpointercancel = () => {
+    stroke = null;
+    clearTimeout(guessTimer);
+    guessTimer = setTimeout(async () => {
+      const sent = strokes.length;
+      const result = await call("readInk", JSON.stringify(strokes), fix.text.slice(0, fix.from).replace(/\n/g, ""), pad.clientWidth, pad.clientHeight);
+      if (!$("inkGuesses") || sent !== strokes.length) return;
+      const guesses = result.guesses || [];
+      $("inkGuesses").innerHTML = guesses.map((g, n) => `<button data-n="${n}" lang="ja">${esc(g)}</button>`).join("");
+      $("inkGuesses").querySelectorAll("button").forEach(b => b.onclick = () => replacePicked(guesses[+b.dataset.n]));
+    }, 350);
+  };
+  $("inkClear").onclick = () => { strokes = []; pen.clearRect(0, 0, pad.width, pad.height); $("inkGuesses").innerHTML = ""; };
+}
+
+// Claude, through the PC, compares the text with the picture it was read from.
+async function askClaudeToFix() {
+  const area = $("claudeArea");
+  area.innerHTML = '<div class="claudefix"><p>Asking Claude…</p></div>';
+  const asked = fix.text;
+  const result = await call("claudeFix", line.file || "", asked, fixBook());
+  if (!fix || fix.text !== asked || !$("claudeArea")) return;
+  if (result.error) { $("claudeArea").innerHTML = `<div class="claudefix"><p>${esc(result.error)}</p></div>`; return; }
+  if (result.text === asked) { $("claudeArea").innerHTML = '<div class="claudefix"><p>Claude thinks the text is right.</p></div>'; return; }
+  $("claudeArea").innerHTML = `<div class="claudefix"><div class="text" lang="ja">${markChanges(asked, result.text, "mark")}</div>
+    ${result.changes ? `<p>${esc(result.changes)}</p>` : ""}<div class="fixrow"><button class="primary" id="claudeUse">Use this</button><button id="claudeNo">No</button></div></div>`;
+  $("claudeUse").onclick = () => { fix.text = result.text; fix.from = fix.to = -1; drawLetters(); drawFixPanel(); };
+  $("claudeNo").onclick = () => { $("claudeArea").innerHTML = ""; };
+}
+
+// Undo on "Fixed … from your past fixes": the letters go back, and that fix isn't made by itself again.
+function undoAutoFix(forLine) {
+  let text = forLine.text;
+  forLine.autoFixed.forEach(a => {
+    if (text.slice(a.at, a.at + a.to.length) === a.to) text = text.slice(0, a.at) + a.from + text.slice(a.at + a.to.length);
+    thor.forgetFix(a.from, a.to);
+  });
+  if (forLine.book) call("fixBookLine", forLine.file, text);
+  else delete saved[forLine.id];
+  if (line !== forLine) return;
+  line = { ...forLine, text, autoFixed: null };
+  rows = [];
+  renderSentence();
+  lookUp(line);
+}
+
+// ----- Buttons -----
+$("saveBtn").onclick = () => { if (line) saveLine(false); };
+
+// ----- Game | Book -----
+const kind = thor.kind();
+document.body.classList.toggle("phone", kind === "phone");
+let mode = kind === "phone" ? "book" : (localStorage.getItem("mode") || "game");
+let gameLine = null;
+function setMode(next) {
+  if (next === mode && document.body.classList.contains(next)) return;
+  if (mode === "game" && line && !line.book) gameLine = line;
+  mode = next;
+  localStorage.setItem("mode", mode);
+  document.body.classList.toggle("book", mode === "book");
+  document.body.classList.toggle("game", mode === "game");
+  document.querySelectorAll("#modeSeg button").forEach(b => b.classList.toggle("on", b.dataset.m === mode));
+  closeSheet();
+  if (mode === "book") { showShelf(); return; }
+  $("card").hidden = false;
+  if (gameLine) showLine(gameLine);
+  else { line = null; $("empty").hidden = false; $("sentence").hidden = $("actions").hidden = $("translation").hidden = true; refreshState(); }
+}
+document.querySelectorAll("#modeSeg button").forEach(b => b.onclick = () => setMode(b.dataset.m));
+
+// ----- Book pages: books, their pages, and bubbles, the same as the PC's Book pages -----
+let shelf = { books: [] }, shownBook = null, shownPage = null;
+// A book's progress, worded the same as on the PC: pages, done, bubbles read, cards made, where you left off.
+let bookCards = {};
+function bookProgress(book) {
+  const parts = [`${book.pages.length} ${book.pages.length === 1 ? "page" : "pages"}`];
+  if (book.pages.length) parts.push(`${book.done} done`);
+  if (book.read) parts.push(`${book.read} ${book.read === 1 ? "bubble" : "bubbles"} read`);
+  if (bookCards[book.id]) parts.push(`${bookCards[book.id]} ${bookCards[book.id] === 1 ? "card" : "cards"}`);
+  if (book.lastPage) parts.push(`left off at p ${esc(book.lastPage)}`);
+  return parts.join(" · ");
+}
+const photoUrl = (kindOf, id, v, turn) => `https://book.local/${kindOf}/${id}?v=${v || 0}-${turn || 0}`;
+function showShelf() {
+  shelf = JSON.parse(thor.books());
+  $("card").hidden = true;
+  $("shelf").hidden = false;
+  const book = shownBook && shelf.books.find(b => b.id === shownBook);
+  if (!book) shownBook = null;
+  $("shelfBack").hidden = $("photoBtn").hidden = $("galleryBtn").hidden = !book;
+  $("newBookBtn").hidden = !!book;
+  if (book) $("photoBtn").hidden = !thor.hasCamera();
+  $("shelfTitle").textContent = book ? book.title : "Books";
+  const body = $("shelfBody");
+  if (!book) {
+    body.innerHTML = shelf.books.length ? shelf.books.map(b => `<button class="bookrow" data-id="${esc(b.id)}" style="text-align:left">
+        ${b.cover ? `<img class="cover" src="${esc(b.cover)}" alt="" onerror="this.remove()">` : ""}
+        <span class="info">
+        <span class="t">${esc(b.title)}</span>
+        <span class="s">${bookProgress(b)}</span>
+        ${b.pages.length ? `<span class="bar"><i style="width:${Math.round(100 * b.done / b.pages.length)}%"></i></span>` : ""}
+        ${b.pages.length ? `<span class="thumbs">${b.pages.slice(0, 5).map(p => p.photo ? `<img src="${photoUrl("thumb", p.id, p.taken, p.turn)}" alt="">` : `<span></span>`).join("")}</span>` : ""}
+        </span>
+      </button>`).join("")
+      : `<div class="shelf-empty">Make a book, then take photos of its pages. They show on your PC's Book pages too.</div>`;
+    body.querySelectorAll(".bookrow").forEach(r => r.onclick = () => { shownBook = r.dataset.id; showShelf(); });
+    call("bookCards").then(counts => {  // from AnkiDroid, a moment after the shelf shows
+      bookCards = counts || {};
+      body.querySelectorAll(".bookrow").forEach(r => {
+        const b = shelf.books.find(x => x.id === r.dataset.id);
+        if (b) r.querySelector(".s").innerHTML = bookProgress(b);
+      });
+    });
+    return;
+  }
+  body.innerHTML = (book.pages.length ? `<div class="pagegrid">${book.pages.map(p => `<button class="pg" data-id="${esc(p.id)}">
+      ${p.photo ? `<img src="${photoUrl("thumb", p.id, p.taken, p.turn)}" alt="">` : `<div class="wait">Coming from your PC…</div>`}
+      <span class="chip ${p.done ? "done" : ""}">${p.done ? "Done" : "To mine"}</span>
+      <div class="lbl"><b>${p.number ? `p ${esc(p.number)}` : "No number"}</b>${p.read ? `<span>${p.read} read</span>` : ""}</div></button>`).join("")}</div>`
+      : `<div class="shelf-empty">Take a photo of a page to mine it now, or later.</div>`)
+    + `<button class="danger" id="deleteBookBtn">Delete book</button>`;
+  body.querySelectorAll(".pg").forEach(b => b.onclick = () => openPage(b.dataset.id));
+  $("deleteBookBtn").onclick = async () => {
+    if (!await askUser("Delete this book and its pages, here and on your PC? Lines and cards made from it stay.", { sure: true, yes: "Delete book", danger: true })) return;
+    thor.deleteBook(book.id);
+    shownBook = null;
+    showShelf();
+  };
+}
+// The app's own question box. askUser(question, {value, placeholder, yes}) gives the text typed (null when cancelled);
+// with {sure: true} it's a yes/no question and gives true or false.
+function askUser(question, { value = "", placeholder = "", yes = "OK", sure = false, danger = false } = {}) {
+  return new Promise(resolve => {
+    const input = $("askInput");
+    $("askText").textContent = question;
+    input.hidden = sure;
+    input.value = value;
+    input.placeholder = placeholder;
+    $("askYes").textContent = yes;
+    $("askYes").className = danger ? "danger" : "primary";
+    $("askBox").hidden = false;
+    if (!sure) setTimeout(() => { input.focus(); input.select(); }, 50);
+    const done = answer => {
+      $("askBox").hidden = true;
+      input.blur();
+      $("askCard").onsubmit = $("askNo").onclick = $("askBox").onclick = null;
+      resolve(answer);
+    };
+    $("askCard").onsubmit = e => { e.preventDefault(); done(sure ? true : (input.value.trim() || null)); };
+    $("askNo").onclick = () => done(sure ? false : null);
+    $("askBox").onclick = e => { if (e.target === $("askBox")) done(sure ? false : null); };
+  });
+}
+
+$("shelfBack").onclick = () => { shownBook = null; showShelf(); };
+$("shelfTitle").onclick = async () => {
+  if (!shownBook) return;
+  const book = shelf.books.find(b => b.id === shownBook);
+  const title = await askUser("The book's name", { value: book.title, yes: "Rename" });
+  if (!title) return;
+  const result = JSON.parse(thor.renameBook(book.id, title));
+  if (result.error) say(result.error);
+  showShelf();
+};
+$("newBookBtn").onclick = async () => {
+  const title = await askUser("The book's name", { placeholder: "Yotsuba&! 1", yes: "Add book" });
+  if (!title) return;
+  const result = JSON.parse(thor.newBook(title));
+  if (result.error) { say(result.error); return; }
+  shownBook = result.id;
+  showShelf();
+};
+$("photoBtn").onclick = () => thor.takePhoto(shownBook);
+$("galleryBtn").onclick = () => thor.addPhotos(shownBook);
+window.onPhotos = result => {
+  if (result.refused) say(`${result.refused} ${result.refused === 1 ? "file wasn't a photo" : "files weren't photos"}.`);
+  if (mode !== "book") return;
+  showShelf();
+  // One photo just taken opens, to mine now; a burst of several shows the book's pages.
+  if (result.camera && result.added.length === 1) openPage(result.added[0]);
+  else if (result.camera && result.added.length > 1) say(`${result.added.length} pages added.`);
+};
+// Changes made on the PC show up here by themselves.
+window.booksChanged = () => {
+  if (mode !== "book") return;
+  if ($("pagePanel").classList.contains("open") && shownPage) { refreshPage(); return; }
+  if (!$("shelf").hidden) showShelf();
+};
+
+// ----- A page -----
+const view = { scale: 1, x: 0, y: 0 };
+function pagesOfBook() { const b = shelf.books.find(b => b.id === (shownPage && shownPage.book)); return b ? b.pages : []; }
+function openPage(id) {
+  const page = JSON.parse(thor.page(id));
+  if (!page) { say("That page is gone."); showShelf(); return; }
+  if (!page.photo) { say("This page's photo hasn't arrived from your PC yet."); return; }
+  shownPage = page;
+  shownBook = page.book;
+  shelf = JSON.parse(thor.books());
+  $("pageTitle").textContent = page.title;
+  $("pageNumber").value = page.number || "";
+  $("pagePanel").classList.add("open");
+  $("pageImg").onload = () => fitPage();
+  $("pageImg").src = photoUrl("photo", id, page.taken, page.turn);
+  renderPage();
+  call("findSpots", id).then(r => {  // the bubbles on it, found by themselves (kept after the first time)
+    if (!shownPage || shownPage.id !== id || !r.spots) return;
+    shownPage.spots = r.spots;
+    renderPage();
+  });
+}
+$("pageTurn").onclick = async () => {
+  if (!shownPage || pageBusy) return;
+  const result = await call("turnPage", shownPage.id);
+  if (result.error) { say(result.error); return; }
+  openPage(shownPage.id);  // the turned photo, fitted to the screen again
+};
+function refreshPage() {
+  const page = JSON.parse(thor.page(shownPage.id));
+  if (!page) { $("pagePanel").classList.remove("open"); showShelf(); return; }
+  const turned = (page.turn || 0) !== (shownPage.turn || 0);
+  shownPage = page;
+  shelf = JSON.parse(thor.books());
+  if (turned) { openPage(page.id); return; }
+  renderPage();
+}
+function renderPage() {
+  $("pageDone").textContent = shownPage.done ? "✓ Done" : "Mark done";
+  $("pageDone").classList.toggle("done", !!shownPage.done);
+  const pages = pagesOfBook(), at = pages.findIndex(p => p.id === shownPage.id);
+  $("pagePrev").disabled = at <= 0;
+  $("pageNext").disabled = at < 0 || at >= pages.length - 1;
+  $("pageBoxes").innerHTML = openSpots().map(box => boxHtml(box, "spot")).join("")
+    + (shownPage.bubbles || []).map(b => boxHtml(b.box, "")).join("");
+}
+// The bubbles found by themselves that haven't been read yet.
+function openSpots() {
+  const read = (shownPage.bubbles || []).map(b => b.box);
+  const middleIn = (box, [l, t, r, b]) => { const x = (box[0] + box[2]) / 2, y = (box[1] + box[3]) / 2; return l <= x && x <= r && t <= y && y <= b; };
+  return (shownPage.spots || []).filter(spot => !read.some(box => middleIn(spot, box) || middleIn(box, spot)));
+}
+function boxHtml([l, t, r, b], kindOf) {
+  return `<div class="bx ${kindOf}" style="left:${l * 100}%;top:${t * 100}%;width:${(r - l) * 100}%;height:${(b - t) * 100}%"></div>`;
+}
+// The whole page fits to begin with; two fingers zoom and move it.
+function fitPage() {
+  const v = $("viewer").getBoundingClientRect(), img = $("pageImg");
+  const ratio = img.naturalWidth / img.naturalHeight || 0.7;
+  const width = Math.min(v.width, v.height * ratio);
+  $("sheetImg").style.width = `${width}px`;
+  view.scale = 1;
+  view.x = (v.width - width) / 2;
+  view.y = Math.max(0, (v.height - width / ratio) / 2);
+  placePage();
+}
+function placePage() { $("sheetImg").style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`; }
+function stepPage(by) {
+  const pages = pagesOfBook(), next = pages[pages.findIndex(p => p.id === shownPage.id) + by];
+  if (next) openPage(next.id);
+}
+$("pagePrev").onclick = () => stepPage(-1);
+$("pageNext").onclick = () => stepPage(1);
+$("pageBack").onclick = () => { $("pagePanel").classList.remove("open"); showShelf(); };
+$("pageNumber").onchange = () => {
+  const result = JSON.parse(thor.setPage(shownPage.id, $("pageNumber").value, ""));
+  if (!result.error) shownPage.number = result.number;
+};
+$("pageDone").onclick = () => {
+  const result = JSON.parse(thor.setPage(shownPage.id, null, String(!shownPage.done)));
+  if (result.error) { say(result.error); return; }
+  shownPage.done = result.done;
+  renderPage();
+};
+$("pageDelete").onclick = async () => {
+  if (!await askUser("Delete this page, here and on your PC? Lines and cards made from it stay.", { sure: true, yes: "Delete page", danger: true })) return;
+  const pages = pagesOfBook(), at = pages.findIndex(p => p.id === shownPage.id);
+  thor.deletePage(shownPage.id);
+  const next = pages[at + 1] || pages[at - 1];
+  if (next) openPage(next.id); else $("pageBack").click();
+};
+
+// One finger: a tap reads the bubble under it, a drag reads the box drawn. Two fingers: zoom and move.
+const touches = new Map();
+let gesture = null, pageBusy = false;
+function onPhoto(e) {
+  const r = $("pageImg").getBoundingClientRect();
+  return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))];
+}
+function pinchOf() {
+  const [a, b] = [...touches.values()];
+  return { mid: [(a.x + b.x) / 2, (a.y + b.y) / 2], gap: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
+}
+$("viewer").addEventListener("pointerdown", e => {
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  try { $("viewer").setPointerCapture(e.pointerId); } catch (err) {}
+  if (touches.size === 2) {
+    $("pageBoxes").querySelectorAll(".drag").forEach(d => d.remove());
+    const p = pinchOf();
+    gesture = { pinch: true, start: p, view: { ...view } };
+  } else if (touches.size === 1 && !pageBusy) {
+    gesture = { start: onPhoto(e), x: e.clientX, y: e.clientY, moved: false };
+    // Held still on a box: its menu (join, read again, delete).
+    const held = gesture;
+    held.holdTimer = setTimeout(() => {
+      if (gesture !== held || held.moved || touches.size !== 1 || joining) return;
+      const hit = boxAt(held.start);
+      if (!hit) return;
+      gesture = null;
+      try { navigator.vibrate && navigator.vibrate(25); } catch (err) {}
+      showBoxMenu(hit);
+    }, 550);
+  }
+  if (touches.size === 2 && gesture && gesture.holdTimer) clearTimeout(gesture.holdTimer);
+});
+$("viewer").addEventListener("pointermove", e => {
+  if (!touches.has(e.pointerId)) return;
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (!gesture) return;
+  if (gesture.pinch && touches.size === 2) {
+    const p = pinchOf(), v = $("viewer").getBoundingClientRect();
+    const scale = Math.min(6, Math.max(1, gesture.view.scale * p.gap / gesture.start.gap));
+    // The point under the fingers stays under them.
+    const sx = (gesture.start.mid[0] - v.left - gesture.view.x) / gesture.view.scale, sy = (gesture.start.mid[1] - v.top - gesture.view.y) / gesture.view.scale;
+    view.scale = scale;
+    view.x = p.mid[0] - v.left - sx * scale;
+    view.y = p.mid[1] - v.top - sy * scale;
+    placePage();
+    return;
+  }
+  if (gesture.pinch) return;
+  if (Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 10) clearTimeout(gesture.holdTimer);
+  gesture.moved = gesture.moved || Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 10;
+  gesture.points = gesture.points || [gesture.start];
+  gesture.points.push(onPhoto(e));
+  if (gesture.moved) drawPencil(gesture.points);
+});
+// The line follows the finger, like a pencil; lifting it reads what was drawn round.
+function drawPencil(points) {
+  let svg = $("pageBoxes").querySelector("svg.pencil");
+  if (!svg) {
+    $("pageBoxes").insertAdjacentHTML("beforeend", '<svg class="pencil drag" viewBox="0 0 1 1" preserveAspectRatio="none"><polyline/></svg>');
+    svg = $("pageBoxes").querySelector("svg.pencil");
+  }
+  svg.querySelector("polyline").setAttribute("points", points.map(([x, y]) => `${x.toFixed(4)},${y.toFixed(4)}`).join(" "));
+}
+function liftFinger(e) {
+  touches.delete(e.pointerId);
+  const done = gesture;
+  if (!done) return;
+  if (done.pinch) { if (!touches.size) gesture = null; return; }
+  gesture = null;
+  clearTimeout(done.holdTimer);
+  if (e.type === "pointercancel" || pageBusy) { $("pageBoxes").querySelectorAll(".drag").forEach(d => d.remove()); return; }
+  if (joining) {  // waiting for the second box of a join
+    $("pageBoxes").querySelectorAll(".drag").forEach(d => d.remove());
+    const other = !done.moved && boxAt(done.start);
+    const first = joining;
+    stopJoining();
+    if (other && !sameBox(other.box, first.box)) joinBoxes(first, other);
+    else if (!other) say("Join cancelled.");
+    return;
+  }
+  if (done.moved && done.points) {  // the box round what was drawn
+    const xs = done.points.map(p => p[0]), ys = done.points.map(p => p[1]);
+    done.start = [Math.min(...xs), Math.min(...ys)];
+    done.end = [Math.max(...xs), Math.max(...ys)];
+  } else {  // a tap inside a bubble found by itself reads that bubble
+    const [x, y] = done.start;
+    const spot = openSpots().find(([l, t, r, b]) => l <= x && x <= r && t <= y && y <= b);
+    if (spot) { done.moved = true; done.start = [spot[0], spot[1]]; done.end = [spot[2], spot[3]]; done.spot = spot; }
+  }
+  readAt(done);
+}
+$("viewer").addEventListener("pointerup", liftFinger);
+$("viewer").addEventListener("pointercancel", liftFinger);
+async function readAt(done) {
+  pageBusy = true;
+  const [sx, sy] = done.start;
+  $("pageBoxes").querySelectorAll(".drag").forEach(d => d.remove());
+  $("pageBoxes").insertAdjacentHTML("beforeend", done.moved ? boxHtml([sx, sy, done.end[0], done.end[1]], "reading")
+                                                            : boxHtml([sx - 0.02, sy - 0.012, sx + 0.02, sy + 0.012], "reading"));
+  $("pageHint").textContent = "Reading…";
+  const result = done.moved ? await call("readBubble", shownPage.id, sx, sy, done.end[0], done.end[1])
+                            : await call("readBubble", shownPage.id, sx, sy, -1, -1);
+  pageBusy = false;
+  $("pageHint").textContent = "Tap a bubble, or draw round one with your finger";
+  if (result.error) { say(result.error); renderPage(); return; }
+  refreshPage();
+  // The bubble opens as a line, with its words, like a line from the game.
+  $("pagePanel").classList.remove("open");
+  $("shelf").hidden = true;
+  $("card").hidden = false;
+  saved[result.lineId] = result.file;
+  showLine({ id: result.lineId, text: result.text, book: true, file: result.file, page: result.page, autoFixed: result.autoFixed,
+    box: result.bubble && result.bubble.box, taken: shownPage && shownPage.taken, turn: shownPage && shownPage.turn });
+}
+$("toPageBtn").onclick = () => { if (line && line.page) openPage(line.page); };
+
+// ----- Holding a box: join it with another, read it again, delete it -----
+let joining = null;  // the first box of a join, while waiting for the second
+const sameBox = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 0.0005);
+const inBox = ([x, y], [l, t, r, b]) => l <= x && x <= r && t <= y && y <= b;
+const area = ([l, t, r, b]) => (r - l) * (b - t);
+// The box under a finger: a bubble already read, else one found by itself (the smallest, when they overlap).
+function boxAt(point) {
+  const read = (shownPage.bubbles || []).filter(b => inBox(point, b.box)).sort((a, b) => area(a.box) - area(b.box))[0];
+  if (read) return { kind: "bubble", id: read.id, box: read.box };
+  const spot = openSpots().filter(box => inBox(point, box)).sort((a, b) => area(a) - area(b))[0];
+  return spot ? { kind: "spot", box: spot } : null;
+}
+function markChosen(box) {
+  $("pageBoxes").querySelectorAll(".chosen").forEach(d => d.remove());
+  if (box) $("pageBoxes").insertAdjacentHTML("beforeend", boxHtml(box, "chosen"));
+}
+function showBoxMenu(hit) {
+  markChosen(hit.box);
+  const read = hit.kind === "bubble";
+  const options = [
+    !read && ["read", "Read", "Read this bubble"],
+    ["join", "Join with another box", "For one bubble split in two. Bubbles like it are joined by themselves next time."],
+    read && ["again", "Read again", "Reads the bubble once more, if the text came out wrong"],
+    ["delete", "Delete", read ? "Takes the box off. Lines and cards made from it stay." : "It isn't a speech bubble"],
+  ].filter(Boolean);
+  $("boxMenuText").textContent = read ? "This bubble" : "This box";
+  $("boxMenuList").innerHTML = options.map(([act, label, note]) =>
+    `<button data-act="${act}" class="${act === "delete" ? "danger" : ""}"><b>${label}</b><small>${note}</small></button>`).join("")
+    + '<button data-act="cancel"><b>Cancel</b></button>';
+  // On the other half of the screen from the box, so the box stays in sight.
+  $("boxMenu").style.alignItems = (hit.box[1] + hit.box[3]) / 2 < 0.5 ? "flex-end" : "flex-start";
+  $("boxMenu").style.paddingBottom = "max(24px, env(safe-area-inset-bottom, 0px))";
+  $("boxMenu").hidden = false;
+  const close = () => { $("boxMenu").hidden = true; markChosen(null); };
+  $("boxMenu").onclick = e => { if (e.target === $("boxMenu")) close(); };
+  $("boxMenuList").querySelectorAll("button").forEach(b => b.onclick = () => {
+    close();
+    const act = b.dataset.act;
+    if (act === "read") readBox(hit.box);
+    else if (act === "join") startJoining(hit);
+    else if (act === "again") { thor.deleteBubble(shownPage.id, hit.id); readBox(hit.box); }
+    else if (act === "delete") deleteBox(hit);
+  });
+}
+function readBox([l, t, r, b]) {
+  readAt({ moved: true, start: [l, t], end: [r, b] });
+}
+function startJoining(hit) {
+  joining = hit;
+  markChosen(hit.box);
+  $("pageHint").textContent = "Now tap the box to join it with";
+}
+function stopJoining() {
+  joining = null;
+  markChosen(null);
+  $("pageHint").textContent = "Tap a bubble, or draw round one with your finger";
+}
+function withoutSpots(...boxes) {
+  return (shownPage.spots || []).filter(spot => !boxes.some(box => sameBox(spot, box)));
+}
+function deleteBox(hit) {
+  if (hit.kind === "bubble") thor.deleteBubble(shownPage.id, hit.id);
+  else thor.saveSpots(shownPage.id, JSON.stringify(withoutSpots(hit.box)));
+  refreshPage();
+  say("Deleted.");
+}
+// Two boxes made one: learned from, then read as one bubble (two boxes found by themselves just become one).
+function joinBoxes(a, b) {
+  const box = [Math.min(a.box[0], b.box[0]), Math.min(a.box[1], b.box[1]), Math.max(a.box[2], b.box[2]), Math.max(a.box[3], b.box[3])];
+  thor.learnJoin(shownPage.id, ...a.box, ...b.box);
+  thor.saveSpots(shownPage.id, JSON.stringify([...withoutSpots(a.box, b.box), box]));
+  for (const hit of [a, b]) if (hit.kind === "bubble") thor.deleteBubble(shownPage.id, hit.id);
+  refreshPage();
+  if (a.kind === "bubble" || b.kind === "bubble") readBox(box);  // read bubbles become one line, read again
+  else say("Joined. Boxes like these are joined by themselves on your next pages.");
+}
+
+// Back: a line goes back to its page, a page to its book, a book to the books.
+window.goBack = () => {
+  if (!$("boxMenu").hidden) { $("boxMenu").hidden = true; markChosen(null); return true; }
+  if (joining) { stopJoining(); return true; }
+  if ($("sheet").classList.contains("open")) { closeSheet(); return true; }
+  if ($("settingsPanel").classList.contains("open")) { $("settingsPanel").classList.remove("open"); return true; }
+  if ($("areaPanel").classList.contains("open")) { $("areaPanel").classList.remove("open"); return true; }
+  if (mode !== "book") return false;
+  if ($("pagePanel").classList.contains("open")) { $("pageBack").click(); return true; }
+  if (!$("card").hidden && line && line.book) { if (editing) $("fixBtn").click(); openPage(line.page); return true; }
+  if (shownBook) { shownBook = null; showShelf(); return true; }
+  return false;
+};
+$("startBtn").onclick = () => thor.start();
+$("hideBtn").onclick = () => thor.hide();
+$("state").onclick = () => { if (state.anki !== "ready") thor.fixAnki(); };
+$("readBtn").onclick = async () => {
+  const result = await call("readNow");
+  if (result.error) { say(result.error); return; }
+  showLine(result);
+};
+
+// ----- Reading area -----
+let drag = null;
+$("areaBtn").onclick = () => {
+  const shot = thor.snapshot();
+  if (!shot) { say("Tap Start first, so the top screen can be read."); return; }
+  $("shotImg").src = shot;
+  $("areaPanel").classList.add("open");
+  $("shotImg").onload = () => drawArea(state.area || [0, 0, 1, 1]);
+};
+function imgRect() { return $("shotImg").getBoundingClientRect(); }
+function drawArea([l, t, r, b]) {
+  const img = imgRect(), shot = $("shot").getBoundingClientRect();
+  Object.assign($("areaBox").style, { left: `${img.left - shot.left + l * img.width}px`, top: `${img.top - shot.top + t * img.height}px`,
+    width: `${(r - l) * img.width}px`, height: `${(b - t) * img.height}px` });
+}
+function share(e) {
+  const img = imgRect();
+  return [Math.min(1, Math.max(0, (e.clientX - img.left) / img.width)), Math.min(1, Math.max(0, (e.clientY - img.top) / img.height))];
+}
+$("shot").addEventListener("pointerdown", e => { drag = share(e); state.area = [...drag, ...drag]; drawArea(state.area); });
+$("shot").addEventListener("pointermove", e => {
+  if (!drag) return;
+  const [x, y] = share(e);
+  state.area = [Math.min(drag[0], x), Math.min(drag[1], y), Math.max(drag[0], x), Math.max(drag[1], y)];
+  drawArea(state.area);
+});
+$("shot").addEventListener("pointerup", () => { drag = null; thor.setArea(...state.area); });
+$("wholeBtn").onclick = () => { state.area = [0, 0, 1, 1]; drawArea(state.area); thor.setArea(0, 0, 1, 1); };
+$("areaDone").onclick = () => $("areaPanel").classList.remove("open");
+
+// ----- Settings -----
+$("settingsBtn").onclick = () => {
+  $("gameInput").value = state.game || "";
+  $("liveInput").checked = state.live;
+  $("ankiNote").textContent = state.anki === "missing" ? "Install AnkiDroid and sign in to AnkiWeb, so cards reach your PC's Anki."
+    : state.anki === "ask" ? `Tap the red button at the top to let ${kind === "phone" ? "Manga Scanner" : "Anki Card Miner"} add cards to AnkiDroid.`
+    : `Cards go to ${state.deck} in AnkiDroid, and reach your PC's Anki when AnkiDroid syncs.`;
+  $("pcNote").textContent = kind === "phone" ? (state.pc === "linked" ? `Book pages are kept the same as Anki Card Miner on ${state.pcName || "your PC"}.`
+      : "Book pages are kept the same as Anki Card Miner on your PC whenever both are open.")
+    : state.pc === "linked" ? `Anki Card Miner on ${state.pcName || "your PC"} has your saved lines.`
+    : state.waiting ? `${state.waiting} saved ${state.waiting === 1 ? "line goes" : "lines go"} to Anki Card Miner the next time your PC is on.`
+    : "Saved lines go to Anki Card Miner whenever your PC is on.";
+  $("settingsPanel").classList.add("open");
+};
+$("gameInput").onchange = async () => {
+  const result = await call("setGame", $("gameInput").value);
+  say(result.error || "Saved.");
+  refreshState();
+};
+$("liveInput").onchange = () => { thor.setLive($("liveInput").checked); refreshState(); say("Saved."); };
+$("settingsDone").onclick = () => $("settingsPanel").classList.remove("open");
+
+function esc(text) { return String(text ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+
+refreshState();
+setInterval(refreshState, 1000);
+const last = kind === "phone" ? null : JSON.parse(thor.currentLine());
+if (last) { gameLine = last; if (mode === "game") showLine(last); }
+const startMode = mode;
+mode = startMode === "book" ? "game" : "book";
+setMode(startMode);
+</script>
+</body>
+</html>
