@@ -525,6 +525,16 @@ body:not(.anime) .anime-only, body:not(.game) .game-only { display: none !import
 #translation.parts [data-part] { color: var(--part); }
 .lit #sentence .part:not(.on), .lit #translation.parts span:not(.on) { opacity: .35; }
 @media (prefers-reduced-motion: reduce) { #sentence .part, #translation.parts span { transition: none; } }
+/* How one part gets to its English: its pieces in order, then what they make together. Every part's are laid over each other, so nothing moves. */
+.line > * { flex-shrink: 0; } .broken #game { max-height: 30vh; } @media (max-height: 940px) { .broken #game { max-height: 20vh; } }
+#pieces { display: grid; margin-top: 14px; padding-top: 20px; border-top: 1px solid var(--line); } #pieces[hidden] { display: none; }
+#pieces > div { grid-area: 1 / 1; visibility: hidden; } #pieces > .on { visibility: visible; }
+#pieces .sum { display: flex; flex-wrap: wrap; gap: 18px 14px; }
+#pieces .plus { color: var(--muted); font-size: 19px; line-height: 34px; }
+#pieces .piece { flex: 0 1 auto; min-width: 84px; max-width: 190px; }
+#pieces .jp { display: flex; align-items: baseline; height: 34px; font-size: 23px; font-weight: 600; line-height: 34px; white-space: nowrap; } #pieces .jp small { font-size: 14px; font-weight: 400; color: var(--muted); margin-left: 9px; }
+#pieces .m { font-size: 15px; line-height: 1.45; color: var(--part); margin-top: 3px; } #pieces .why { font-size: 14px; line-height: 1.5; color: var(--muted); margin-top: 3px; }
+#pieces .makes { font-size: 18px; line-height: 1.5; color: var(--part); margin-top: 14px; } #pieces .makes i { font-style: normal; color: var(--muted); margin-right: 10px; }
 .build { padding: 17px 0; border-top: 1px solid var(--line); } .build:last-child { border-bottom: 1px solid var(--line); margin-bottom: 24px; }
 .build .jp { font-size: 23px; font-weight: 600; line-height: 1.45; color: #9aa1b0; } .build .jp span { color: var(--part); }
 .build .en { font-size: 15px; line-height: 1.5; } .build .why { font-size: 14px; line-height: 1.5; color: var(--muted); }
@@ -544,7 +554,7 @@ body:not(.anime) .anime-only, body:not(.game) .game-only { display: none !import
 .row .m { flex: 1; min-width: 0; color: var(--soft); font-size: 15px; line-height: 1.45; } .row .m > div { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; } .row .m small { display: block; color: var(--muted); font-size: 13px; margin-top: 3px; }
 .row .tag { font-size: 14px; color: var(--muted); display: inline-flex; align-items: center; gap: 7px; } .row .tag.in { color: var(--green); } .row .tag svg { width: 18px; height: 18px; }
 .row .more { margin-right: -8px; }
-@media (max-width: 1600px) { .wordsarea { padding: 24px 20px 0; } .wordsarea .tools { gap: 10px; } .wordsarea .seg button:nth-child(n) { padding: 0 12px; } .wordsarea .tools .btn { padding: 0 14px; } .row .k { width: 100px; font-size: 24px; } .row { gap: 10px; } .row .add { padding: 0 14px; } #sentence { font-size: 30px; } }
+@media (max-width: 1600px) { .wordsarea { padding: 24px 20px 0; } .wordsarea .tools { gap: 6px; } .wordsarea .seg button:nth-child(n) { padding: 0 9px; font-size: 13px; } .wordsarea .tools .btn { padding: 0 10px; font-size: 13px; } .row .k { width: 100px; font-size: 24px; } .row { gap: 10px; } .row .add { padding: 0 14px; } #sentence { font-size: 30px; } }
 @media (max-width: 1100px) { .miner { grid-template-columns: minmax(0, 1fr) minmax(380px, 44%); } .slimlist { display: none; } .wall { grid-template-columns: minmax(0, 1fr); } .wall-side { display: none; } }
 
 /* ----- Library ----- */
@@ -607,6 +617,7 @@ body:not(.anime) .anime-only, body:not(.game) .game-only { display: none !import
     <div id="speaker"></div>
     <div id="sentence" lang="ja"></div>
     <button id="translation" aria-expanded="false">Show translation</button>
+    <div id="pieces" hidden></div>
     <div class="ctl">
       <button class="btn primary anime-only" id="playLine"></button>
       <button class="btn anime-only" id="lineBefore" title="Swap this for the line before, if Save line was pressed late"></button>
@@ -1041,6 +1052,7 @@ async function undoTeach() {
 function resetTranslation() {
   translationOpen = false;
   const button = $("translation"), parts = openParts();
+  drawPieces();
   button.classList.toggle("parts", !!parts);
   button.setAttribute("aria-expanded", !!parts);
   if (!parts) {
@@ -1076,8 +1088,42 @@ function light(item, number) {
   item.addEventListener("mouseenter", () => {
     document.querySelector(".line").classList.add("lit");
     document.querySelectorAll(".line [data-part]").forEach(other => other.classList.toggle("on", +other.dataset.part === number));
+    // Passing over the English on the way down to the pieces doesn't change them; stopping on it does.
+    clearTimeout(pieceTimer);
+    pieceTimer = setTimeout(() => showPieces(number), item.closest("#translation") ? 250 : 0);
   });
-  item.addEventListener("mouseleave", () => document.querySelector(".line").classList.remove("lit"));
+  item.addEventListener("mouseleave", () => { clearTimeout(pieceTimer); document.querySelector(".line").classList.remove("lit"); });
+}
+let pieceTimer = null;
+function showPieces(number) {
+  for (const item of $("pieces").children) item.classList.toggle("on", +item.dataset.pieces === number);
+}
+// How a piece is read, or the dictionary form it comes from. Only when that isn't what the line says.
+function dictionaryForm(piece, part) {
+  const from = boxStart(), row = state.words.find(word => word.text === piece.text && word.start >= part.start + from && word.start < part.end + from);
+  const option = piece.kind === "word" && row && row.options[0], form = option ? option.word : piece.base;
+  if (piece.base === piece.text) return option && option.reading !== piece.text ? `<small>${esc(option.reading)}</small>` : "";
+  if (!form || form === piece.text || (option && option.reading === piece.text)) return "";
+  return `<small>from ${esc(form)}</small>`;
+}
+function drawPieces() {
+  const box = $("pieces"), parts = openParts();
+  clearTimeout(pieceTimer);
+  box.hidden = !parts;
+  document.querySelector(".line").classList.toggle("broken", !!parts);
+  box.innerHTML = "";
+  if (!parts) return;
+  parts.forEach((part, number) => {
+    const item = document.createElement("div");
+    item.dataset.pieces = number;
+    item.style.setProperty("--part", partColour(number));
+    item.innerHTML = `<div class="sum">${part.words.map(piece => `<div class="piece"><div class="jp" lang="ja">${esc(piece.text)}${dictionaryForm(piece, part)}</div>
+      <div class="m">${esc(piece.meaning)}</div><div class="why">${esc(piece.note)}</div></div>`).join('<span class="plus">+</span>')}</div>
+      ${part.words.length > 1 ? `<div class="makes"><i>=</i>${esc(part.meaning)}</div>` : ""}`;
+    box.append(item);
+  });
+  // It opens on the part with the most to explain.
+  showPieces(parts.reduce((most, part, number) => part.words.length > parts[most].words.length ? number : most, 0));
 }
 function redrawLine() {
   document.querySelector(".line").classList.remove("lit");
@@ -1654,14 +1700,14 @@ function placeBelowSentence(anchor) {
   const popup = freshPopup();
   popup.classList.add("by-line");
   const rect = anchor.getBoundingClientRect(), line = $("sentence").getBoundingClientRect();
-  // An open breakdown has its English under the line, which stays clear too.
-  const sentence = { top: line.top, bottom: openParts() ? $("translation").getBoundingClientRect().bottom : line.bottom };
+  // An open breakdown has its English and its pieces under the line, which stay clear too.
+  const sentence = { top: line.top, bottom: openParts() ? $("pieces").getBoundingClientRect().bottom : line.bottom };
   let over = sentence.top - 12, under = innerHeight - sentence.bottom - 12;
   let top = sentence.top, bottom = sentence.bottom;
   if (Math.max(over, under) < 200) {  // the line fills the window: clear of the row being read, at least
     top = rect.top; bottom = rect.bottom; over = top - 12; under = innerHeight - bottom - 12;
   }
-  const goesUnder = popup.offsetHeight <= under || under >= over || (under >= 240 && !popup.classList.contains("fixing"));
+  const goesUnder = openParts() && popup.offsetHeight <= over ? false : popup.offsetHeight <= under || under >= over || (under >= 240 && !popup.classList.contains("fixing"));
   popup.style.maxHeight = Math.min(innerHeight * 0.7, goesUnder ? under : over) + "px";
   popup.style.left = Math.max(8, Math.min(innerWidth - popup.offsetWidth - 8, rect.left)) + "px";
   popup.style.top = goesUnder ? bottom + 4 + "px" : "auto";
