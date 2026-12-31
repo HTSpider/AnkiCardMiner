@@ -16,6 +16,7 @@ import sys
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import error_log
@@ -59,6 +60,7 @@ SETTINGS_FILE = USER_DATA / "settings.json"
 MEANINGS_FILE = USER_DATA / "meanings.json"
 CHATS_FILE = USER_DATA / "chats.json"
 GRAMMAR_FILE = USER_DATA / "grammar.json"
+BREAKDOWNS_FILE = USER_DATA / "breakdowns.json"
 BACKUPS = USER_DATA / "backups"
 SUBTITLE_CACHE = USER_DATA / "subtitles"
 CLIPS = USER_DATA / "clips"  # a little of the episode around lines saved from streams, for Previous / Next line later
@@ -74,6 +76,7 @@ AREA_CHECK_FROM = 25  # a dragged area with at least this many letters...
 AREA_CHECK_ROWS = 4  # ...or this many rows...
 AREA_MOST_UNSURE = 0.7  # ...is refused if more than this share of them are unsure
 MAX_OPTIONS = 12
+BREAKDOWN_WAIT = 15  # seconds a new card waits for a breakdown that is on its way
 READER_SECONDS, PAGE_SECONDS = 55, 60  # for the manga reader to load, then for one page: Kotatsu waits 120 for both
 CHECK_EVERY = 3  # seconds between looks for the console while no pictures are arriving
 RETRY_START_AFTER = 15  # seconds before asking NTR to start streaming again
@@ -204,6 +207,10 @@ class Api:
         self.meanings = read_json(MEANINGS_FILE, {})
         self.chats = read_json(CHATS_FILE, {})
         self.grammar = read_json(GRAMMAR_FILE, {})
+        self.breakdowns = read_json(BREAKDOWNS_FILE, {})  # sentence -> its translation and how it is built
+        self.breaking = {}  # sentence -> the breakdown Claude is working on
+        self.breakers = ThreadPoolExecutor(2)
+        self.break_new_lines = False  # on once the app itself is running, so tests never use the plan
         self.account = None
         self.picked_spellings = {}  # kana -> the kanji the AI chose for the line on screen
         self._window = None
@@ -236,7 +243,7 @@ class Api:
     def backup_today(self):
         """Makes today's backup if there isn't one yet."""
         files = [FONT_FILE, NAMES_FILE, CHOICES_FILE, NOTES_FILE, KNOWN_FILE, MEANINGS_FILE, CHATS_FILE, GRAMMAR_FILE,
-                 SETTINGS_FILE]
+                 BREAKDOWNS_FILE, SETTINGS_FILE]
         with self.lock, self.books.lock:
             media = {name for item in self.history if item.get("source") == "anime" or item.get("device") == "thor"
                      for name in (item["file"], item.get("gif"), item.get("audio")) if name}
@@ -501,6 +508,9 @@ class Api:
                                 "box_starts": self.current.get("box_starts", [0]), "box_files": box_files})
         write_json(HISTORY_FILE, self.history)
         self.current["file"] = name
+        breaks = result["boxBreaks"]
+        newest = result["sentence"][breaks[-1] if breaks else 0:]
+        self._break_new_line({**self.history[0], "sentence": newest})
 
     def read_rectangle(self, left, top, right, bottom):
         """The player dragged over part of the picture. Each value is a fraction of its size."""
@@ -741,6 +751,8 @@ class Api:
 
     def _analyse(self, lines, unsure):
         speaker, sentence, words = analyse(self.dictionary, lines)
+        breaks = self._box_breaks(lines, speaker)
+        words = self._better_cut(words, breaks)
         offset = sum(1 for letter in lines[0] if letter) if speaker else 0
         self.last_words = words
         self.picked_spellings = {}
@@ -751,7 +763,6 @@ class Api:
             else:
                 segments.append({"text": word["text"], "row": len(rows)})
                 rows.append(self._row(word))
-        breaks = self._box_breaks(lines, speaker)
         return {
             "boxPictures": self._box_picture_urls(len(breaks) + 1) if breaks else [],
             "speaker": speaker,
@@ -802,7 +813,9 @@ class Api:
         with self.lock:
             if self.current and self.current.get("english"):
                 return self.current["english"]  # the show's own subtitle beats a machine translation
-            _, words = self._box_part(box)
+            text, words = self._box_part(box)
+            if text in self.breakdowns:
+                return self.breakdowns[text]["english"]
         return self.translation(words)
 
     def translation(self, words=None):
@@ -845,7 +858,8 @@ class Api:
             # Put the word the player picked last time first.
             options.sort(key=lambda option: option["word"] != choice["word"])
         base = word["text"].rstrip("ー")
-        return {"text": word["text"], "kind": word["kind"], "options": options, "note": self.notes.get(base, "")}
+        return {"text": word["text"], "kind": word["kind"], "options": options, "note": self.notes.get(base, ""),
+                "here": word.get("here", "")}
 
     def choose(self, surface, word, reading):
         """The player picked a different word. Remember it, and use it for translation."""
@@ -1186,6 +1200,195 @@ class Api:
                                for speaker, text in history]
                     for sentence, history in self.chats.items()}
 
+    # ----- Breakdown: a better translation, and how the line is built -----
+
+    def _break_down(self, sentence, context):
+        """Asks Claude once per line, however many places want it at the same time. Returns a Future."""
+        def ask():
+            try:
+                answer = ai.break_down(sentence, context)
+                with self.lock:
+                    self.breakdowns[sentence] = answer
+                    write_json(BREAKDOWNS_FILE, self.breakdowns)
+            finally:
+                with self.lock:
+                    self.breaking.pop(sentence, None)
+        with self.lock:
+            if sentence not in self.breaking:
+                self.breaking[sentence] = self.breakers.submit(ask)
+            return self.breaking[sentence]
+
+    def _break_context(self, item):
+        """What helps Claude translate a line: where it's from, who says it, and the lines saved just before it."""
+        title = item.get("show") or item.get("game") or ""
+        about = [f"From: {title}"] if title else []
+        if item.get("speaker"):
+            about.append(f"Speaker: {item['speaker']}")
+        if item.get("english"):
+            about.append(f"The show's own English subtitle: {item['english']}")
+        same = [old for old in self.history if old.get("time", 0) < item.get("time", 0) and title
+                and (old.get("show") or old.get("game")) == title and old.get("sentence") != item.get("sentence")]
+        if same:
+            about.append("Lines read just before it, which may lead up to it: " + " / ".join(old["sentence"][:120] for old in same[:3][::-1]))
+        return "\n".join(about)
+
+    def _break_new_line(self, item):
+        """A line has just been saved: get its breakdown ready before it's opened."""
+        sentence = item["sentence"]
+        if not self.break_new_lines or not self.settings.get("autoMeanings", True):
+            return
+
+        def start():
+            if not re.search(r"[ぁ-んァ-ヶ一-龯]", sentence) or sentence in self.breakdowns or not self.ai_status()["available"]:
+                return
+            with self.lock:
+                context = self._break_context(item)
+            self._break_down(sentence, context)
+        threading.Thread(target=start, daemon=True).start()
+
+    def _break_saved_lines(self):
+        """Manga and anime lines without a breakdown get one, newest first: those saved before there were any, and any
+        that couldn't be reached when they were saved."""
+        with self.lock:
+            missing = [dict(item) for item in self.history if item.get("source") in ("manga", "anime")]
+        tried = set()
+        for item in missing:
+            sentence = item["sentence"]
+            if sentence in self.breakdowns or sentence in tried or not re.search(r"[ぁ-んァ-ヶ一-龯]", sentence):
+                continue
+            if not self.settings.get("autoMeanings", True) or not self.ai_status()["available"]:
+                return
+            if len(tried) % 10 == 0:  # leaves plenty of the plan for everything else
+                usage = ai.usage_status()
+                if any(part and part["percent"] >= most for part, most in ((usage["session"], 65), (usage["week"], 85))):
+                    return
+            tried.add(sentence)
+            with self.lock:
+                context = self._break_context(item)
+            try:
+                self._break_down(sentence, context).result()
+            except ai.AiError:
+                return  # offline, or the limit is reached: the rest wait for next time
+
+    def breakdown(self, box=None, ask=False):
+        """The breakdown of the box on screen. Without ask, only one that's saved or already on its way."""
+        with self.lock:
+            opened = self.current
+            sentence, _ = self._box_part(box)
+            was_ready = sentence in self.breakdowns
+            working = self.breaking.get(sentence)
+            item = next((dict(h) for h in self.history if opened and h["file"] == opened.get("file")), {})
+        if not sentence:
+            return {"none": True}
+        if not was_ready:
+            if working is None:
+                if not ask:
+                    return {"none": True}
+                account = self.ai_status()
+                if not account["available"]:
+                    return {"error": account["problem"]}
+                with self.lock:
+                    working = self._break_down(sentence, self._break_context(item))
+            try:
+                working.result()
+            except ai.AiError as problem:
+                return {"error": str(problem)} if ask else {"none": True}
+        with self.lock:
+            if self.current is not opened or self._box_part(box)[0] != sentence:
+                return {"none": True}  # another line was opened meanwhile
+            result = dict(self.breakdowns[sentence])
+            if not was_ready:
+                cut = self._analyse(self.current["lines"], [])  # the words are cut better now
+                result["words"], result["segments"] = cut["words"], cut["segments"]
+            return result
+
+    def _better_cut(self, words, breaks=()):
+        """Swaps in Claude's cutting for each box that has a breakdown."""
+        whole = "".join(word["text"] for word in words)
+        edges = [0, *breaks, len(whole)]
+        better, position = [], 0
+        for start, end in zip(edges, edges[1:]):
+            own = []
+            while words and position < end:
+                own.append(words[0])
+                position += len(words[0]["text"])
+                words = words[1:]
+            known = self.breakdowns.get(whole[start:end])
+            fits = "".join(word["text"] for word in own) == whole[start:end]
+            cut = self._words_of(whole[start:end], known) if known and fits else None
+            better += self._keep_corrections(cut, own) if cut else own
+        return better + list(words)
+
+    def _keep_corrections(self, cut, own):
+        """A name or word the player set by hand stays whole where Claude cut it into smaller ones."""
+        starts, position = {}, 0
+        for word in own:
+            if len(word["text"]) > 1 and (word["text"] in self.dictionary.names or word["text"] in self.choices):
+                starts[position] = word
+            position += len(word["text"])
+        kept, position, index = [], 0, 0
+        while index < len(cut):
+            mine, last, covered = starts.get(position), index, 0
+            while mine and last < len(cut) and covered < len(mine["text"]):
+                covered += len(cut[last]["text"])
+                last += 1
+            if mine and covered == len(mine["text"]) and last > index + 1:
+                kept.append(mine)
+                index = last
+            else:
+                kept.append(cut[index])
+                index += 1
+            position += len(kept[-1]["text"])
+        return kept
+
+    def _words_of(self, sentence, known):
+        """The breakdown's words as the splitter would give them, or None if they don't cover the line."""
+        cut = [word for part in known["parts"] for word in part["words"]]
+        if not known["parts"] or not all(part["words"] for part in known["parts"]):
+            return None
+        found, position = [], 0
+        while position < len(sentence):
+            if cut and sentence.startswith(cut[0]["text"], position):
+                word = cut.pop(0)
+                text, base = word["text"], word["base"]
+                name = word["kind"] == "name" or text in self.dictionary.names
+                entries = self.dictionary.lookup(text)
+                meant = [entry for entry in entries if base in entry["kanji"] or base in entry["kana"]]
+                if not meant:
+                    meant = [{**entry, "matched": base} for entry in self.dictionary.exact(base)]
+                entries = [] if name else meant + [entry for entry in entries if entry["id"] not in {m["id"] for m in meant}]
+                if word["kind"] == "grammar":
+                    entries = [{**entry, "grammar": True} for entry in entries]
+                found.append({"text": text, "kind": "name" if name else "word" if entries else "unknown", "entries": entries,
+                              "here": word["meaning"]})
+                position += len(text)
+            elif sentence[position] in PUNCTUATION or sentence[position] in ai.SKIPPABLE:
+                found.append({"text": sentence[position], "kind": "punctuation", "entries": []})
+                position += 1
+            else:
+                return None
+        return None if cut else found
+
+    def _best_english(self, sentence):
+        """The breakdown's translation, waiting a little if it's nearly there."""
+        working = self.breaking.get(sentence)
+        if working:
+            try:
+                working.result(timeout=BREAKDOWN_WAIT)
+            except Exception:
+                pass
+        return self.breakdowns.get(sentence, {}).get("english")
+
+    def _card_english(self, translation, sentence, option):
+        """The card's translation, with a line under it on what the word is doing in this sentence."""
+        surface = option.get("surface")
+        note = next((word["note"] for part in self.breakdowns.get(sentence, {}).get("parts", []) for word in part["words"]
+                     if surface and word["text"] == surface and word["note"]), None)
+        if not note:
+            return translation or ""
+        return (f'{html.escape(translation or "", quote=False)}<div style="margin-top:.6em;font-size:.85em;opacity:.75">'
+                f'{html.escape(surface, quote=False)}: {html.escape(note, quote=False)}</div>')
+
     def pick_meanings(self, box=None):
         """Finds which dictionary meaning fits each word, once per box. Saved answers are free."""
         if not self.settings.get("autoMeanings", True) or not self.ai_status()["available"]:
@@ -1206,7 +1409,8 @@ class Api:
                     asked.append((rows_by_word[id(word)], word["text"], candidates))
             if not asked:
                 return {"picks": []}
-            cached = self.meanings.get(sentence)
+            key = "/".join(word["text"] for word in words) if sentence in self.breakdowns else sentence
+            cached = self.meanings.get(key)
         if cached is None:
             listing = [(text, [f"{option['word']} ({option['reading']}): {'; '.join(sense['gloss'][:3])}"
                                for option, sense in candidates])
@@ -1222,7 +1426,7 @@ class Api:
                     cached.append({"number": number, "text": text, "word": option["word"],
                                    "reading": option["reading"], "gloss": sense["gloss"]})
             with self.lock:
-                self.meanings[sentence] = cached
+                self.meanings[key] = cached
                 write_json(MEANINGS_FILE, self.meanings)
         picks = []
         for item in cached:
@@ -1300,9 +1504,9 @@ class Api:
             picture = self._line_gif() or picture  # a moving picture of the line beats a still
             tag = self._tags_for(self.current)
         audio = self._audio_for(option) if with_audio else None
-        translation = english or self.translation(box_words)
+        translation = english or self._best_english(sentence) or self.translation(box_words)
         note = anki.build_note(deck, option["word"], option["reading"], option["senses"], sentence,
-                               option["surface"], picture, audio, translation or "", line_audio, tag)
+                               option["surface"], picture, audio, self._card_english(translation, sentence, option), line_audio, tag)
         try:
             note_id = anki.ask("addNote", note=note)
         except OSError:
@@ -1337,6 +1541,8 @@ class Api:
 
     def start_seanime(self):
         """Listens for the Seanime plugin and YomiCord while the app is open."""
+        self.break_new_lines = True
+        threading.Thread(target=self._break_saved_lines, daemon=True).start()
         self._bridge_working = self._bridge.start()
         if not self._bridge_working:
             threading.Thread(target=self._retry_bridge, daemon=True).start()
@@ -1492,6 +1698,7 @@ class Api:
         with self.lock:
             self.history.insert(0, item)
             write_json(HISTORY_FILE, self.history)
+            self._break_new_line(item)
         return {"sentence": item["sentence"], "file": name}
 
     def find_subtitles_again(self):
@@ -1559,6 +1766,7 @@ class Api:
         with self.lock:
             self.history.insert(0, item)
             write_json(HISTORY_FILE, self.history)
+            self._break_new_line(item)
         if str(path).startswith("http"):
             # The stream is gone once Kotatsu's player closes: keep a little of it either side for Previous / Next line.
             threading.Thread(target=self._keep_clip, args=(item, path, cue["start"] + offset, cue["end"] + offset), daemon=True).start()
@@ -1732,6 +1940,7 @@ class Api:
             at = next((n for n, old in enumerate(self.history) if old.get("time", 0) <= item["time"]), len(self.history))
             self.history.insert(at, item)
             write_json(HISTORY_FILE, self.history)
+            self._break_new_line(item)
         return {"sentence": item["sentence"], "audio": item["audio"] is not None, "english": bool(item["english"]), "clip": kept_clip}
 
     def _cut_line(self, path, found, cue, offset, episode):
@@ -2594,6 +2803,9 @@ class Api:
         return {"console": address}
 
     def _translation_of(self, text):
+        better = self._best_english(text)
+        if better:
+            return better
         if text not in self.translations:
             try:
                 result = translate(text)
@@ -2625,7 +2837,7 @@ class Api:
         sentence = item["sentence"]
         translation = item.get("english") or self._translation_of(sentence) or ""
         note = anki.build_note(deck, option["word"], option["reading"], option["senses"], sentence, option.get("surface", ""),
-                               picture, audio, translation, line_audio, self._tags_for(item))
+                               picture, audio, self._card_english(translation, sentence, option), line_audio, self._tags_for(item))
         return self._put_in_anki(note, option["word"], deck)
 
     def _put_in_anki(self, note, word, deck):
@@ -2651,6 +2863,7 @@ class Api:
         """The words of a sentence with their dictionary options and Anki labels, without changing the line on screen."""
         lines = [[letter if letter.strip() else None for letter in line] for line in text.split("\n")]
         _, _, words = analyse(self.dictionary, lines)
+        words = self._better_cut(words)
         return [self._row(word) for word in words if word["kind"] != "punctuation"]
 
     def grammar_for_capture(self, file):
@@ -2910,6 +3123,7 @@ class Api:
             at = next((n for n, old in enumerate(self.history) if old.get("time", 0) <= saved_at), len(self.history))
             self.history.insert(at, item)
             write_json(HISTORY_FILE, self.history)
+            self._break_new_line(item)
         return {"file": name, "sentence": item["sentence"], "audio": bool(audio)}
 
     def _thor_audio(self, wav, name):
@@ -3189,6 +3403,7 @@ class Api:
             at = next((n for n, old in enumerate(self.history) if old.get("time", 0) <= saved_at), len(self.history))
             self.history.insert(at, item)
             write_json(HISTORY_FILE, self.history)
+            self._break_new_line(item)
         return {"file": name, "sentence": item["sentence"]}
 
     def book_request(self, path, data):

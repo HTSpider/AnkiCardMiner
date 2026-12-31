@@ -138,6 +138,7 @@ textarea { width: 100%; height: 112px; resize: none; font-size: 16px; flex-shrin
 .tag.in { color: var(--green); } .tag.new { color: var(--accent); } .tag.known { color: var(--muted); } .tag.name { color: var(--amber); }
 #popup { position: fixed; display: none; width: 340px; max-height: 70vh; overflow-y: auto; background: #1a1d25; border: 1px solid #3a4150;
   border-radius: 14px; padding: 12px 14px; box-shadow: 0 12px 40px rgba(0,0,0,.6); z-index: 10; }
+#popup.by-line { width: 460px; }
 #popup .status { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
 #popup .status.in { color: var(--green); } #popup .status.new { color: var(--accent); }
 #popup .head { font-size: 22px; font-weight: 600; } #popup .head small { font-size: 14px; color: var(--muted); font-weight: 400; margin-left: 8px; }
@@ -515,6 +516,21 @@ body:not(.anime) .anime-only, body:not(.game) .game-only { display: none !import
 #sentence .seg-word:hover { text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 3px; text-underline-offset: 9px; }
 #translation { align-self: flex-start; min-height: 44px; padding: 8px 0; border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1.5; text-align: left; width: auto; }
 #translation:hover, #translation.shown { color: var(--soft); }
+/* The breakdown: each part of the line over its meaning, in the colour its English has. */
+#sentence.parts { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+#sentence .part { display: flex; flex-direction: column; min-width: 0; transition: opacity .15s; }
+#sentence .part > div { border-bottom: 3px solid var(--part); padding-bottom: 2px; }
+#sentence .part > small { font-size: 15px; font-weight: 500; line-height: 1.4; color: var(--part); margin-top: 7px; }
+#translation.parts { font-size: 21px; color: var(--text); transition: none; } #translation.parts span { transition: opacity .15s; }
+#translation.parts [data-part] { color: var(--part); }
+.lit #sentence .part:not(.on), .lit #translation.parts span:not(.on) { opacity: .35; }
+@media (prefers-reduced-motion: reduce) { #sentence .part, #translation.parts span { transition: none; } }
+.build { padding: 17px 0; border-top: 1px solid var(--line); } .build:last-child { border-bottom: 1px solid var(--line); margin-bottom: 24px; }
+.build .jp { font-size: 23px; font-weight: 600; line-height: 1.45; color: #9aa1b0; } .build .jp span { color: var(--part); }
+.build .en { font-size: 15px; line-height: 1.5; } .build .why { font-size: 14px; line-height: 1.5; color: var(--muted); }
+.build .new { display: flex; align-items: center; gap: 14px; margin-top: 10px; } .build .new b { font-size: 19px; } .build .new b small { font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 8px; }
+.build .new .m { flex: 1; font-size: 14px; color: var(--soft); min-width: 0; }
+.build .tag { display: inline-flex; align-items: center; gap: 7px; } .build .tag svg { width: 16px; height: 16px; }
 .ctl { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
 #editBody { margin-top: 16px; } #editBody .btn { align-self: flex-start; }
 .wordsarea { display: flex; flex-direction: column; min-height: 0; min-width: 0; padding: 24px 28px 0; border-left: 1px solid var(--line); background: var(--pane); }
@@ -590,7 +606,7 @@ body:not(.anime) .anime-only, body:not(.game) .game-only { display: none !import
     <div id="boxPicker"></div>
     <div id="speaker"></div>
     <div id="sentence" lang="ja"></div>
-    <button id="translation">Show translation</button>
+    <button id="translation" aria-expanded="false">Show translation</button>
     <div class="ctl">
       <button class="btn primary anime-only" id="playLine"></button>
       <button class="btn anime-only" id="lineBefore" title="Swap this for the line before, if Save line was pressed late"></button>
@@ -606,7 +622,7 @@ body:not(.anime) .anime-only, body:not(.game) .game-only { display: none !import
   </section>
   <section class="wordsarea">
     <div class="tools">
-      <span class="seg"><button id="vWords" class="on">Words</button><button id="vGrammar">Grammar</button></span>
+      <span class="seg"><button id="vWords" class="on">Words</button><button id="vGrammar">Grammar</button><button id="vSentence">Sentence</button></span>
       <span class="seg" id="filterTabs"><button id="fNew">New</button><button id="fAll" class="on">All</button></span>
       <span class="spacer"></span>
       <button class="btn" id="askBtn">Ask Claude</button>
@@ -752,6 +768,7 @@ body:not(.anime) .anime-only, body:not(.game) .game-only { display: none !import
 <script>
 const $ = id => document.getElementById(id);
 let state = null, filter = "all", historyItems = [], hideTimer = null, openTimer = null;
+let breakdown = null, breakOpen = false, breakBusy = null;  // how the line on screen is built, whether it's shown, and the line being asked about
 let pinned = false, popupKey = null, hoverToken = 0, translationOpen = false, justSelected = false, reading = false;
 let canArea = false, dragStart = null, popupStart = null, fixToUndo = false;
 let viewBox = 0, freshRead = true, messageTimer = null, undoTimer = null, aiInfo = null;
@@ -823,37 +840,13 @@ async function refreshStatus() {
   }
 }
 
-function show(result) {
-  // A bubble from a book page can go back to its page.
-  if (result.bookPage) lastPage = result.bookPage;
-  $("backToPage").hidden = !result.bookPage;
-  if (result.error) { say(result.error); return; }
-  stopClip();
-  const boxCount = (result.boxPictures || []).length;
-  // A new read shows its newest box. Fixes and edits stay on the box you're looking at.
-  if (freshRead || !state || (state.boxPictures || []).length !== boxCount) viewBox = boxCount ? boxCount - 1 : 0;
-  freshRead = false;
-  state = result;
-  openedAs(result.source || "game");
-  if (result.notice) {
-    say(result.notice);
-    setEditOpen(true);
-  }
-  if (result.picture) $("game").src = result.picture;
-  $("lineMeta").textContent = lineMeta(result);
-  document.querySelectorAll("#history .cap").forEach(c => c.classList.toggle("on", c.dataset.file === result.file));
-  canArea = !!result.canArea;
-  showTeach(result.teach || []);
-  $("speaker").textContent = result.speaker ? `Speaker: ${result.speaker}` : "";
-  $("text").value = result.plain;
+function drawSentence(result) {
   const box = $("sentence");
   box.innerHTML = "";
-  closePopup();
-  resetTranslation();
   let position = 0;
-  const breaks = result.boxBreaks || [];
-  buildBoxPicker(result);
-  if (breaks.length) box.append(boxLabel(1));
+  const breaks = result.boxBreaks || [], parts = openParts(), from = boxStart();
+  box.classList.toggle("parts", !!parts);
+  if (breaks.length && !parts) box.append(boxLabel(1));
   result.segments.forEach(segment => {
     const start = position;
     const boxNumber = breaks.indexOf(start);
@@ -889,8 +882,55 @@ function show(result) {
         pinWord(key, segment.row, start, holder);
       });
     }
-    box.append(holder);
+    const number = parts ? parts.findIndex(part => start >= part.start + from && start < part.end + from) : -1;
+    if (number < 0) { box.append(holder); return; }
+    let part = box.querySelector(`.part[data-part="${number}"]`);
+    if (!part) {
+      part = document.createElement("div");
+      part.className = "part";
+      part.dataset.part = number;
+      part.dataset.box = holder.dataset.box;
+      part.style.setProperty("--part", partColour(number));
+      part.innerHTML = `<div></div><small lang="en">${esc(parts[number].meaning)}</small>`;
+      light(part, number);
+      box.append(part);
+    }
+    part.firstChild.append(holder);
   });
+}
+
+function show(result) {
+  // A bubble from a book page can go back to its page.
+  if (result.bookPage) lastPage = result.bookPage;
+  $("backToPage").hidden = !result.bookPage;
+  if (result.error) { say(result.error); return; }
+  stopClip();
+  const boxCount = (result.boxPictures || []).length;
+  // A new read shows its newest box. Fixes and edits stay on the box you're looking at.
+  if (freshRead || !state || (state.boxPictures || []).length !== boxCount) viewBox = boxCount ? boxCount - 1 : 0;
+  freshRead = false;
+  const before = state;
+  state = result;
+  // Fixing a letter in a line that was broken down breaks the new text down too.
+  const fixed = breakdown && before && before.file && before.file === result.file && before.sentence !== result.sentence;
+  if (!before || before.file !== result.file || before.sentence !== result.sentence) breakOpen = false;
+  breakdown = null;
+  openedAs(result.source || "game");
+  if (result.notice) {
+    say(result.notice);
+    setEditOpen(true);
+  }
+  if (result.picture) $("game").src = result.picture;
+  $("lineMeta").textContent = lineMeta(result);
+  document.querySelectorAll("#history .cap").forEach(c => c.classList.toggle("on", c.dataset.file === result.file));
+  canArea = !!result.canArea;
+  showTeach(result.teach || []);
+  $("speaker").textContent = result.speaker ? `Speaker: ${result.speaker}` : "";
+  $("text").value = result.plain;
+  closePopup();
+  buildBoxPicker(result);
+  drawSentence(result);
+  loadBreakdown(!!fixed);
   applyView();
   loadHistory();
 }
@@ -1000,8 +1040,117 @@ async function undoTeach() {
 
 function resetTranslation() {
   translationOpen = false;
-  $("translation").textContent = "Hover to see the translation";
-  $("translation").classList.remove("shown");
+  const button = $("translation"), parts = openParts();
+  button.classList.toggle("parts", !!parts);
+  button.setAttribute("aria-expanded", !!parts);
+  if (!parts) {
+    button.textContent = breakBusy === viewedText() ? "Translating…" : "Hover to see the translation";
+    button.classList.remove("shown");
+    return;
+  }
+  button.innerHTML = "";
+  for (const [text, number] of breakdown.spans) {
+    const span = document.createElement("span");
+    span.textContent = text;
+    if (number !== null) {
+      span.dataset.part = number;
+      span.style.setProperty("--part", partColour(number));
+      light(span, number);
+    }
+    button.append(span);
+  }
+}
+
+// ----- Breakdown: the line in parts, each in the colour of its English -----
+
+const PART_COLOURS = ["#c3c8d3", "#c4a5f0", "#7aa2ff", "#e3b45f", "#57c99a", "#ef9a8d", "#6cc6de"];
+const partColour = number => PART_COLOURS[number % PART_COLOURS.length];
+function boxStart() {
+  const box = singleBox();
+  return box ? (state.boxBreaks || [])[box - 1] : 0;
+}
+function openParts() {
+  return breakOpen && breakdown && breakdown.text === viewedText() && breakdown.parts.length ? breakdown.parts : null;
+}
+function light(item, number) {
+  item.addEventListener("mouseenter", () => {
+    document.querySelector(".line").classList.add("lit");
+    document.querySelectorAll(".line [data-part]").forEach(other => other.classList.toggle("on", +other.dataset.part === number));
+  });
+  item.addEventListener("mouseleave", () => document.querySelector(".line").classList.remove("lit"));
+}
+function redrawLine() {
+  document.querySelector(".line").classList.remove("lit");
+  drawSentence(state);
+  applyBox();
+  resetTranslation();
+}
+// Without ask, only a breakdown that's saved or already on its way: a new line's is made as it's saved.
+async function loadBreakdown(ask = false) {
+  const text = viewedText(), box = singleBox(), opened = state;
+  if (!text || (viewBox === "all" && (state.boxPictures || []).length)) return false;
+  if (breakdown && breakdown.text === text) return true;
+  if (ask) { breakBusy = text; resetTranslation(); if (listMode === "sentence") renderRows(); }
+  const result = await pywebview.api.breakdown(box, ask);
+  if (ask) breakBusy = null;
+  if (opened !== state || text !== viewedText()) return false;
+  if (result.english) {
+    breakdown = { ...result, text };
+    if (result.words) { closePopup(); Object.assign(state, { words: result.words, segments: result.segments }); redrawLine(); loadMeanings(); refreshUsage(); }
+    else if (breakOpen) redrawLine();
+  } else if (ask) resetTranslation();
+  if (result.error) say(result.error);
+  if (listMode === "sentence" || result.words) renderRows();
+  return !!result.english;
+}
+async function toggleBreakdown() {
+  if (openParts()) { breakOpen = false; closePopup(); redrawLine(); return; }
+  if (!state || breakBusy) return;
+  if (viewBox === "all" && (state.boxPictures || []).length) { say("Choose a Box tab to see how that box is built."); return; }
+  breakOpen = true;
+  if (!await loadBreakdown(true)) { breakOpen = false; return; }
+  closePopup();
+  redrawLine();
+  if (!breakdown.parts.length) $("translation").textContent = breakdown.english;
+}
+
+function renderSentence() {
+  const rows = $("rows");
+  rows.innerHTML = "";
+  $("toCheck").textContent = "";
+  if (!state || !viewedText()) return;
+  if (viewBox === "all" && (state.boxPictures || []).length) {
+    rows.innerHTML = '<div class="grammar-start">Choose a Box tab to see how that box is built.</div>';
+    return;
+  }
+  if (!breakdown || breakdown.text !== viewedText()) {
+    rows.innerHTML = `<div class="grammar-start">${breakBusy === viewedText() ? "<span>Claude is reading this line…</span>" : '<button class="btn">Break down this line</button>'}</div>`;
+    const button = rows.querySelector("button");
+    if (button) button.onclick = toggleBreakdown;
+    return;
+  }
+  const from = boxStart(), listed = new Set();
+  for (const step of breakdown.steps) {
+    const item = document.createElement("div");
+    item.className = "build";
+    const [start, middle, end] = [step.japanese.slice(0, step.from), step.japanese.slice(step.from, step.to), step.japanese.slice(step.to)];
+    item.innerHTML = `<div class="jp">${esc(start)}<span style="--part:${step.part === null ? "var(--text)" : partColour(step.part)}">${esc(middle)}</span>${esc(end)}</div>
+      <div class="en" lang="en">${esc(step.english)}</div><div class="why" lang="en">${esc(step.note)}</div>`;
+    for (const text of step.words) {
+      const word = state.words.find(other => other.text === text && other.start >= from && other.start < from + breakdown.text.length);
+      const option = word && word.kind === "word" && word.options[0];
+      if (!option || listed.has(text) || option.known || option.grammar || (option.deck && !option.justAdded)) continue;
+      listed.add(text);
+      const row = document.createElement("div");
+      row.className = "new";
+      row.innerHTML = `<b>${esc(option.word)}${option.reading !== option.word ? `<small>${esc(option.reading)}</small>` : ""}</b><span class="m" lang="en">${esc(word.here || option.senses[0].gloss.slice(0, 3).join("; "))}</span>
+        ${option.deck ? `<span class="tag in">${TICK}In Anki</span>` : `<button class="btn small">${PLUS}Add</button>`}`;
+      const add = row.querySelector("button");
+      if (add) add.onclick = () => { popupStart = word.start; option.justAdded = true; addCard(option, add, () => {}); };
+      item.append(row);
+    }
+    rows.append(item);
+  }
 }
 async function toggleTranslation() {
   const button = $("translation");
@@ -1046,13 +1195,24 @@ function buildBoxPicker(result) {
 }
 
 function showBox(box) {
+  const wasOpen = breakOpen;
   viewBox = box;
+  breakOpen = false;
   closePopup();
+  if (wasOpen) drawSentence(state);
   applyView();
+  loadBreakdown();
 }
 
 // One box at a time: the picture, sentence, words and translation all follow the chosen tab.
 function applyView() {
+  applyBox();
+  resetTranslation();
+  renderRows();
+  renderChat();
+  loadMeanings();
+}
+function applyBox() {
   const pictures = state.boxPictures || [];
   const newest = pictures.length - 1;
   const showingAll = viewBox === "all";
@@ -1072,10 +1232,6 @@ function applyView() {
   });
   // Dragging over text reads the newest picture, so only offer it there.
   $("gameWrap").classList.toggle("area", canArea && (!pictures.length || showingAll || viewBox === newest));
-  resetTranslation();
-  renderRows();
-  renderChat();
-  loadMeanings();
 }
 
 // ----- Claude -----
@@ -1223,6 +1379,8 @@ function setListMode(mode) {
   closePopup();
   $("vWords").className = mode === "words" ? "on" : "";
   $("vGrammar").className = mode === "grammar" ? "on" : "";
+  $("vSentence").className = mode === "sentence" ? "on" : "";
+  $("filterTabs").style.display = mode === "sentence" ? "none" : "";
   renderRows();
 }
 
@@ -1364,6 +1522,7 @@ async function askAgain(button) {
 
 function renderRows() {
   if (listMode === "grammar") { loadGrammar(); renderGrammar(); return; }
+  if (listMode === "sentence") { renderSentence(); return; }
   const rows = $("rows");
   rows.innerHTML = "";
   if (!state) return;
@@ -1402,7 +1561,7 @@ function renderRows() {
     else tag = `<button class="btn add">${PLUS}Add</button>`;
     const named = first && word.kind !== "name", shown = named ? first.word : word.text;
     row.innerHTML = `<div class="k"><ruby>${esc(shown)}${named && first.reading && first.reading !== shown ? `<rt>${esc(first.reading)}</rt>` : ""}</ruby></div>
-      <div class="m" lang="en"><div>${esc(named ? first.senses[0].gloss.slice(0, 3).join("; ") : "")}</div>${word.usual ? `<small>Most common: ${esc(word.usual)}</small>` : ""}</div>${tag}<button class="ic more" aria-label="More about ${esc(shown)}">${MORE}</button>`;
+      <div class="m" lang="en"><div>${esc(named ? word.here || first.senses[0].gloss.slice(0, 3).join("; ") : "")}</div>${word.usual ? `<small>Most common: ${esc(word.usual)}</small>` : ""}</div>${tag}<button class="ic more" aria-label="More about ${esc(shown)}">${MORE}</button>`;
     const rowIndex = state.words.indexOf(word);
     const rowKey = `r${rowIndex}`;
     row.querySelector(".k").addEventListener("mouseenter", () => hoverRow(rowKey, word, rowIndex, row));
@@ -1482,18 +1641,36 @@ function showRowPopup(key, word, rowIndex, row) {
   renderPopup([word], 0, 0);
   placeBesideRow(row);
 }
-function placeBelowSentence(anchor) {
+function freshPopup() {
   const popup = $("popup");
+  popup.classList.remove("by-line");
+  popup.style.maxHeight = popup.style.bottom = "";
   popup.style.display = "block";
-  const rect = anchor.getBoundingClientRect();
-  const sentence = $("sentence").getBoundingClientRect();
+  return popup;
+}
+// Never on top of the line, so the mouse can sweep along it: under it, and shorter if there's less room (the rest scrolls).
+// With hardly any room under the line, or for the tall letter chart, it goes over it instead.
+function placeBelowSentence(anchor) {
+  const popup = freshPopup();
+  popup.classList.add("by-line");
+  const rect = anchor.getBoundingClientRect(), line = $("sentence").getBoundingClientRect();
+  // An open breakdown has its English under the line, which stays clear too.
+  const sentence = { top: line.top, bottom: openParts() ? $("translation").getBoundingClientRect().bottom : line.bottom };
+  let over = sentence.top - 12, under = innerHeight - sentence.bottom - 12;
+  let top = sentence.top, bottom = sentence.bottom;
+  if (Math.max(over, under) < 200) {  // the line fills the window: clear of the row being read, at least
+    top = rect.top; bottom = rect.bottom; over = top - 12; under = innerHeight - bottom - 12;
+  }
+  const goesUnder = popup.offsetHeight <= under || under >= over || (under >= 240 && !popup.classList.contains("fixing"));
+  popup.style.maxHeight = Math.min(innerHeight * 0.7, goesUnder ? under : over) + "px";
   popup.style.left = Math.max(8, Math.min(innerWidth - popup.offsetWidth - 8, rect.left)) + "px";
-  popup.style.top = Math.max(8, Math.min(innerHeight - popup.offsetHeight - 8, sentence.bottom + 4)) + "px";
+  popup.style.top = goesUnder ? bottom + 4 + "px" : "auto";
+  popup.style.bottom = goesUnder ? "" : innerHeight - top + 4 + "px";
+  popup.scrollTop = 0;
 }
 // Right beside the word, level with its row, so the pointer only moves a little to reach it.
 function placeBesideRow(row) {
-  const popup = $("popup");
-  popup.style.display = "block";
+  const popup = freshPopup();
   const rect = row.getBoundingClientRect();
   const word = row.querySelector(".k").getBoundingClientRect();
   const left = word.left + Math.min(word.width, 160) + 8;
@@ -1854,6 +2031,8 @@ $("search").oninput = () => {
 $("deck").onchange = () => { try { localStorage.setItem("deck", $("deck").value); } catch (e) {} pywebview.api.set_deck($("deck").value); $("cardsState").textContent = $("deck").value; };
 $("vWords").onclick = () => setListMode("words");
 $("vGrammar").onclick = () => setListMode("grammar");
+$("vSentence").onclick = () => { setListMode("sentence"); if (!breakOpen && breakdown && breakdown.text === viewedText()) toggleBreakdown(); };
+$("translation").onclick = toggleBreakdown;
 $("fNew").onclick = () => { filter = "new"; $("fNew").className = "on"; $("fAll").className = ""; renderRows(); };
 $("fAll").onclick = () => { filter = "all"; $("fAll").className = "on"; $("fNew").className = ""; renderRows(); };
 $("chatSend").onclick = askClaude;
@@ -2076,11 +2255,12 @@ $("lineBefore").onclick = () => shiftLine(-1);
 $("lineAfter").onclick = () => shiftLine(1);
 // Both miners show the translation while the pointer is over it: the show's English, or a machine translation.
 $("translation").addEventListener("mouseenter", () => {
+  if (openParts() || breakBusy) return;
   if (!state || !state.sentence) return;
   if (state.english) { $("translation").textContent = state.english; $("translation").classList.add("shown"); }
   else if (!translationOpen) toggleTranslation();
 });
-$("translation").addEventListener("mouseleave", resetTranslation);
+$("translation").addEventListener("mouseleave", () => { if (!openParts()) resetTranslation(); });
 
 
 // ----- Today, Library and Anki -----
@@ -2859,7 +3039,7 @@ function chipCard(chip, info) {
   popup.className = "";
   popup.innerHTML = `<div class="status ${info.statusClass || ""}">${esc(info.status || "")}</div>
     <div class="head" lang="ja">${esc(info.word)}${info.reading ? `<small>${esc(info.reading)}</small>` : ""}</div>${senses ? `<ol>${senses}</ol>` : ""}`;
-  popup.style.display = "block";
+  freshPopup();
   const r = chip.getBoundingClientRect();
   popup.style.left = Math.max(8, Math.min(innerWidth - popup.offsetWidth - 8, r.left)) + "px";
   const below = r.bottom + 6;

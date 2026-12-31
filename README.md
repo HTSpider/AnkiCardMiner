@@ -185,6 +185,10 @@ It works on the PC and in Anki Card Miner on your phone. Each works on its own. 
 - **Know** marks a word as known in this app only. It changes nothing in Anki.
 - **Mark as name** stops a character or place name being looked up as a dictionary word.
 - **Hover to see the translation** shows an English translation of the sentence while the pointer is over it. Machine translation is often wrong on game text.
+- **Click the translation** to see how the line is built: each part in the colour of its English. Point at a part to pick it out.
+- **Sentence** (next to **Grammar**) builds the line up one piece at a time, with **Add** beside each new word. The card's back then has the
+  translation and a short note on what the word is doing in the line. Claude's Opus model does this once per line and it's kept. New lines, and saved
+  manga and anime lines, get it by themselves; other saved lines when you click. Turn it off with **Pick the meaning that fits** in Settings.
 - **Ask about this line** sends your question to Claude, along with the line and the app's word guesses. Each box has its own conversation.
 - **Meanings in the word list** are chosen by Claude to fit this line. When that differs from the usual meaning, **Most common** appears below it. The chosen meaning goes on the card first. AI can be wrong, so check anything that looks odd. Turn this off in **AI settings**, where you can also choose a model.
 - **Grammar** (next to **Words** in the middle panel) lists a line's grammar points when you press **Find grammar**. Each shows whether it's in your decks, and **Add to Grammer** makes a card with the box's picture, sentence and translation. **Know** marks a point as known in this app only, and **new** hides anything known or in a deck. Each line is only asked about once.

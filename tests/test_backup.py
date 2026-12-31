@@ -27,7 +27,7 @@ app.USER_DATA, app.BACKUPS, app.CAPTURES = store, store / "backups", store / "ca
 app.CAPTURES.mkdir()
 (app.CAPTURES / "line.mp3").write_bytes(b"x" * 100)
 (app.CAPTURES / "game.png").write_bytes(b"x" * 100)
-for name in ("FONT_FILE", "NAMES_FILE", "CHOICES_FILE", "NOTES_FILE", "KNOWN_FILE", "MEANINGS_FILE", "CHATS_FILE", "GRAMMAR_FILE", "SETTINGS_FILE"):
+for name in ("FONT_FILE", "NAMES_FILE", "CHOICES_FILE", "NOTES_FILE", "KNOWN_FILE", "MEANINGS_FILE", "CHATS_FILE", "GRAMMAR_FILE", "BREAKDOWNS_FILE", "SETTINGS_FILE"):
     setattr(app, name, store / Path(getattr(app, name)).name)
 app.NOTES_FILE.write_text("{}", encoding="utf-8")
 
