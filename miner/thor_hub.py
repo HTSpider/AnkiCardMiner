@@ -369,11 +369,15 @@ class Hub:
                 target = to.rstrip("/") + "/" + name
                 folder = os.path.isdir(path)
                 before = link.remote_size(serial, target) if folder else 0
+                # A file arrives under another name and takes its own once it's all there, so a send that is cancelled or
+                # fails never costs the file already on the Thor. Folders are left as they are.
+                part = to.rstrip("/") + "/" + self.PART
+                arriving = target if folder else part
                 jobs.append({
-                    "name": name, "size": self.size(path), "args": ["push", path, to.rstrip("/") + "/"], "folder": folder,
-                    "measure": lambda t=target, b=before: max(0, link.remote_size(self.serial or serial, t) - b),
-                    # A half-sent file is removed when Cancel is pressed. Folders are left as they are.
-                    "undo": None if folder else lambda t=target: link.run("shell", f"rm -f {link.quote(t)}", serial=self.serial or serial),
+                    "name": name, "size": self.size(path), "args": ["push", path, to.rstrip("/") + "/" if folder else part], "folder": folder,
+                    "measure": lambda t=arriving, b=before: max(0, link.remote_size(self.serial or serial, t) - b),
+                    "undo": None if folder else lambda p=part: link.run("shell", f"rm -f {link.quote(p)}", serial=self.serial or serial),
+                    "finish": None if folder else lambda p=part, t=target: self._put_in_place(p, t),
                 })
             place = to.rsplit("/", 1)[-1] or "the Thor"
             failed, stopped, seconds = self._transfer(serial, "Sending", place, jobs)
@@ -388,6 +392,22 @@ class Hub:
             return {"ok": True, "message": f"Sent {self.nice(total)} in {self.took(seconds)} ({self.nice(total / seconds)}/s) to {place}"}
         finally:
             self._busy.release()
+
+    PART = ".thorhub-part"  # a file on its way to the Thor
+
+    def _put_in_place(self, part, target):
+        """Gives a file that has fully arrived its real name. Asks again when the Thor doesn't answer: the part being
+        gone then means it worked the first time."""
+        p, t = link.quote(part), link.quote(target)
+        for _ in range(3):
+            serial = self._wait_for_link()
+            if not serial:
+                return False
+            said = link.run("shell", f"if [ -d {t} ]; then echo no; elif [ ! -e {p} ] || mv -f {p} {t}; then echo yes; else echo no; fi",
+                            serial=serial, timeout=60)[1].split()
+            if said and said[-1] in ("yes", "no"):
+                return said[-1] == "yes"
+        return False
 
     def share(self, paths):
         """Copies the picked files to this PC and puts them on the clipboard, ready to paste into a chat or an email."""
@@ -492,15 +512,24 @@ class Hub:
                                 pass
                         return failed, job, time.time() - start
                     if proc and proc.returncode == 0:
+                        if job.get("finish") and not job["finish"]():
+                            job["undo"]()
+                            if self._cancel:
+                                return failed, job, time.time() - start
+                            failed.append(job["name"])
                         break
                     if proc:
                         reader.join(2)
                     said = b"".join(out).decode("utf-8", "replace").lower()
                     if not proc or any(words in said for words in self.FINAL):
                         failed.append(job["name"])
+                        if job.get("finish"):
+                            job["undo"]()
                         break
                 else:
                     failed.append(job["name"])
+                    if job.get("finish"):
+                        job["undo"]()
                 finished += job["size"]
             self.progress({"verb": verb, "place": place, "name": jobs[-1]["name"] if jobs else "", "index": len(jobs),
                            "count": len(jobs), "done": total, "total": total})

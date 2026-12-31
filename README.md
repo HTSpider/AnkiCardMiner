@@ -284,7 +284,7 @@ Inside `user-data`:
 | File or folder | What it holds |
 |---|---|
 | `captures` | Game lines from Save line, and anime lines with their pictures, GIFs and audio |
-| `backups` | Your daily backups, and `backups\media` with a copy of every anime picture, GIF and audio clip |
+| `backups` | Your daily backups, and `backups\media` with a copy of every anime picture, GIF and audio clip, and `backups\books` with your book photos |
 | `font.npz` | The game letters the app has learned |
 | `names.json` | Names and game words |
 | `choices.json` | Words you picked over the first suggestion |
@@ -305,13 +305,15 @@ Each day you open the app, it saves a zip in `user-data\backups` holding your le
 notes, word choices, known words, settings and game captures. It keeps the last 7.
 
 Anime pictures, GIFs and audio clips are too big to zip every day, so each one is copied once into
-`user-data\backups\media` instead. When you delete a line, its copy goes too.
+`user-data\backups\media` instead. When you delete a line, its copy goes too. Your photos of book pages are copied
+once into `user-data\backups\books` the same way, and their bubbles and page numbers are in the zip.
 
 These are on the same drive as the app, so copy the `user-data` folder elsewhere now and then to protect
 against a failed drive.
 
 To restore: close the app, unzip a backup, and copy its files back into `user-data`. Put the contents of its
-`captures` folder, and of `backups\media`, into `user-data\captures`.
+`captures` folder, and of `backups\media`, into `user-data\captures`. Put the contents of `backups\books` into
+`user-data\books\pages`.
 
 ## For developers
 

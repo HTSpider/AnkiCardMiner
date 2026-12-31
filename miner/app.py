@@ -237,10 +237,10 @@ class Api:
         """Makes today's backup if there isn't one yet."""
         files = [FONT_FILE, NAMES_FILE, CHOICES_FILE, NOTES_FILE, KNOWN_FILE, MEANINGS_FILE, CHATS_FILE, GRAMMAR_FILE,
                  SETTINGS_FILE]
-        with self.lock:
+        with self.lock, self.books.lock:
             media = {name for item in self.history if item.get("source") == "anime" or item.get("device") == "thor"
                      for name in (item["file"], item.get("gif"), item.get("audio")) if name}
-            return backup.make_backup(USER_DATA, BACKUPS, files, CAPTURES, media=media)
+            return backup.make_backup(USER_DATA, BACKUPS, files, CAPTURES, media=media, books=self.books.folder)
 
     # ----- Connection -----
 

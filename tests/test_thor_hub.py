@@ -391,9 +391,10 @@ with tempfile.TemporaryDirectory() as folder:
 
     reports, removed, grown = [], [], {"n": 0}
     real_popen, real_sleep, run_before = thor_hub.subprocess.Popen, thor_hub.time.sleep, link.run
-    running = []
+    running, placed, answers, commands = [], [], [], []
 
     def popen(*a, **k):
+        commands.append(a[0])
         running.append(FakeCopy())
         return running[-1]
 
@@ -408,6 +409,9 @@ with tempfile.TemporaryDirectory() as folder:
         if args[0] == "shell" and args[1].startswith("rm -f"):
             removed.append(args[1])
             return True, ""
+        if args[0] == "shell" and args[1].startswith("if [ -d"):
+            placed.append(args[1])
+            return True, answers.pop(0) if answers else "yes"
         if args[0] == "shell" and "MEDIA_SCANNER" in " ".join(args):
             return True, ""
         return run_before(*args, serial=serial, timeout=timeout)
@@ -424,6 +428,17 @@ with tempfile.TemporaryDirectory() as folder:
         check("progress never goes past the total", all(x["done"] <= x["total"] for x in live))
         check("the card is put away when done", reports[-1] is None)
         check("says it was sent", r["ok"] and r["message"].startswith("Sent 100 B"), r)
+        check("a file arrives under another name", commands[-1][-1] == "/sdcard/ROMs/switch/.thorhub-part", commands[-1])
+        check("...then takes its own", len(placed) == 1 and "mv -f '/sdcard/ROMs/switch/.thorhub-part' '/sdcard/ROMs/switch/Persona 5 Royal.nsp'" in placed[0], placed)
+        check("...and nothing is removed", not removed, removed)
+        placed.clear(); answers[:] = ["", "yes"]; grown["n"] = 0
+        r = hub.push([str(big)], "/sdcard/ROMs/switch")
+        check("no answer when naming it: asks again", r["ok"] and len(placed) == 2, (r, placed))
+        placed.clear(); answers[:] = ["no"]; grown["n"] = 0
+        r = hub.push([str(big)], "/sdcard/ROMs/switch")
+        check("can't take its name: says so", not r["ok"] and "Persona 5 Royal.nsp" in r["message"] and len(placed) == 1, r)
+        check("...and only the part is removed", removed == ["rm -f '/sdcard/ROMs/switch/.thorhub-part'"], removed)
+        removed.clear(); placed.clear()
 
         reports.clear()
         grown["n"] = 0
@@ -433,7 +448,7 @@ with tempfile.TemporaryDirectory() as folder:
         thor_hub.time.sleep = sleep_then_cancel
         r = hub.push([str(big)], "/sdcard/ROMs/switch")
         check("Cancel stops adb", running[-1].killed)
-        check("Cancel removes the half-sent file", any("Persona 5 Royal.nsp" in c for c in removed), removed)
+        check("Cancel removes the half-sent file, never the one already there", removed == ["rm -f '/sdcard/ROMs/switch/.thorhub-part'"] and not placed, (removed, placed))
         check("Cancel says it stopped", r["ok"] and r["message"].startswith("Stopped"), r)
         check("can send again after Cancel", hub._busy.acquire(blocking=False))
         hub._busy.release()
@@ -461,9 +476,10 @@ with tempfile.TemporaryDirectory() as folder:
         starts.clear(); away["n"] = 9
         r = hub.push([pc], "/sdcard/ROMs/")
         check("a dropped folder only sends what's missing", r["ok"] and "--sync" not in starts[0] and "--sync" in starts[1], starts)
-        starts.clear(); says[:] = [b"adb: error: failed to copy: No space left on device"]
+        starts.clear(); removed.clear(); placed.clear(); says[:] = [b"adb: error: failed to copy: No space left on device"]
         r = hub.push([str(big)], "/sdcard/ROMs/switch")
         check("a full Thor isn't tried again", not r["ok"] and len(starts) == 1, (r, len(starts)))
+        check("...and the file already there stays", removed == ["rm -f '/sdcard/ROMs/switch/.thorhub-part'"] and not placed, (removed, placed))
         hub.need, thor_hub.subprocess.Popen = real_need, popen
         # ---- Share: copied to this PC and put on the clipboard ----
         thor_hub.time.sleep = sleep
