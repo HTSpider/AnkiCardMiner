@@ -2402,7 +2402,7 @@ function renderShelf() {
     b.onclick = tile.kind === "discord" ? () => showLines("discord") : () => openPage(tile);
   });
 }
-// Today's words of the goal, shown before they're added. One marked as known stays where it is with its Undo, and the next
+// The goal's next words, shown before they're added. One marked as known stays where it is with its Undo, and the next
 // new word goes on the end. null: not open.
 let goalCheck = null, goalKnown = new Set(), goalKept = Promise.resolve();
 function checkGoal(goal) {
@@ -2433,8 +2433,8 @@ function renderGoal(goal, open) {
   const part = String(goal.part), added = goal.added.length, left = goal.next.length, own = goal.own || 0;
   box.innerHTML = `${goal.cover ? `<img src="${esc(goal.cover)}" alt="" onerror="this.remove()">` : ""}<div><h1>${esc(goal.title)}, ${part[0] === "v" ? `volume ${esc(part.slice(1))}` : `chapter ${esc(part)}`}</h1>
     <span>${goal.about ? "About " : ""}${goal.known} of ${goal.total - own} ${own ? "everyday " : ""}words known${own ? `, ${own} more only in this manga` : ""}</span><div class="meter"><i style="width:${goal.known / Math.max(goal.total - own, 1) * 100}%"></i></div>
-    <span>${added ? `${added} added today${left ? `, ${left} to go` : ""}` : left ? `${left} new word${left === 1 ? "" : "s"} today` : "No new words today"}</span></div>
-    ${!left ? "" : open ? `<div class="go"><button class="btn primary">${PLUS}${goalCheck ? `Add ${left === 1 ? "this one" : `these ${left}`}` : added ? `Add ${left} more` : `Add today's ${left}`}</button>${goalCheck ? '<button class="btn">Cancel</button>' : ""}</div>` : "<span>Open Kotatsu to add them</span>"}
+    <span>${added ? `${added} added${left ? `, ${left} to go` : goal.again ? `, next ${Math.min(goal.left, goal.perDay)} at ${new Date(goal.again).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}` : left ? `${left} new word${left === 1 ? "" : "s"} ready` : "No new words left"}</span></div>
+    ${!left ? "" : open ? `<div class="go"><button class="btn primary">${PLUS}${goalCheck ? `Add ${left === 1 ? "this one" : `these ${left}`}` : added ? `Add ${left} more` : `Add ${left}`}</button>${goalCheck ? '<button class="btn">Cancel</button>' : ""}</div>` : "<span>Open Kotatsu to add them</span>"}
     ${goalCheck ? '<div class="goal-check"></div>' : ""}`;
   for (const word of goalCheck || []) {
     const known = goalKnown.has(word.word), row = document.createElement("div");
@@ -2456,9 +2456,9 @@ function renderGoal(goal, open) {
     delete tabCache.anki;
     await loadGoal();
     if (result.error) { say(result.error); return; }
-    offerUndoAction("Added today's words.", async () => {
+    offerUndoAction("Added to Anki.", async () => {
       const undone = await pywebview.api.goal_press("undo");
-      say(undone.error || "Took today's words back out.");
+      say(undone.error || "Took them back out.");
       loadGoal();
     });
   };
