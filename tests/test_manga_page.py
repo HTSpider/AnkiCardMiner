@@ -72,11 +72,14 @@ class StandIn(MangaReader):
     def _open(self, download):
         return lambda image: "tapped!"
 
-    def _look(self, image):
+    def _look(self, images):
         time.sleep(self.slow)
         StandIn.looks += 1
-        letters = round((image.height - 16) / 30)
-        return (self.texts[letters], 0.99) if image.width < 80 and letters in self.texts else ("それでも、", 0.3)
+        out = []
+        for image in images:
+            letters = round((image.height - 16) / 30)
+            out.append((self.texts[letters], 0.99) if image.width < 80 and letters in self.texts else ("それでも、", 0.3))
+        return out
 
 
 anki.ANKI_URL = f"http://127.0.0.1:{free_port()}"  # closed for now
@@ -152,7 +155,7 @@ manga_page.read_page = real_read
 check("two pages at once are both right, one at a time", got == [answer, answer] and most == [1], most)
 
 # Kotatsu hangs up: the page stops at the next bubble, and so does one still waiting its turn.
-api.manga_reader.slow = 0.3
+api.manga_reader.slow, manga_page.TOGETHER = 0.3, 1  # a look for each bubble, to stop between them
 
 
 def ask_and_hang_up(until):
@@ -172,7 +175,7 @@ def first_look():
 before = StandIn.looks
 ask_and_hang_up(first_look)
 time.sleep(1.5)  # long enough for all four bubbles
-check("hanging up stops the page at the next bubble", StandIn.looks - before in (1, 2) and not api._page_turn.locked(), StandIn.looks - before)
+check("hanging up stops the page at the next look", StandIn.looks - before in (1, 2) and not api._page_turn.locked(), StandIn.looks - before)
 api._page_turn.acquire()
 before = StandIn.looks
 ask_and_hang_up(lambda: time.sleep(0.5))
@@ -235,7 +238,7 @@ stop = threading.Event()
 
 def keep_reading():
     while not stop.is_set():
-        api.manga_reader._read_sure(Image.new("L", (46, 76), 255))
+        api.manga_reader._read_sure([Image.new("L", (46, 76), 255)])
 
 
 page_thread = threading.Thread(target=keep_reading)
@@ -271,12 +274,12 @@ for name, picture in (("the reader breaks", Image.new("L", (9, 9))), ("its pictu
     except Exception:
         raised = True
     check(f"a tap where {name} stops waiting", raised and tap._taps == 0 and not tap.lock.locked())
-tap._look = lambda image: ("いぬ", 0.9)
+tap._look = lambda images: [("いぬ", 0.9)]
 after = []
-reads = threading.Thread(target=lambda: after.append(tap._read_sure(None)), daemon=True)
+reads = threading.Thread(target=lambda: after.append(tap._read_sure([None])), daemon=True)
 reads.start()
 reads.join(5)
-check("and pages are still read", after == [("いぬ", 0.9)])
+check("and pages are still read", after == [[("いぬ", 0.9)]])
 
 # Loading, for taps and pages: this PC's copy first. Only a tap may download it, when it's missing or only half here.
 opened, copy = [], None  # the copy on this PC: None, "half" or "whole"

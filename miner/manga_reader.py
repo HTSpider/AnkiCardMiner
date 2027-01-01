@@ -1,8 +1,23 @@
 """manga-ocr: reads Japanese in a speech bubble (up-and-down or across, with furigana). Loaded once, in the background."""
+import ctypes
+import os
 import threading
 import time
+from ctypes import wintypes
 
 MODEL = "kha-white/manga-ocr-base"
+THREADS = 6  # more hardly helps, and this leaves room for a game
+
+
+def _full_speed():
+    """Windows slows a program down to save power while its window is behind others, and reading gets about ten times slower."""
+    if os.name != "nt":
+        return
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel.SetProcessInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    never = (wintypes.ULONG * 3)(1, 1, 0)  # version, PROCESS_POWER_THROTTLING_EXECUTION_SPEED, off
+    kernel.SetProcessInformation(kernel.GetCurrentProcess(), 4, never, ctypes.sizeof(never))  # 4: ProcessPowerThrottling
 
 
 class MangaReader:
@@ -25,6 +40,7 @@ class MangaReader:
 
     def _load(self, download=True):
         try:
+            _full_speed()
             self.model = self._open(download)
             self.state = "ready"
         except Exception as problem:  # not installed, or the model couldn't be downloaded
@@ -36,6 +52,8 @@ class MangaReader:
         """From this PC without going online. It's only downloaded the first time, and never for a page of Kotatsu's."""
         from huggingface_hub import snapshot_download
         from manga_ocr import MangaOcr  # slow to import (it brings in torch), so only here
+        import torch
+        torch.set_num_threads(min(THREADS, os.cpu_count() or 1))
         try:
             return MangaOcr(snapshot_download(MODEL, local_files_only=True))
         except Exception:
@@ -63,26 +81,30 @@ class MangaReader:
                 self._taps -= 1
         return _tidy(text)
 
-    def _read_sure(self, image):
-        """(text, how sure the reader is, 0 to 1), for one bubble of a whole page. Lets anyone who tapped a bubble go first."""
+    def _read_sure(self, images):
+        """[(text, how sure the reader is, 0 to 1)] for a few bubbles of a whole page. Lets anyone who tapped a bubble go first."""
         while self._taps:
             time.sleep(0.01)
         with self.lock:
-            text, sure = self._look(image)
-        return _tidy(text), sure
+            return [(_tidy(text), sure) for text, sure in self._look(images)]
 
-    def _look(self, image):
+    def _look(self, images):
         """Letters may repeat here: the reader's usual ban on that can't read じゃんじゃん."""
         import torch
         from manga_ocr.ocr import post_process
+        from transformers.modeling_outputs import BaseModelOutput
         ocr = self.model
+        end, out = ocr.model.generation_config.eos_token_id, []
         with torch.no_grad():
-            pixels = ocr._preprocess(image.convert("L").convert("RGB"))[None].to(ocr.model.device)
-            ids = ocr.model.generate(pixels, max_length=300, no_repeat_ngram_size=0)
-            chances = ocr.model(pixel_values=pixels, decoder_input_ids=ids[:, :-1]).logits.log_softmax(-1)[0]
-            each = chances.gather(1, ids[0, 1:, None])[:, 0]
-            each = each[:-1] if len(each) > 1 else each  # not the mark that ends the text
-            return post_process(ocr.tokenizer.decode(ids[0], skip_special_tokens=True)), float(each.mean().exp())
+            pixels = torch.stack([ocr._preprocess(image.convert("L").convert("RGB")) for image in images]).to(ocr.model.device)
+            seen = ocr.model.encoder(pixels).last_hidden_state
+            ids = ocr.model.generate(encoder_outputs=BaseModelOutput(last_hidden_state=seen.clone()), max_length=300, no_repeat_ngram_size=0)
+            chances = ocr.model(encoder_outputs=(seen,), decoder_input_ids=ids[:, :-1]).logits.log_softmax(-1).gather(2, ids[:, 1:, None])[:, :, 0]
+        for row, each in zip(ids, chances):
+            ends = (row[1:] == end).nonzero()
+            length = int(ends[0]) if len(ends) else len(each)  # not the mark that ends the text, nor what fills the row up
+            out.append((post_process(ocr.tokenizer.decode(row[:length + 1], skip_special_tokens=True)), float(each[:max(1, length)].mean().exp())))
+        return out
 
 
 def _tidy(text):

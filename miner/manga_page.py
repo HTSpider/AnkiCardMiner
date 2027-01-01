@@ -18,6 +18,7 @@ FIND_LONGEST = 1000  # bubbles are looked for on a smaller copy
 PAGE_LONGEST = 5000  # pixels; bigger pages are made smaller first
 MOST_PIXELS = 80_000_000  # a page this big isn't opened at all
 SMALLEST = 50  # pixels; less than this isn't a page
+TOGETHER = 8  # bubbles read at once
 SURE = 0.8  # speech is read at 0.82 or more, and drawings at 0.71 or less
 CERTAIN, HOPELESS = 0.97, 0.5  # between these, a second look with more room round the letters can help
 
@@ -51,15 +52,20 @@ def open_page(packed):
 
 
 def read_page(page, ask, carry_on=lambda: None):
-    """[{"box": [left, top, right, bottom] as fractions, "text"}] in reading order. ask(picture) gives (text, how sure 0 to 1).
+    """[{"box": [left, top, right, bottom] as fractions, "text"}] in reading order. ask(pictures) gives (text, how sure 0 to 1)
+    for each, and is given a few at a time: together they're about twice as quick as one by one.
     carry_on is called between the steps of finding the text, and raises to stop."""
-    found = []
-    for box, crop in find_text(page, carry_on) if min(page.size) >= SMALLEST else []:
-        text, sure = ask(crop)
-        if HOPELESS <= sure < CERTAIN:
-            text, sure = max((text, sure), ask(ImageOps.expand(crop, max(10, min(crop.size) // 4), 255)), key=lambda read: read[1])
-        if sure >= SURE and LETTER.search(text):
-            found.append((box, text))
+    def ask_all(crops):
+        return [read for n in range(0, len(crops), TOGETHER) for read in ask(crops[n:n + TOGETHER])]
+
+    pieces = find_text(page, carry_on) if min(page.size) >= SMALLEST else []
+    pieces.sort(key=lambda piece: piece[1].width * piece[1].height)  # ones of a length together: each waits for the longest
+    reads = ask_all([crop for _, crop in pieces])
+    unsure = [n for n, (_, sure) in enumerate(reads) if HOPELESS <= sure < CERTAIN]
+    crops = [pieces[n][1] for n in unsure]
+    for n, again in zip(unsure, ask_all([ImageOps.expand(crop, max(10, min(crop.size) // 4), 255) for crop in crops])):
+        reads[n] = max(reads[n], again, key=lambda read: read[1])
+    found = [(box, text) for (box, _), (text, sure) in zip(pieces, reads) if sure >= SURE and LETTER.search(text)]
     w, h = page.size
     return [{"box": [round(min(1, max(0, v / size)), 4) for v, size in zip(box, (w, h, w, h))], "text": text}
             for box, text in in_reading_order(found, w, h)]
