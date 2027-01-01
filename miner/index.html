@@ -2419,8 +2419,12 @@ function knowGoalWord(word, known) {
   });
 }
 // The goal set in Kotatsu, on top of the shelf. While Kotatsu is closed it's shown as it last was.
-async function loadGoal() {
-  const now = await pywebview.api.goal();
+// again: asked while the Library is left open. Then it's only drawn when something changed, and never while words are being added.
+let goalSeen = "";
+async function loadGoal(again = false) {
+  const now = await pywebview.api.goal(), seen = JSON.stringify(now);
+  if (again && (seen === goalSeen || $("goal").querySelector("button:disabled"))) return;
+  goalSeen = seen;
   if (now.heard) try { localStorage.setItem("goal", JSON.stringify(now.goal)); } catch (e) {}
   renderGoal(now.heard ? now.goal : JSON.parse(localStorage.getItem("goal") || "null"), now.open);
 }
@@ -2429,12 +2433,13 @@ function renderGoal(goal, open) {
   box.hidden = !goal;
   if (!goal) return;
   if (!open) goalCheck = null;
+  else if (goal.again) goalCheck ??= []; // all added: the next ones show already, to look through before they can be added
   checkGoal(goal);
   const part = String(goal.part), added = goal.added.length, left = goal.next.length, own = goal.own || 0;
   box.innerHTML = `${goal.cover ? `<img src="${esc(goal.cover)}" alt="" onerror="this.remove()">` : ""}<div><h1>${esc(goal.title)}, ${part[0] === "v" ? `volume ${esc(part.slice(1))}` : `chapter ${esc(part)}`}</h1>
     <span>${goal.about ? "About " : ""}${goal.known} of ${goal.total - own} ${own ? "everyday " : ""}words known${own ? `, ${own} more only in this manga` : ""}</span><div class="meter"><i style="width:${goal.known / Math.max(goal.total - own, 1) * 100}%"></i></div>
-    <span>${added ? `${added} added${left ? `, ${left} to go` : goal.again ? `, next ${Math.min(goal.left, goal.perDay)} at ${new Date(goal.again).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}` : left ? `${left} new word${left === 1 ? "" : "s"} ready` : "No new words left"}</span></div>
-    ${!left ? "" : open ? `<div class="go"><button class="btn primary">${PLUS}${goalCheck ? `Add ${left === 1 ? "this one" : `these ${left}`}` : added ? `Add ${left} more` : `Add ${left}`}</button>${goalCheck ? '<button class="btn">Cancel</button>' : ""}</div>` : "<span>Open Kotatsu to add them</span>"}
+    <span>${added ? `${added} added${goal.again ? `, next ${Math.min(goal.left, goal.perDay)} at ${new Date(goal.again).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : left ? `, ${left} to go` : ""}` : left ? `${left} new word${left === 1 ? "" : "s"} ready` : "No new words left"}</span></div>
+    ${!left || (open && goal.again) ? "" : open ? `<div class="go"><button class="btn primary">${PLUS}${goalCheck ? `Add ${left === 1 ? "this one" : `these ${left}`}` : added ? `Add ${left} more` : `Add ${left}`}</button>${goalCheck ? '<button class="btn">Cancel</button>' : ""}</div>` : "<span>Open Kotatsu to add them</span>"}
     ${goalCheck ? '<div class="goal-check"></div>' : ""}`;
   for (const word of goalCheck || []) {
     const known = goalKnown.has(word.word), row = document.createElement("div");
@@ -3149,6 +3154,7 @@ window.addEventListener("pywebviewready", async () => {
   refreshPagesButton();
   setInterval(refreshStatus, 2000);
   setInterval(refreshLive, 1000);
+  setInterval(() => { if (tab === "library" && $("libraryPage").hidden) loadGoal(true); }, 2000);
   setTimeout(async () => {
     for (const [key, call] of [["today", "today"], ["library", "library_items"], ["anki", "anki_page"], ["settings", "settings_pictures"]]) {
       if (!tabCache[key]) tabCache[key] = await pywebview.api[call]();
