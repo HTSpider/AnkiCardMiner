@@ -209,7 +209,7 @@ class Api:
         self.grammar = read_json(GRAMMAR_FILE, {})
         self.breakdowns = read_json(BREAKDOWNS_FILE, {})  # sentence -> its translation and how it is built
         self.breaking = {}  # sentence -> the breakdown Claude is working on
-        self.breakers = ThreadPoolExecutor(2)
+        self._breakers = ThreadPoolExecutor(2)
         self.break_new_lines = False  # on once the app itself is running, so tests never use the plan
         self.account = None
         self.picked_spellings = {}  # kana -> the kanji the AI chose for the line on screen
@@ -1240,7 +1240,7 @@ class Api:
                     self.breaking.pop(sentence, None)
         with self.lock:
             if sentence not in self.breaking:
-                self.breaking[sentence] = self.breakers.submit(ask)
+                self.breaking[sentence] = self._breakers.submit(ask)
             return self.breaking[sentence]
 
     def _break_context(self, item):
@@ -2998,9 +2998,10 @@ class Api:
         """Claude looks over words about to be added from a manga: their reading and meaning there, and which are only names."""
         if not self.settings.get("autoMeanings", True) or not self.ai_status()["available"]:
             return {"off": True}
-        words = [(str(w.get("word") or ""), str(w.get("reading") or ""), str(w.get("meaning") or "")) for w in (data.get("words") or [])[:60]]
+        words = [{**{key: str(w.get(key) or "")[:500] for key in ("word", "reading", "meaning", "text", "surface")},
+                  "picture": base64.b64decode(str(w.get("picture") or "")) or None} for w in (data.get("words") or [])[:60]]
         try:
-            return {"words": ai.check_words(str(data.get("title") or "")[:200], [word for word in words if word[0]])}
+            return {"words": ai.check_words(str(data.get("title") or "")[:200], [word for word in words if word["word"]])}
         except ai.AiError as problem:
             return {"error": str(problem)}
 

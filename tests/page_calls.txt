@@ -51,14 +51,17 @@ books.thumb_path
 books.to_mine
 books.turn_page
 books.version
+breakdown
 check_connection
 choose
 claude_usage
 confirm_teach
 connect_console
+deck.added
 deck.grammar_cards
 deck.grammar_status
 deck.refresh
+deck.removed
 deck.status
 deck.word_status
 deck_stats
