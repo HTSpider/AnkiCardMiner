@@ -50,15 +50,17 @@ asked = []
 def answer(system, prompt, model, extra=()):
     asked.append(prompt)
     return {"structured_output": {"words": [
-        {"number": 0, "name": False, "english": False, "right": False, "reading": "ほかげ", "meaning": "Hokage, the village's leader"},
-        {"number": 1, "name": True, "english": False, "right": False, "reading": "イルカ", "meaning": "Iruka"},
-        {"number": 2, "name": False, "english": False, "right": True, "reading": "ふういん", "meaning": "seal"},
-        {"number": 3, "name": False, "english": False, "right": False, "reading": "not kana", "meaning": "x"},
-        {"number": 4, "name": False, "english": True, "right": True, "reading": "テスト", "meaning": "test"}, {"number": 9, "name": True, "english": False, "right": True, "reading": "", "meaning": ""}]}}
+        {"number": 0, "name": False, "english": False, "special": True, "right": False, "reading": "ほかげ", "meaning": "Hokage, the village's leader"},
+        {"number": 1, "name": True, "english": False, "special": False, "right": False, "reading": "イルカ", "meaning": "Iruka"},
+        {"number": 2, "name": False, "english": False, "special": False, "right": True, "reading": "ふういん", "meaning": "seal"},
+        {"number": 3, "name": False, "english": False, "special": False, "right": False, "reading": "not kana", "meaning": "x"},
+        {"number": 4, "name": False, "english": True, "special": False, "right": True, "reading": "テスト", "meaning": "test"}, {"number": 9, "name": True, "english": False, "special": False, "right": True, "reading": "", "meaning": ""}]}}
 ai._ask = answer
 four = [{"word": w, "reading": "x", "meaning": "y"} for w in ("火影", "イルカ", "封印", "班", "テスト")]
 reply = api.words_request("/words-check", {"title": "Naruto", "words": four})
-check("what Claude said is taken word by word", reply == {"words": {"火影": {"reading": "ほかげ", "meaning": "Hokage, the village's leader"}, "イルカ": {"reading": "イルカ", "meaning": "Iruka", "skip": "name"}, "封印": {}, "班": {}, "テスト": {"skip": "english"}}}, reply)
+plain = {"special": False}
+check("what Claude said is taken word by word", reply == {"words": {"火影": {"reading": "ほかげ", "meaning": "Hokage, the village's leader", "special": True},
+    "イルカ": {"reading": "イルカ", "meaning": "Iruka", "skip": "name", **plain}, "封印": plain, "班": plain, "テスト": {"skip": "english", **plain}}}, reply)
 check("it was told the manga", "Naruto" in asked[0])
 api.settings["autoMeanings"] = False
 check("switched off, Claude isn't asked", api.words_request("/words-check", {"title": "Naruto", "words": four}) == {"off": True} and len(asked) == 1)

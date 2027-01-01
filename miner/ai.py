@@ -137,6 +137,9 @@ spelled the same, or a term of the manga's own. For each word, by its number:
 - english: true if it is a katakana word that is just the English word with the same meaning, like テーブル or スタート, so an
   English speaker knows it on hearing it. Not if it means something else than in English (マンション), is shortened past
   recognising (パソコン), comes from another language (アルバイト), or is a Japanese word written in katakana
+- special: true if it is a term of this manga's own world, or of stories like it, that you would hardly ever meet outside
+  them: 火影, 下忍, 額当て, 影分身. Not an ordinary word the manga happens to use a lot, like 任務, 忍者 or 修行, and not a
+  word that is only rare, like 毛嫌い
 - right: true if the reading and meaning are what the word is in this manga
 - reading: how it is read in this manga, in kana
 - meaning: what it means in this manga, in at most ten words. For a name, who or what it is. For a term of the manga's own, its usual English name and what it is
@@ -161,7 +164,7 @@ BREAKDOWN_SCHEMA = _object(
 
 
 CHECK_SCHEMA = _object(words={"type": "array", "items": _object(
-    number={"type": "integer"}, name={"type": "boolean"}, english={"type": "boolean"}, right={"type": "boolean"}, reading=_TEXT, meaning=_TEXT)})
+    number={"type": "integer"}, name={"type": "boolean"}, english={"type": "boolean"}, special={"type": "boolean"}, right={"type": "boolean"}, reading=_TEXT, meaning=_TEXT)})
 
 
 class AiError(Exception):
@@ -352,8 +355,9 @@ def break_down(sentence, context="", model=BREAKDOWN_MODEL):
 
 
 def check_words(title, words, model=BREAKDOWN_MODEL):
-    """words: [(word, reading, meaning), ...] of a manga. Returns {word: {} when it's right, or its own
-    {"reading", "meaning"}}, for each one Claude answered. "skip" is there for a name and for plain English in katakana."""
+    """words: [(word, reading, meaning), ...] of a manga. Returns {word: {"special"}, with its own "reading" and
+    "meaning" when the dictionary's are wrong}, for each one Claude answered. "skip" is there for a name and for plain English in katakana,
+    "special" for a term only this manga has."""
     listing = "\n".join(f"{number}: {word} ({reading}) {meaning}" for number, (word, reading, meaning) in enumerate(words))
     result = _ask(CHECK_RULES, f"Manga: {title}\n\n{listing}", model, ("--effort", "low", "--json-schema", json.dumps(CHECK_SCHEMA)))
     try:
@@ -363,7 +367,7 @@ def check_words(title, words, model=BREAKDOWN_MODEL):
                 reading, meaning = answer["reading"].strip(), answer["meaning"].strip()
                 own = not answer["right"] and meaning and re.fullmatch("[ぁ-ゖァ-ヺー・]+", reading)
                 skip = "name" if answer["name"] else "english" if answer["english"] else None
-                checked[words[answer["number"]][0]] = {**({"reading": reading, "meaning": meaning} if own else {}), **({"skip": skip} if skip else {})}
+                checked[words[answer["number"]][0]] = {**({"reading": reading, "meaning": meaning} if own else {}), **({"skip": skip} if skip else {}), "special": answer["special"]}
         return checked
     except (TypeError, KeyError, AttributeError) as problem:
         raise AiError("Claude's answer couldn't be read.") from problem
