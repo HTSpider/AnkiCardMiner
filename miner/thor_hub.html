@@ -623,11 +623,17 @@ function shot() {
   busy("Taking a screenshot…"); call("screenshot", id).then(done);
 }
 let recStarted = 0, recTimer;
+// Also called by Thor Hub when the recording ends by itself.
+function recordEnded() {
+  const btn = $("recBtn");
+  btn.classList.remove("on"); btn.title = "Record"; clearInterval(recTimer); $("recTime").textContent = "";
+}
 async function recordToggle() {
   const btn = $("recBtn");
   if (btn.classList.contains("on")) {
-    btn.classList.remove("on"); clearInterval(recTimer); $("recTime").textContent = "";
+    recordEnded();
     const r = await call("record_stop");
+    if (r.ok && !r.path) return;
     if (r.ok) { tell(r.message, "good"); call("show_file", r.path); } else done(r);
     return;
   }

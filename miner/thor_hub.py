@@ -32,6 +32,8 @@ class Hub:
         self._linking = threading.Lock()  # one reconnect at a time: two would hang up on each other
         self._left = False  # Disconnect was pressed: don't reconnect by itself until Connect is
         self._cancel = False  # Cancel was pressed on a file transfer
+        self._recording = None  # the file being recorded; whoever ends the recording takes it (_take_recording)
+        self._rec = threading.Lock()
         self._known = False  # the Thor was connected since the hub opened: keep looking for it
 
     # ---- talking back to the page ----
@@ -172,17 +174,52 @@ class Hub:
             return {"ok": False, "message": "The Thor isn't connected."}
         FROM_THOR.mkdir(parents=True, exist_ok=True)
         # mkv: still a whole video if the recording is cut off (an mp4 needs a tidy finish to play)
-        self._recording = FROM_THOR / time.strftime("Thor recording %Y-%m-%d %H.%M.%S.mkv")
-        worked, message = link.record(serial, int(display), bool(sound), str(self._recording), self.RECORDING)
+        path = FROM_THOR / time.strftime("Thor recording %Y-%m-%d %H.%M.%S.mkv")
+        worked, message = link.record(serial, int(display), bool(sound), str(path), self.RECORDING)
+        if worked:
+            self._recording = path
+            threading.Thread(target=self._watch_recording, args=(path, link.RUNNING.get(self.RECORDING)), daemon=True).start()
         return {"ok": worked, "message": "Recording…" if worked else message}
 
-    def record_stop(self):
-        link.stop_window(self.RECORDING)
-        path = getattr(self, "_recording", None)
-        if path and path.exists():
+    def _take_recording(self, only=None):
+        """The file being recorded, handed out once, so Stop, a drop and closing never finish the same one twice."""
+        with self._rec:
+            path = self._recording
+            if path and only in (None, path):
+                self._recording = None
+                return path
+        return None
+
+    def _watch_recording(self, path, process):
+        """The recorder ended by itself (the Thor left the Wi-Fi): stop the clock on the page and save what there is."""
+        while process and process.poll() is None:
+            time.sleep(0.5)
+        if not self._take_recording(path):
+            return
+        if self._window:
+            self._window.evaluate_js("recordEnded()")
+        self.tell(f"The recording stopped early. {self._saved(path)['message']}", "bad")
+
+    @staticmethod
+    def _saved(path):
+        if path.exists():
             path = tidy_recording(path)
             return {"ok": True, "message": f"Saved to {path}", "path": str(path)}
         return {"ok": False, "message": "The recording didn't save."}
+
+    def record_stop(self):
+        path = self._take_recording()
+        if not path:
+            return {"ok": True, "message": ""}  # it had just ended by itself, and the page was told
+        link.stop_window(self.RECORDING)
+        return self._saved(path)
+
+    def record_close(self):
+        """Thor Hub is closing: end the recording. The file is tidied after the window has gone."""
+        path = self._take_recording()
+        if path:
+            link.stop_window(self.RECORDING)
+            threading.Thread(target=self._saved, args=(path,)).start()  # not a daemon, so it finishes first
 
     def show_file(self, path):
         subprocess.Popen(["explorer", "/select,", path])
@@ -817,6 +854,7 @@ def main():
     def closing():
         hub.player.stop()
         hub.player.stop_sound()
+        hub.record_close()
 
     hub._window.events.closing += closing
     webview.start(ready)
