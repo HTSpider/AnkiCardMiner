@@ -564,6 +564,11 @@ body:not(.anime) .anime-only, body:not(.game) .game-only { display: none !import
 .goal img { display: block; width: 100%; aspect-ratio: 2/3; object-fit: cover; border-radius: 10px; }
 .goal h1 { margin: 0 0 4px; font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
 .goal span { color: var(--muted); } .goal .meter { height: 6px; margin: 16px 0 10px; border-radius: 9px; background: var(--raise); overflow: hidden; } .goal .meter i { display: block; height: 100%; border-radius: 9px; background: var(--accent); }
+.goal .go { display: flex; gap: 10px; }
+.goal-check { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 0 44px; }
+.goal-check > div { display: flex; align-items: center; gap: 16px; min-height: 68px; border-top: 1px solid var(--line); }
+.goal-check b { font-size: 23px; font-weight: 600; white-space: nowrap; } .goal-check b small { margin-left: 9px; font-size: 14px; font-weight: 400; color: var(--muted); }
+.goal-check .m { flex: 1; min-width: 0; font-size: 15px; line-height: 1.4; color: var(--soft); } .goal-check .known > :not(button) { opacity: .5; }
 .shelf-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 22px; }
 .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 28px 20px; }
 .tile .art { aspect-ratio: 2/3; border-radius: 10px; }
@@ -924,8 +929,7 @@ function show(result) {
   state = result;
   // Fixing a letter in a line that was broken down breaks the new text down too.
   const fixed = breakdown && before && before.file && before.file === result.file && before.sentence !== result.sentence;
-  if (!before || before.file !== result.file || before.sentence !== result.sentence) breakOpen = false;
-  breakdown = null;
+    breakdown = null;
   openedAs(result.source || "game");
   if (result.notice) {
     say(result.notice);
@@ -1241,11 +1245,9 @@ function buildBoxPicker(result) {
 }
 
 function showBox(box) {
-  const wasOpen = breakOpen;
   viewBox = box;
-  breakOpen = false;
   closePopup();
-  if (wasOpen) drawSentence(state);
+  if (breakOpen) drawSentence(state);
   applyView();
   loadBreakdown();
 }
@@ -1318,6 +1320,7 @@ function applyPicks(picks) {
     const option = word.options[optionIndex];
     const senseIndex = option.senses.findIndex(sense => sense.gloss.join() === pick.gloss.join());
     if (senseIndex < 0) continue;
+    if (word.options[0].senses[0].here) continue;  // already leads with what it means in this line
     const moved = optionIndex !== 0 || senseIndex !== 0;
     if (moved) {
       const usual = word.options[0];
@@ -1607,7 +1610,7 @@ function renderRows() {
     else tag = `<button class="btn add">${PLUS}Add</button>`;
     const named = first && word.kind !== "name", shown = named ? first.word : word.text;
     row.innerHTML = `<div class="k"><ruby>${esc(shown)}${named && first.reading && first.reading !== shown ? `<rt>${esc(first.reading)}</rt>` : ""}</ruby></div>
-      <div class="m" lang="en"><div>${esc(named ? word.here || first.senses[0].gloss.slice(0, 3).join("; ") : "")}</div>${word.usual ? `<small>Most common: ${esc(word.usual)}</small>` : ""}</div>${tag}<button class="ic more" aria-label="More about ${esc(shown)}">${MORE}</button>`;
+      <div class="m" lang="en"><div>${esc(named ? word.here || first.senses[0].gloss.slice(0, 3).join("; ") : word.kind === "unknown" ? word.here || "" : "")}</div>${word.usual ? `<small>Most common: ${esc(word.usual)}</small>` : ""}</div>${tag}<button class="ic more" aria-label="More about ${esc(shown)}">${MORE}</button>`;
     const rowIndex = state.words.indexOf(word);
     const rowKey = `r${rowIndex}`;
     row.querySelector(".k").addEventListener("mouseenter", () => hoverRow(rowKey, word, rowIndex, row));
@@ -1742,7 +1745,7 @@ function renderPopup(results, group, index) {
       ${plainItem ? "" : `
         <div class="own">
           <label>Reading<input id="pReading" value="${esc(result.text)}"></label>
-          <label>Your own meaning<input id="pMeaning" placeholder="Type what it means"></label>
+          <label>Your own meaning<input id="pMeaning" value="${esc(result.here || "")}" placeholder="Type what it means"></label>
         </div>
         <div class="actions">
           <button class="primary" id="pOwn">Add to ${esc($("deck").value)}</button>
@@ -1756,7 +1759,7 @@ function renderPopup(results, group, index) {
   } else {
     const option = result.options[index];
     const senses = option.senses.map(sense =>
-      `<li class="${sense.picked ? "picked" : ""}">${esc(sense.gloss.join("; "))} <span class="pos">${esc(sense.pos.join(", "))}</span></li>`).join("");
+      `<li class="${sense.picked || sense.here ? "picked" : ""}">${esc(sense.gloss.join("; "))} <span class="pos">${esc(sense.pos.join(", "))}</span></li>`).join("");
     popup.innerHTML = `
       <div class="status ${option.deck ? "in" : "new"}">${option.deck ? esc(deckLabel(option.deck)) : option.known ? "Known" : "New"}</div>
       <div class="head">${esc(option.word)}<small>${esc(option.reading)}</small>
@@ -1895,6 +1898,7 @@ async function viewCard(note) {
 }
 
 async function addCard(option, button, afterAdd) {
+  const label = button.innerHTML;
   button.disabled = true;
   button.textContent = "Adding…";
   const wordBox = boxForPosition(popupStart);
@@ -1902,7 +1906,8 @@ async function addCard(option, button, afterAdd) {
   const card = option.casual ? { ...option, senses: [{ pos: (option.senses[0] && option.senses[0].pos) || [], gloss: [`Casual speech: ${option.surface} = ${option.casual}`] }, ...option.senses] } : option;
   const result = await pywebview.api.add_card($("deck").value, card, state.sentence, wordBox);
   if (result.error) {
-    button.textContent = "Couldn't add";
+    option.justAdded = button.disabled = false;
+    button.innerHTML = label;  // so it can be pressed again
     say(result.error);
     return;
   }
@@ -1928,6 +1933,7 @@ async function setKnown(option) {
     if (item.word === option.word) item.known = option.known;
   renderRows();
   closePopup();
+  if (option.known) offerUndoAction(`Marked ${option.word} as known.`, () => setKnown(option));
 }
 async function markName(text) {
   await pywebview.api.mark_name(text);
@@ -2396,6 +2402,22 @@ function renderShelf() {
     b.onclick = tile.kind === "discord" ? () => showLines("discord") : () => openPage(tile);
   });
 }
+// Today's words of the goal, shown before they're added. One marked as known stays where it is with its Undo, and the next
+// new word goes on the end. null: not open.
+let goalCheck = null, goalKnown = new Set(), goalKept = Promise.resolve();
+function checkGoal(goal) {
+  if (!goalCheck) return;
+  const coming = goal.next.filter(word => !goalKnown.has(word.word)), names = new Set(coming.map(word => word.word)), there = new Set(goalCheck.map(word => word.word));
+  goalCheck = [...goalCheck.filter(word => goalKnown.has(word.word) || names.has(word.word)), ...coming.filter(word => !there.has(word.word))];
+}
+function knowGoalWord(word, known) {
+  goalKnown[known ? "add" : "delete"](word);
+  goalKept = goalKept.then(async () => {
+    const result = await pywebview.api.goal_press("know", word, known);
+    if (result.error) { goalKnown[known ? "delete" : "add"](word); say(result.error); }
+    await loadGoal();
+  });
+}
 // The goal set in Kotatsu, on top of the shelf. While Kotatsu is closed it's shown as it last was.
 async function loadGoal() {
   const now = await pywebview.api.goal();
@@ -2406,15 +2428,30 @@ function renderGoal(goal, open) {
   const box = $("goal");
   box.hidden = !goal;
   if (!goal) return;
+  if (!open) goalCheck = null;
+  checkGoal(goal);
   const part = String(goal.part), added = goal.added.length, left = goal.next.length;
   box.innerHTML = `${goal.cover ? `<img src="${esc(goal.cover)}" alt="" onerror="this.remove()">` : ""}<div><h1>${esc(goal.title)}, ${part[0] === "v" ? `volume ${esc(part.slice(1))}` : `chapter ${esc(part)}`}</h1>
     <span>${goal.about ? "About " : ""}${goal.known} of ${goal.total} words known</span><div class="meter"><i style="width:${goal.known / Math.max(goal.total, 1) * 100}%"></i></div>
     <span>${added ? `${added} added today${left ? `, ${left} to go` : ""}` : left ? `${left} new word${left === 1 ? "" : "s"} today` : "No new words today"}</span></div>
-    ${!left ? "" : open ? `<button class="btn primary">${PLUS}${added ? `Add ${left} more` : "Add today's words"}</button>` : "<span>Open Kotatsu to add them</span>"}`;
-  const button = box.querySelector("button");
+    ${!left ? "" : open ? `<div class="go"><button class="btn primary">${PLUS}${goalCheck ? `Add ${left === 1 ? "this one" : `these ${left}`}` : added ? `Add ${left} more` : `Add today's ${left}`}</button>${goalCheck ? '<button class="btn">Cancel</button>' : ""}</div>` : "<span>Open Kotatsu to add them</span>"}
+    ${goalCheck ? '<div class="goal-check"></div>' : ""}`;
+  for (const word of goalCheck || []) {
+    const known = goalKnown.has(word.word), row = document.createElement("div");
+    row.classList.toggle("known", known);
+    row.innerHTML = `<b lang="ja">${esc(word.word)}${word.reading && word.reading !== word.word ? `<small>${esc(word.reading)}</small>` : ""}</b><span class="m">${esc(word.meaning)}</span><button class="btn small">${known ? "Undo" : "Know"}</button>`;
+    row.querySelector("button").onclick = () => { knowGoalWord(word.word, !known); renderGoal(goal, open); };
+    box.querySelector(".goal-check").append(row);
+  }
+  const [button, cancel] = box.querySelectorAll(".go button");
+  const openCheck = on => { goalKnown.clear(); goalCheck = on ? [] : null; renderGoal(goal, open); };
+  if (cancel) cancel.onclick = () => openCheck(false);
   if (button) button.onclick = async () => {
+    if (!goalCheck) { openCheck(true); return; }
     button.disabled = true;
     button.textContent = "Adding…";
+    await goalKept;
+    goalCheck = null;
     const result = await pywebview.api.goal_press("add");
     delete tabCache.anki;
     await loadGoal();

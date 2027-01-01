@@ -1,6 +1,7 @@
 """Step 4: talks to Anki through AnkiConnect, and fetches pronunciation audio."""
 import base64
 import hashlib
+import html
 import json
 import os
 import re
@@ -161,8 +162,15 @@ class Deck:
     def __init__(self):
         self.index = {}
         self.connected = False
+        self.changes = 0  # cards made or taken back by this app
 
     def refresh(self):
+        while True:
+            changes = self.changes
+            if not self._read() or changes == self.changes:  # a card made meanwhile may have been missed
+                return self.connected
+
+    def _read(self):
         index = {}
         if not is_open(remember=0):
             self.connected = False
@@ -184,6 +192,16 @@ class Deck:
         self.index = index
         self.connected = True
         return True
+
+    def added(self, deck, word, note):
+        """Counts a card just made, without reading the whole deck again (2 seconds)."""
+        for spelling in spellings_on_card(clean_word(word)):
+            self.index.setdefault(spelling, []).append((deck, 0, note))
+        self.changes += 1
+
+    def removed(self, note):
+        self.index = {spelling: kept for spelling, hits in self.index.items() if (kept := [hit for hit in hits if hit[2] != note])}
+        self.changes += 1
 
     def status(self, spellings):
         """Returns {deck, interval, note, card} if any spelling of the word is in a deck."""
@@ -240,7 +258,7 @@ def ruby_reading(word, reading):
 
 
 def meaning_html(senses):
-    items = "".join(f"<li>{'; '.join(sense['gloss'])}</li>" for sense in senses)
+    items = "".join(f"<li>{html.escape('; '.join(sense['gloss']), quote=False)}</li>" for sense in senses)
     return f'<div style="text-align: left;"><ol>{items}</ol></div>'
 
 

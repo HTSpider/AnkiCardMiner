@@ -208,7 +208,7 @@ check("and nothing that keeps the lists", not [name for name in calls if "word_l
 
 # A web page can't use them.
 page = {"Origin": "https://example.com"}
-check("a web page is refused", [post(path, {"word": "犬", "known": True, "lines": LINES}, page) for path in seanime.WORD_PATHS] == [403] * 6)
+check("a web page is refused", [post(path, {"word": "犬", "known": True, "lines": LINES}, page) for path in seanime.WORD_PATHS] == [403] * 7)
 
 # The goal: kept as Kotatsu sent it, and only Kotatsu's own address on this PC is ever asked to add its words.
 goal = {"title": "Umbrella Weather", "part": "v1", "next": [], "added": []}

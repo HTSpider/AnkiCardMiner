@@ -1,0 +1,80 @@
+"""Tests words about to be added from a manga: the right entry for a listed word, and Claude's look at them (made up here). Nothing goes to Anki."""
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "miner"))  # the program lives in miner
+
+import ai
+import anki
+import app
+
+failures = 0
+
+
+def check(name, passed, detail=""):
+    global failures
+    failures += not passed
+    print(("PASS " if passed else "FAIL ") + name, "" if passed else detail)
+
+
+def closed(*_, **__):
+    raise OSError("Anki is closed")
+
+
+anki.ask = closed
+anki.is_open = lambda *_, **__: False
+temp = Path(tempfile.mkdtemp())
+app.CAPTURES = temp / "captures"
+app.CAPTURES.mkdir()
+app.HISTORY_FILE = app.CAPTURES / "history.json"
+for name in ("KNOWN_FILE", "CHOICES_FILE", "NAMES_FILE", "NOTES_FILE", "SETTINGS_FILE", "MEANINGS_FILE", "CHATS_FILE",
+             "GRAMMAR_FILE", "BREAKDOWNS_FILE", "FONT_FILE"):
+    setattr(app, name, temp / f"{name.lower()}.{'npz' if name == 'FONT_FILE' else 'json'}")
+(temp / "names.json").write_text("[]", encoding="utf-8")
+make_dictionary = app.Dictionary
+app.Dictionary = lambda: make_dictionary(names_path=temp / "names.json")
+app.load_font = lambda _: ([], [])
+api = app.Api()
+api.deck.connected = True
+rows = {w["word"]: w for w in api._episode_words({"lines": [
+    {"text": "里", "entry": 1550760}, {"text": "忍", "entry": 1467400}, {"text": "影", "entry": 1590145}, {"text": "本"}]})["words"]}
+check("里 is さと from its number", rows.get("里", {}).get("reading") == "さと", rows)
+check("忍 is しのび", any(w["reading"] == "しのび" for w in rows.values()), rows)
+check("without a number it stays the usual one", rows.get("本", {}).get("reading") == "ほん", rows)
+check("里 without a number is still found", len(api._episode_words({"lines": [{"text": "里"}]})["words"]) == 1)
+
+api.ai_status = lambda *a: {"available": True}
+asked = []
+def answer(system, prompt, model, extra=()):
+    asked.append(prompt)
+    return {"structured_output": {"words": [
+        {"number": 0, "name": False, "english": False, "right": False, "reading": "ほかげ", "meaning": "Hokage, the village's leader"},
+        {"number": 1, "name": True, "english": False, "right": False, "reading": "イルカ", "meaning": "Iruka"},
+        {"number": 2, "name": False, "english": False, "right": True, "reading": "ふういん", "meaning": "seal"},
+        {"number": 3, "name": False, "english": False, "right": False, "reading": "not kana", "meaning": "x"},
+        {"number": 4, "name": False, "english": True, "right": True, "reading": "テスト", "meaning": "test"}, {"number": 9, "name": True, "english": False, "right": True, "reading": "", "meaning": ""}]}}
+ai._ask = answer
+four = [{"word": w, "reading": "x", "meaning": "y"} for w in ("火影", "イルカ", "封印", "班", "テスト")]
+reply = api.words_request("/words-check", {"title": "Naruto", "words": four})
+check("what Claude said is taken word by word", reply == {"words": {"火影": {"reading": "ほかげ", "meaning": "Hokage, the village's leader"}, "イルカ": {"reading": "イルカ", "meaning": "Iruka", "skip": "name"}, "封印": {}, "班": {}, "テスト": {"skip": "english"}}}, reply)
+check("it was told the manga", "Naruto" in asked[0])
+api.settings["autoMeanings"] = False
+check("switched off, Claude isn't asked", api.words_request("/words-check", {"title": "Naruto", "words": four}) == {"off": True} and len(asked) == 1)
+
+sent = []
+api._audio_for = lambda option: b"sound"
+api._put_in_anki = lambda note, word, deck: sent.append(note) or {"note": 1, "word": word}
+api._translation_of = lambda text: "a guess"
+card = {"word": "火影", "surface": "火影", "text": "火影", "source": "manga", "title": "Naruto"}
+api._add_episode_word({**card, "reading": "ほかげ", "meaning": "Hokage, the village's leader"})
+fields = sent[0]["fields"]
+check("its own meaning goes on the card", "Hokage" in fields[anki.FIELDS["meaning"]] and "firelight" not in fields[anki.FIELDS["meaning"]], fields)
+check("a lone word gets no guessed translation", fields[anki.FIELDS["translation"]] == "", fields)
+api._add_episode_word({**card, "reading": "ほかげ"})
+check("without one the dictionary's stands", "firelight" in sent[1]["fields"][anki.FIELDS["meaning"]])
+api._add_episode_word({**card, "word": "螺旋丸", "surface": "螺旋丸", "text": "螺旋丸だ", "reading": "らせんがん", "meaning": "Rasengan, a spinning ball of chakra"})
+check("a word no dictionary has can be added", len(sent) == 3 and "Rasengan" in sent[2]["fields"][anki.FIELDS["meaning"]] and sent[2]["fields"][anki.FIELDS["translation"]] == "a guess")
+print("All passed." if not failures else f"{failures} failed")
+sys.exit(bool(failures))

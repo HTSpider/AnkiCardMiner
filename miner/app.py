@@ -286,8 +286,8 @@ class Api:
     def _catch_up_with_anki(self):
         try:
             self._load_deck_names()
+            self.deck.refresh()  # takes 2 seconds, so nothing else waits for it
             with self.lock:
-                self.deck.refresh()
                 self.deck_refreshed = time.time()
                 self._stats = None
         finally:
@@ -851,15 +851,40 @@ class Api:
             "casual": entry.get("casual"),  # the standard spelling, when the line used a casual one (うっせえ: うるさい)
         }
 
-    def _row(self, word):
+    def _row(self, word, lead=True):
+        """lead: what the word means in this line goes before the dictionary's other meanings, here and on its card."""
         options = [self._option(entry, word["text"]) for entry in word["entries"][:MAX_OPTIONS]]
         choice = self.choices.get(word["text"])
         if choice:
             # Put the word the player picked last time first.
             options.sort(key=lambda option: option["word"] != choice["word"])
+        if lead and options and word["kind"] == "word":
+            self._lead_with_here(options, word, choice)
+        if not options and word["kind"] == "unknown" and word.get("here") and word.get("reading"):
+            # Not in the dictionary, but Claude read it: 魔法帝, the Wizard King.
+            options = [{"word": word["base"], "reading": word["reading"], "kanji": [], "surface": word["text"], "grammar": False,
+                        "senses": [{"pos": [], "gloss": [word["here"]], "here": True}], "known": word["base"] in self.known, "casual": None,
+                        "deck": self.deck.status([word["base"]])}]
         base = word["text"].rstrip("ー")
         return {"text": word["text"], "kind": word["kind"], "options": options, "note": self.notes.get(base, ""),
                 "here": word.get("here", "")}
+
+    def _lead_with_here(self, options, word, choice):
+        here = word.get("here", "")
+        if not here or options[0]["grammar"] or "misread" in here:
+            return
+        plain = lambda text: re.sub(r"\(.*?\)|^(to|a|an|the) ", "", text.strip().lower()).strip()
+        meant = {plain(piece) for piece in re.split(r"[;,]", here)} - {""}
+        fits = lambda option: next((sense for sense in option["senses"] if meant & {plain(gloss) for gloss in sense["gloss"]}), None)
+        if not choice:  # 里 as a village is さと, not the old distance り
+            best = next((option for option in options if option["reading"] == word.get("reading")), None) or next((option for option in options if fits(option)), options[0])
+            options.insert(0, options.pop(options.index(best)))
+        option, same = options[0], fits(options[0])
+        senses = option["senses"]
+        if same:
+            senses.insert(0, senses.pop(senses.index(same)))
+        elif word["text"] in (option["word"], option["reading"]):  # a conjugated one means something only in this line: "isn't there"
+            senses.insert(0, {"pos": [], "gloss": [here], "here": True})
 
     def choose(self, surface, word, reading):
         """The player picked a different word. Remember it, and use it for translation."""
@@ -1360,7 +1385,7 @@ class Api:
                 if word["kind"] == "grammar":
                     entries = [{**entry, "grammar": True} for entry in entries]
                 found.append({"text": text, "kind": "name" if name else "word" if entries else "unknown", "entries": entries,
-                              "here": word["meaning"]})
+                              "here": word["meaning"], "base": base, "reading": word.get("reading") or (base if re.fullmatch("[ぁ-ゖァ-ヺー]+", base) else "")})
                 position += len(text)
             elif sentence[position] in PUNCTUATION or sentence[position] in ai.SKIPPABLE:
                 found.append({"text": sentence[position], "kind": "punctuation", "entries": []})
@@ -1403,7 +1428,7 @@ class Api:
             for word in words:
                 if word["kind"] != "word":
                     continue
-                row = self._row(word)
+                row = self._row(word, lead=False)
                 candidates = [(option, sense) for option in row["options"][:6] for sense in option["senses"][:6]]
                 if len(candidates) >= 2:
                     asked.append((rows_by_word[id(word)], word["text"], candidates))
@@ -1454,6 +1479,23 @@ class Api:
                         return audio
             return None  # not kept: the internet may only have been away for a moment
         return self.audio_cache[key]
+
+    def _sounds_ahead(self, opened):
+        """Gets the sounds of an opened line's new words, so Add doesn't wait for them."""
+        with self.lock:
+            if "error" in opened or not self._card_audio(True)[1]:
+                return opened
+            new = [row["options"][0] for row in opened["words"] if row["kind"] == "word" and row["options"]]
+            new = [option for option in new if not (option["deck"] or option["known"] or option["grammar"])][:12]
+
+        def get():
+            for option in new:
+                try:
+                    self._audio_for(option)
+                except OSError:
+                    return
+        threading.Thread(target=get, daemon=True).start()
+        return opened
 
     def _spoken(self, reading):
         """The word read out by Windows' own Japanese voice, for words nobody recorded. None if it isn't installed."""
@@ -1517,8 +1559,8 @@ class Api:
                 return {"error": f"{option['word']} is already in {deck}."}
             return {"error": message}
         with self.lock:
-            self.deck.refresh()
-            self.deck_refreshed = time.time()
+            self.deck.added(deck, option["word"], note_id)
+            self._stats = None
         return {"note": note_id, "audio": audio is not None, "translation": translation is not None,
                 "ownPicture": own_picture is not None}
 
@@ -2353,22 +2395,23 @@ class Api:
         self._goal = (time.time(), goal)
         return {"ok": True}
 
-    def goal_press(self, what):
-        """Adds today's words of the goal to Anki, or takes them back. Kotatsu does it, the same as with its own button."""
+    def goal_press(self, what, word="", known=True):
+        """Adds today's words of the goal to Anki, takes them back, or marks one as known (know), so the next new word takes
+        its place. Kotatsu does it, the same as with its own button."""
         goal = self._goal[1]
-        if what not in ("add", "undo") or not goal:
+        if what not in ("add", "undo", "know") or not goal:
             return {"error": "There's no goal set in Kotatsu."}
         import urllib.request
         address = goal["add"][:-3] + what
         try:
-            request = urllib.request.Request(address, data=b"{}", headers={"Content-Type": "application/json"})
+            request = urllib.request.Request(address, data=json.dumps({"word": word, "known": known} if what == "know" else {}).encode(), headers={"Content-Type": "application/json"})
             with urllib.request.urlopen(request, timeout=300) as response:
                 answer = json.loads(response.read())
         except (OSError, ValueError):
             return {"error": "Kotatsu didn't answer. Open it and try again."}
         if answer.get("goal"):
             self._goal = (time.time(), {**goal, **answer["goal"]})
-        return {"error": answer["error"]} if answer.get("error") else {"ok": True}
+        return {"error": answer["error"]} if answer.get("error") else {"ok": True, "changed": bool(answer.get("changed"))}
 
     def library_items(self):
         """The shelf: every show and game mined from, plus Discord and dictionary lookups."""
@@ -2706,8 +2749,7 @@ class Api:
         except (OSError, RuntimeError) as problem:
             return {"error": f"Couldn't remove it from Anki: {problem}"}
         with self.lock:
-            self.deck.refresh()
-            self.deck_refreshed = time.time()
+            self.deck.removed(int(note_id))
             self._stats = None
         return {"ok": True}
 
@@ -2848,8 +2890,7 @@ class Api:
         except RuntimeError as problem:
             return {"error": f"{word} is already in {deck}." if "duplicate" in str(problem) else str(problem)}
         with self.lock:
-            self.deck.refresh()
-            self.deck_refreshed = time.time()
+            self.deck.added(deck, word, note_id)
             self._stats = None
         return {"note": note_id, "word": word, "deck": deck}
 
@@ -2915,6 +2956,8 @@ class Api:
             if path == "/words":
                 with self._counting:  # one at a time: together they'd both be slower
                     return self._episode_words(data)
+            if path == "/words-check":
+                return self._check_words(data)
             if path == "/manga-read":
                 return self._read_manga_page(data, gone)
             if path == "/word-known":
@@ -2946,6 +2989,26 @@ class Api:
         with self.lock:
             pass
 
+    def _check_words(self, data):
+        """Claude looks over words about to be added from a manga: their reading and meaning there, and which are only names."""
+        if not self.settings.get("autoMeanings", True) or not self.ai_status()["available"]:
+            return {"off": True}
+        words = [(str(w.get("word") or ""), str(w.get("reading") or ""), str(w.get("meaning") or "")) for w in (data.get("words") or [])[:60]]
+        try:
+            return {"words": ai.check_words(str(data.get("title") or "")[:200], [word for word in words if word[0]])}
+        except ai.AiError as problem:
+            return {"error": str(problem)}
+
+    def _listed_entry(self, line, entry, surface):
+        """The very word a word list means, when the line is one word of a list with its dictionary number: 里 is さと there,
+        not the old distance り. Otherwise the usual one."""
+        listed = line.get("entry")
+        if listed and surface == str(line["text"]).strip():
+            same = next((e for e in [entry, *self.dictionary.lookup(surface)] if e["id"] == listed), None)
+            if same:
+                return same
+        return self._usual_entry(entry)
+
     def _episode_words(self, data):
         """How many different words these lines have, how many you know, and the new ones, most used first."""
         if not self.deck.connected and not self.deck.index:
@@ -2957,7 +3020,7 @@ class Api:
         names = yours | episode.names_in([line["text"] for line in lines], self.dictionary)
         found, spelling = {}, {}  # a word is one word however it's spelled, and so are two entries spelled the same
         for line, entry, surface in episode.words_in(lines, self.dictionary, names, self._let_reading_go_first):
-            entry = self._usual_entry(entry)  # the same words as the easy list, so one ticked there is known here
+            entry = self._listed_entry(line, entry, surface)  # the same words as the easy list, so one ticked there is known here
             option = self._option(entry, surface)
             why = "name" if option["word"] in names else self._why_not_new(option)
             if why in ("grammar", "name"):
@@ -2979,6 +3042,10 @@ class Api:
         surface, sentence = str(data.get("surface") or ""), str(data.get("text") or "").replace("\n", "")
         options = [self._option(entry, surface) for entry in self.dictionary.lookup(word) if reading in entry["kana"]]
         option = next((option for option in options if option["word"] == word), None)
+        # Its meaning in this manga, when the dictionary's isn't the one (/words-check).
+        meaning = str(data.get("meaning") or "").strip()[:300]
+        if meaning and word and re.fullmatch("[ぁ-ゖァ-ヺー・]+", reading):
+            option = {**(option or {"word": word, "reading": reading, "kanji": [], "surface": surface}), "senses": [{"pos": [], "gloss": [meaning]}]}
         if not option or not sentence:
             return {"error": "No word came through."}
         option["reading"] = reading
@@ -2995,7 +3062,8 @@ class Api:
         choice = self.settings.get("cardAudio", "line")
         line_audio = sound if sound and choice in ("line", "both") and not manga else None
         audio = (self._audio_for(option) or self._spoken(reading)) if manga or not line_audio or choice in ("word", "both") else None
-        translation = str(data.get("english") or "") or self._translation_of(sentence) or ""
+        # A word from a list has no line round it, and a translation of the word alone only guesses.
+        translation = str(data.get("english") or "") or ("" if sentence == surface else self._translation_of(sentence) or "")
         tags = self._tags_for({"source": "manga" if manga else "anime", "show": data.get("title"), "mediaId": data.get("mediaId")})
         deck = self._deck()
         return self._put_in_anki(anki.build_note(deck, word, reading, option["senses"], sentence, surface, picture, audio,
@@ -3533,6 +3601,9 @@ class Api:
         return [0]
 
     def open_capture(self, name):
+        return self._sounds_ahead(self._open_capture(name))
+
+    def _open_capture(self, name):
         with self.lock:
             path = CAPTURES / name
             item = next((h for h in self.history if h["file"] == name), None)
