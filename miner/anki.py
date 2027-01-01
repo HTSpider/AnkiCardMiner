@@ -274,6 +274,12 @@ def show_tag(title):
     return f"anime::{name}" if name else "anime"
 
 
+def picture_for(picture, prefix):
+    stamp = hashlib.md5(picture).hexdigest()[:12]
+    kind = "gif" if picture.startswith(b"GIF8") else "png"  # anime lines can bring a GIF instead
+    return {"data": base64.b64encode(picture).decode("ascii"), "filename": f"{prefix}_{stamp}.{kind}", "fields": [FIELDS["image"]]}
+
+
 def build_note(deck, word, reading, senses, sentence, surface, picture_png, audio, translation="", line_audio=None,
                tag=GAME_TAG):
     """line_audio is the show's own recording of the sentence. It plays before the word's audio."""
@@ -295,13 +301,7 @@ def build_note(deck, word, reading, senses, sentence, surface, picture_png, audi
     first = tag[0] if isinstance(tag, list) else tag
     prefix = "koto_battle" if first == GAME_TAG else "anime" if first.startswith("anime") else "game"
     if picture_png and FIELDS["image"]:  # a word added from an episode's list can come without one
-        stamp = hashlib.md5(picture_png).hexdigest()[:12]
-        kind = "gif" if picture_png.startswith(b"GIF8") else "png"  # anime lines can bring a GIF instead
-        note["picture"] = [{
-            "data": base64.b64encode(picture_png).decode("ascii"),
-            "filename": f"{prefix}_{stamp}.{kind}",
-            "fields": [FIELDS["image"]],
-        }]
+        note["picture"] = [picture_for(picture_png, prefix)]
     sounds = [sound for sound in (line_audio, audio) if sound]
     if sounds and FIELDS["audio"]:
         note["audio"] = [{

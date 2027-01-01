@@ -2968,6 +2968,11 @@ class Api:
                 return {"word": word, "known": data["known"], "changed": bool(changed)}
             if path == "/word-card-undo":
                 return self._undo_episode_word(data.get("note"))
+            if path == "/manga-cards":
+                return {"cards": [{"note": note["noteId"], "word": anki.clean_word(note["fields"][anki.WORD_FIELD]["value"])}
+                                  for note in self._cards_without_picture(data.get("mediaId"))]}
+            if path == "/manga-card-picture":
+                return self._picture_for_card(data)
             result = self._add_episode_word(data)
             if "note" in result:
                 self._episode_cards.add(result["note"])
@@ -3068,6 +3073,27 @@ class Api:
         deck = self._deck()
         return self._put_in_anki(anki.build_note(deck, word, reading, option["senses"], sentence, surface, picture, audio,
                                                  translation, line_audio, tags), word, deck)
+
+    def _cards_without_picture(self, media_id):
+        """The cards made from one manga's words before its pages were read, so they have no panel yet."""
+        field = anki.FIELDS["image"]
+        if type(media_id) is not int or not field:
+            return []
+        notes = anki.ask("notesInfo", notes=anki.ask("findNotes", query=f'deck:"{self._deck()}" tag:manga tag:anilist::{media_id}'))
+        return [note for note in notes if anki.WORD_FIELD in note["fields"] and field in note["fields"]
+                and not note["fields"][field]["value"].strip() and {"manga", f"anilist::{media_id}"} <= set(note["tags"])]
+
+    def _picture_for_card(self, data):
+        """Puts the panel on one of those cards. Nothing else on it changes, and a card with a picture is never touched."""
+        note, picture = data.get("note"), base64.b64decode(str(data.get("picture") or "").split(",")[-1])
+        try:
+            Image.open(io.BytesIO(picture)).verify()
+        except Exception:
+            return {"error": "The panel's picture didn't come through."}
+        if note not in [card["noteId"] for card in self._cards_without_picture(data.get("mediaId"))]:
+            return {"error": "That card has a picture already, or isn't from this manga."}
+        anki.ask("updateNoteFields", note={"id": note, "fields": {}, "picture": [anki.picture_for(picture, "game")]})
+        return {"note": note}
 
     def _undo_episode_word(self, note):
         """Takes back a card /word-card made. Any other note is refused, so nothing else in Anki can be deleted this way."""

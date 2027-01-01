@@ -208,7 +208,7 @@ check("and nothing that keeps the lists", not [name for name in calls if "word_l
 
 # A web page can't use them.
 page = {"Origin": "https://example.com"}
-check("a web page is refused", [post(path, {"word": "犬", "known": True, "lines": LINES}, page) for path in seanime.WORD_PATHS] == [403] * 7)
+check("a web page is refused", [post(path, {"word": "犬", "known": True, "lines": LINES}, page) for path in seanime.WORD_PATHS] == [403] * len(seanime.WORD_PATHS))
 
 # The goal: kept as Kotatsu sent it, and only Kotatsu's own address on this PC is ever asked to add its words.
 goal = {"title": "Umbrella Weather", "part": "v1", "next": [], "added": []}
@@ -282,6 +282,23 @@ check("and + makes a 本 card", made.get("word") == "本" and fields[anki.WORD_F
       and "book" in fields[anki.FIELDS["meaning"]], fields)
 check("the word is known once it has that card", not {"本", "元"} & {w["word"] for w in count("本を読んだ")["words"]})
 post("/word-card-undo", {"note": made.get("note")})
+
+# Cards made from a manga's words before its pages were read get their panel later, and nothing else on them changes.
+image = anki.FIELDS["image"]
+def manga_note(n, word, had="", tags=("manga", "manga::A_Manga", "anilist::9")):
+    return {"noteId": n, "fields": {anki.WORD_FIELD: {"value": word}, image: {"value": had}}, "tags": list(tags)}
+
+
+manga_notes = [manga_note(21, "里"), manga_note(22, "影", '<img src="a.png">'), manga_note(23, "班", tags=("anime::A", "anilist::9"))]
+updates, real_ask = [], anki.ask
+anki.ask = lambda action, **params: {"findNotes": lambda: [21, 22, 23], "notesInfo": lambda: manga_notes, "updateNoteFields": lambda: updates.append(params["note"])}[action]()
+panel = base64.b64encode(buffer.getvalue()).decode()
+check("only the manga's cards without a picture", post("/manga-cards", {"mediaId": 9}) == {"cards": [{"note": 21, "word": "里"}]})
+check("the panel goes on that card alone", post("/manga-card-picture", {"mediaId": 9, "note": 21, "picture": panel}) == {"note": 21}
+      and len(updates) == 1 and updates[0]["id"] == 21 and updates[0]["fields"] == {} and updates[0]["picture"][0]["fields"] == [image], updates)
+check("one with a picture, another show's or a broken picture is refused", all("error" in post("/manga-card-picture", {"mediaId": 9, "picture": panel, **body})
+      for body in ({"note": 22}, {"note": 23}, {"note": 21, "picture": "bm8="}, {})) and len(updates) == 1)
+anki.ask = real_ask
 
 # The other requests still answer.
 api._bridge.on_save = lambda: None
