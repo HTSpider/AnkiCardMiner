@@ -13,7 +13,8 @@ import error_log
 from subtitles import run
 
 PORT = 8770  # the plugin's network permission names this port, so keep them the same
-WORD_PATHS = ("/goal", "/words", "/words-check", "/word-known", "/word-card", "/word-card-undo", "/manga-cards", "/manga-card-picture", "/manga-read")
+WORD_PATHS = ("/goal", "/words", "/words-check", "/word-known", "/word-card", "/word-card-undo", "/manga-cards", "/manga-card-picture", "/manga-read",
+              "/manga-grammar", "/manga-grammar-check", "/grammar-card")
 STALE_AFTER = 6 # seconds without word from Seanime before it counts as closed
 LEAD_IN, LEAD_OUT = 0.3, 0.5  # seconds kept before and after a line, the same for the audio and the GIF
 NEXT_LINE_GAP = 0.05  # a clip stops this long before the next line starts, so nobody else is heard

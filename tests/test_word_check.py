@@ -71,13 +71,20 @@ def bubbles(system, prompt, model, extra=()):
     return {"structured_output": {"words": [{"number": n, "printed": printed, "found": found, "there": there, "name": False, "english": False, "special": False,
                                              "right": True, "reading": "", "meaning": ""} for n, (_, printed, found, there) in enumerate(answers)]}}
 ai._ask = bubbles
+second = []
+app.twice.words = lambda title, items: (second.append(items) or {n: {} for n in range(len(items))}, 0)
 picture = base64.b64encode(b"a picture").decode()
 reply = api.words_request("/words-check", {"title": "Naruto", "words": [{"word": w, "reading": "x", "meaning": "y", "text": t, "surface": w, "picture": picture} for w, t in
     (("掟", "ある掟が作られた"), ("薬", "忍の薬を"), ("代目", "三代目"), ("渡す", "巻物を渡せ"))] + [{"word": "木", "reading": "x", "meaning": "y"}]})["words"]
 check("a word is only there when its letters are in what Claude read", [reply[w]["there"] for w in ("掟", "薬", "代目", "渡す", "木")] == [True, False, False, True, False], reply)
 check("and comes back as it's printed", reply["渡す"]["printed"] == "巻物を渡せ" and reply["渡す"]["found"] == "渡せ" and "printed" not in reply["薬"], reply)
 check("Claude gets each picture after its word", [part for part in asked[-1] if isinstance(part, bytes)] == [b"a picture"] * 4 and "忍の薬を" in asked[-1][3], asked[-1])
-asked.pop()
+check("only the ones seen there are looked at again", [w["word"] for w in second[0]] == ["掟", "渡す"] and second[0][0]["found"] == "掟" and second[0][1]["entries"], second)
+app.twice.words = lambda title, items: ({0: {"out": "the two looks don't agree"}, 1: {"meaning": "to hand over"}}, 0)
+reply = api.words_request("/words-check", {"title": "Naruto", "words": [{"word": w, "reading": r, "meaning": "y", "text": t, "surface": w, "picture": picture} for w, r, t in
+    (("掟", "おきて", "ある掟が作られた"), ("薬", "くすり", "忍の薬を"), ("代目", "だいめ", "三代目"), ("渡す", "わたす", "巻物を渡せ"))]})["words"]
+check("one the two looks don't agree on isn't there, and a clearer meaning is kept", reply["掟"]["there"] is False and (reply["渡す"]["reading"], reply["渡す"]["meaning"]) == ("わたす", "to hand over"), reply)
+del asked[1:]
 
 api.settings["autoMeanings"] = False
 check("switched off, Claude isn't asked", api.words_request("/words-check", {"title": "Naruto", "words": four}) == {"off": True} and len(asked) == 1)

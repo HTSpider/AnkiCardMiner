@@ -273,7 +273,7 @@ def _friendly(message):
     return "Claude had a problem. Please try again."
 
 
-def _ask(system, prompt, model, extra=()):
+def _ask(system, prompt, model, extra=(), timeout=None):
     """prompt: text, or a list of texts and pictures (JPEG bytes) in the order Claude should see them."""
     pictures = isinstance(prompt, list)
     if pictures:
@@ -286,7 +286,7 @@ def _ask(system, prompt, model, extra=()):
                  "--no-session-persistence", *extra]
     if model:
         arguments += ["--model", model]
-    finished = _run(arguments, prompt, ANSWER_TIMEOUT)
+    finished = _run(arguments, prompt, timeout or ANSWER_TIMEOUT)
     try:
         result = json.loads(finished.stdout.strip().splitlines()[-1] if pictures else finished.stdout)
     except (ValueError, IndexError) as problem:

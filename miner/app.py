@@ -33,6 +33,7 @@ import books
 import discord
 import episode
 import library
+import manga_grammar
 import manga_page
 import seanime
 import subtitles
@@ -42,6 +43,7 @@ from font_match import closest_letters, load_font, match_one, read_area, read_te
 import ntr
 from ntr import BOTTOM, TOP, LiveView, Stream, console_answers, send_start
 import thor
+import twice
 from translate import translate
 from paths import CODE, USER_DATA
 from windows_shell import APP_ID, ICON_FILE, set_window_identity
@@ -223,6 +225,7 @@ class Api:
         self._page_turn = threading.Lock()
         self._goal = (0, None)  # when Kotatsu last sent the goal, and the goal
         self._episode_cards = set()  # notes /word-card made since the app opened: the only ones Kotatsu can take back
+        self._asked_claude = {}  # a chapter's grammar being looked at, until Kotatsu has had the answer
         self._bridge_working = False
         self._subtitles = {}  # episode path -> what subtitles.find returned
         self._subtitle_lock = threading.Lock()
@@ -2960,6 +2963,13 @@ class Api:
                 return self._check_words(data)
             if path == "/manga-read":
                 return self._read_manga_page(data, gone)
+            if path in ("/manga-grammar", "/manga-grammar-check"):
+                return self._manga_grammar(path, data)
+            if path == "/grammar-card":
+                result = self._add_manga_grammar(data)
+                if "note" in result:
+                    self._episode_cards.add(result["note"])
+                return result
             if path == "/word-known":
                 word = data.get("word")
                 if not isinstance(word, str) or not word.strip() or not isinstance(data.get("known"), bool):
@@ -2994,14 +3004,72 @@ class Api:
         with self.lock:
             pass
 
+    def _manga_grammar(self, path, data):
+        """Finding a chapter's grammar, and checking some of it, take Claude minutes. Each ask waits a while and is told it's still
+        working; the same ask again gets the answer once it's there."""
+        if not self.settings.get("autoMeanings", True) or not self.ai_status()["available"]:
+            return {"off": True}
+        if path == "/manga-grammar" and not anki.is_open():
+            return {"error": "Can't reach Anki. Please open it and try again."}  # nothing to compare with
+        title, key = str(data.get("title") or "")[:200], hashlib.md5(json.dumps([path, data], sort_keys=True).encode()).hexdigest()
+
+        def find():
+            return {"points": manga_grammar.find(title, data.get("chapter"), [str(text)[:500] for text in data.get("bubbles") or []][:3000], data.get("before") or [])}
+
+        def check():
+            points = [{**point, "picture": base64.b64decode(point["picture"])} for point in (data.get("points") or [])[:30]]
+            return {"notes": manga_grammar.check(title, points)}
+
+        def run(asked):
+            try:
+                asked["reply"] = (find if path == "/manga-grammar" else check)()
+            except ai.AiError as problem:
+                asked["reply"] = {"error": str(problem)}
+            except Exception as problem:
+                error_log.note(f"Manga grammar {path}", problem)
+                asked["reply"] = {"error": f"Couldn't finish that: {problem}"}
+            asked["done"].set()
+        with self.lock:
+            asked = self._asked_claude.get(key)
+            if not asked:
+                asked = self._asked_claude[key] = {"done": threading.Event()}
+                threading.Thread(target=run, args=(asked,), daemon=True).start()
+        if not asked["done"].wait(20):
+            return {"working": True}
+        with self.lock:
+            self._asked_claude.pop(key, None)
+        return asked["reply"]
+
+    def _add_manga_grammar(self, data):
+        """Only ever from a press of Add in Kotatsu: a card in the grammar deck, like the ones from Find grammar, with the bubble's picture."""
+        point = {key: str(data.get(key) or "").strip()[:600] for key in ("pattern", "in_line", "meaning", "how", "explanation", "english", "text")}
+        if not point["pattern"] or not point["meaning"] or not point["text"]:
+            return {"error": "No grammar came through."}
+        picture = base64.b64decode(str(data.get("picture") or ""))
+        senses = [{"gloss": [point["meaning"]]}, {"gloss": [f"How it's made: {point['how']}"]}, {"gloss": [f"In this line: {point['explanation']}"]}]
+        tags = self._tags_for({"source": "manga", "show": data.get("title"), "mediaId": data.get("mediaId")})
+        return self._put_in_anki(anki.build_note(anki.GRAMMAR_DECK, point["pattern"], point["pattern"], senses, point["text"], point["in_line"],
+                                                 picture, None, point["english"], None, tags), point["pattern"], anki.GRAMMAR_DECK)
+
     def _check_words(self, data):
-        """Claude looks over words about to be added from a manga: their reading and meaning there, and which are only names."""
+        """Claude looks over words about to be added from a manga: their reading and meaning there, and which are only names. One seen
+        on the page is then looked at a second time by itself (twice.py), and is only there if the two agree."""
         if not self.settings.get("autoMeanings", True) or not self.ai_status()["available"]:
             return {"off": True}
         words = [{**{key: str(w.get(key) or "")[:500] for key in ("word", "reading", "meaning", "text", "surface")},
                   "picture": base64.b64decode(str(w.get("picture") or "")) or None} for w in (data.get("words") or [])[:60]]
         try:
-            return {"words": ai.check_words(str(data.get("title") or "")[:200], [word for word in words if word["word"]])}
+            title, words = str(data.get("title") or "")[:200], [word for word in words if word["word"]]
+            checked = ai.check_words(title, words)
+            again = [{**word, **checked[word["word"]], "own": "meaning" in checked[word["word"]], "entries": self.dictionary.exact(word["word"])} for word in words
+                     if word["picture"] and checked.get(word["word"], {}).get("there") and not checked[word["word"]].get("skip")]
+            for number, said in (twice.words(title, again)[0] if again else {}).items():
+                about = checked[again[number]["word"]]
+                if "out" in said:
+                    about["there"] = False
+                elif said.get("meaning"):
+                    about.update(reading=again[number]["reading"], meaning=said["meaning"])
+            return {"words": checked}
         except ai.AiError as problem:
             return {"error": str(problem)}
 
